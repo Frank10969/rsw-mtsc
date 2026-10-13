@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the thesis below."
+title: "rsw-mtsc: Generalization and scalability of multivariate time series classifiers for resistance spot welding"
+version: 0.1.0
+authors:
+  - family-names: Hachenberger
+    given-names: Frank
+license: MIT
+repository-code: "https://github.com/Frank10969/rsw-mtsc"
+type: software
+abstract: >-
+  Code accompanying a Master's thesis on defect classification of resistance spot
+  welds from multivariate process signals. The experiments vary preprocessing,
+  model architecture and training-set size, and the heterogeneity of the training
+  data, and report test performance together with the train-test generalization gap.
+  The production data used in the thesis are not included.
+keywords:
+  - resistance-spot-welding
+  - multivariate-time-series-classification
+  - generalization
+  - scalability
+preferred-citation:
+  type: thesis
+  thesis-type: "Master's thesis"
+  title: "Generalisierung und Skalierbarkeit multivariater Zeitreihenklassifikatoren für das Widerstandspunktschweißen"
+  authors:
+    - family-names: Hachenberger
+      given-names: Frank
+  institution:
+    name: Humboldt-Universität zu Berlin
+  department: Institut für Informatik
+  year: 2026
