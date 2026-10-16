@@ -1,0 +1,59 @@
+import json
+from pathlib import Path
+
+import numpy as np
+
+from lib.io import save_metrics_json, serialize
+
+
+def test_serialize_passes_through_plain_python() -> None:
+    assert serialize(1) == 1
+    assert serialize(1.5) == 1.5
+    assert serialize("text") == "text"
+    assert serialize(True) is True
+    assert serialize(None) is None
+
+
+def test_serialize_converts_numpy_scalars() -> None:
+    assert serialize(np.int64(7)) == 7
+    assert serialize(np.float32(0.5)) == 0.5
+    assert isinstance(serialize(np.float64(0.25)), float)
+
+
+def test_serialize_converts_numpy_array_to_list() -> None:
+    out = serialize(np.array([1, 2, 3]))
+    assert out == [1, 2, 3]
+    assert isinstance(out, list)
+
+
+def test_serialize_recursive_dict_and_list() -> None:
+    payload = {
+        "scalar": np.int32(4),
+        "vec": np.array([1.0, 2.0]),
+        "nested": [np.float64(0.1), {"deep": np.array([3])}],
+    }
+    out = serialize(payload)
+    assert out == {"scalar": 4, "vec": [1.0, 2.0], "nested": [0.1, {"deep": [3]}]}
+
+
+def test_serialize_converts_path_to_string() -> None:
+    path = Path("foo") / "bar.json"
+    assert serialize(path) == str(path)
+
+
+def test_save_metrics_json_roundtrip(tmp_path: Path) -> None:
+    metrics = {"accuracy": np.float64(0.95), "labels": np.array([0, 1, 2])}
+    out_path = save_metrics_json(metrics, tmp_path / "results", filename="m.json")
+
+    assert out_path.exists()
+    assert out_path.parent.is_dir()
+    with open(out_path, encoding="utf-8") as f:
+        loaded = json.load(f)
+    assert loaded == {"accuracy": 0.95, "labels": [0, 1, 2]}
+
+
+def test_save_metrics_json_creates_missing_parent_dirs(tmp_path: Path) -> None:
+    nested = tmp_path / "a" / "b" / "c"
+    out_path = save_metrics_json({"k": 1}, nested)
+    assert out_path == nested / "metrics.json"
+    assert nested.is_dir()

@@ -1,0 +1,7 @@
+# Metadata columns kept out of the feature space; point METADATA_EXCLUSIONS_FILE in .env to your copy.
+[metadata]
+columns = ["defect_class", "timestamp"]
+keywords = ["station"]
+
+[axis2]
+columns = []

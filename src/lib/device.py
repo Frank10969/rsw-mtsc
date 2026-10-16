@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from lib.logging_setup import get_logger
+
+logger = get_logger(__name__)
+
+LOGGED_KEYS: set[str] = set()
+
+
+def log_once(key: str, msg: str) -> None:
+    if key not in LOGGED_KEYS:
+        logger.info(msg)
+        LOGGED_KEYS.add(key)
+
+
+def pick_torch_device() -> object:
+    import torch
+
+    if torch.cuda.is_available():
+        log_once("torch", "torch device: cuda")
+        return torch.device("cuda")
+    log_once("torch", "torch device: cpu")
+    return torch.device("cpu")
+
+
+__all__ = ["pick_torch_device"]
