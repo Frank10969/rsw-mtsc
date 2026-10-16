@@ -49,7 +49,3 @@ def require_factory_files() -> None:
 
 def cut_dir(cut: str, kind: str) -> Path:
     return axis3_dir() / cut / kind
-
-
-def reports_dir() -> Path:
-    return axis3_dir() / "reports"

@@ -14,13 +14,10 @@ from lib.splits.axis3.layout import (
     THICKNESS_BIN_COL,
     THICKNESS_COL,
     THICKNESS_LABELS,
-    reports_dir,
 )
 from lib.splits.sample_identity import MATERIAL_GROUP_COL, MATERIAL_GROUPS
 
 logger = get_logger(__name__)
-
-CE_VIABILITY_FLOOR = 50
 
 
 def pool_stats(sub_df: pd.DataFrame) -> dict[str, int | float | bool]:
@@ -35,7 +32,6 @@ def pool_stats(sub_df: pd.DataFrame) -> dict[str, int | float | bool]:
         "thickness_max": round(float(sub_df[THICKNESS_COL].max()), 3),
         "critical_error_count": ce,
         "critical_error_pct": round(ce / n * 100, 3) if n else 0.0,
-        "viable": bool(ce >= CE_VIABILITY_FLOOR),
     }
     for cls in FOUR_CLASSES:
         c = int(vc.get(cls, 0))
@@ -67,29 +63,6 @@ def build_report_from_frame(df: pd.DataFrame, thickness_bin_col: str) -> pd.Data
     return pd.DataFrame(rows)
 
 
-def write_report(report: pd.DataFrame, output_dir: Path, cut: str) -> int:
-    csv_path = output_dir / "pools_report.csv"
-    total_rows = int(report["rows"].sum())
-    total_ce = int(report["critical_error_count"].sum())
-    total = {"material_group": "TOTAL", "thickness_bin": "-", "rows": total_rows, "critical_error_count": total_ce}
-    pd.concat([report, pd.DataFrame([total])], ignore_index=True).to_csv(csv_path, index=False)
-
-    summary_cols = [
-        "material_group",
-        "thickness_bin",
-        "rows",
-        "n_points",
-        "thickness_min",
-        "thickness_max",
-        "critical_error_count",
-        "critical_error_pct",
-        "viable",
-    ]
-    logger.info("Saved %s report -> %s", cut, csv_path)
-    logger.info("Per-pool report (%s cut):\n%s", cut, report[summary_cols].to_string(index=False))
-    return total_rows
-
-
 def gini_simpson(counts: list[int]) -> float:
     total = float(sum(counts))
     if total <= 0:
@@ -109,41 +82,3 @@ def level_impurities(report: pd.DataFrame) -> dict[str, float]:
         LEVEL_DM: dm_impurity,
         LEVEL_DLO: 0.0,
     }
-
-
-def balance_factors(report: pd.DataFrame) -> dict[str, float]:
-    factors = {}
-    for material, pool_rows in report.groupby(MATERIAL_GROUP_COL, observed=True)["rows"]:
-        smallest = float(pool_rows.min())
-        factors[material] = round(float(pool_rows.max()) / smallest, 3) if smallest else float("inf")
-    return factors
-
-
-COMPARISON_COLS = [
-    "cut",
-    MATERIAL_GROUP_COL,
-    THICKNESS_BIN_COL,
-    "rows",
-    "n_points",
-    "critical_error_count",
-    "critical_error_pct",
-    "viable",
-    "balance_factor",
-]
-
-
-def comparison_table(reports: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    frames = []
-    for cut, report in reports.items():
-        factors = balance_factors(report)
-        frames.append(report.assign(cut=cut, balance_factor=report[MATERIAL_GROUP_COL].map(factors))[COMPARISON_COLS])
-    return pd.concat(frames, ignore_index=True)
-
-
-def write_comparison_report(reports: dict[str, pd.DataFrame]) -> Path:
-    output_dir = reports_dir()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = output_dir / "cut_comparison.csv"
-    comparison_table(reports).to_csv(csv_path, index=False)
-    logger.info("Saved cut comparison -> %s", csv_path)
-    return csv_path

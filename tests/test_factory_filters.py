@@ -73,7 +73,7 @@ def test_factory_column_is_stamped():
 
 
 def test_pool_runner_exits_1_with_the_library_message(monkeypatch, caplog, tmp_path):
-    from lib.splits import run_create_homogeneous_pools as runner
+    from lib.splits.axis3 import create_pools as runner
     from lib.splits.factory_data import SplitCreationError
 
     def no_steel_columns():

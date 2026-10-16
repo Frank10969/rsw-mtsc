@@ -19,5 +19,4 @@ from lib.splits.axis3.layout import (  # noqa: F401
     TRAIN_LABEL,
     cut_dir,
 )
-from lib.splits.axis3.reports import CE_VIABILITY_FLOOR  # noqa: F401
 from lib.splits.sample_identity import MATERIAL_GROUP_COL, MATERIAL_GROUPS  # noqa: F401

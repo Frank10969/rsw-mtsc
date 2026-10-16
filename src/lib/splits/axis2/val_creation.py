@@ -9,7 +9,7 @@ import numpy as np
 
 from lib.constants import RANDOM_STATE
 from lib.logging_setup import configure_root, get_logger
-from lib.splits.axis2_subsample_creation import (
+from lib.splits.axis2.subsample_creation import (
     CLASS_DISTRIBUTION_FILE,
     TRAIN_SIZES,
     axis2_output_dir,
@@ -41,7 +41,6 @@ def build_val_distribution(
     n_samples_global: int,
     dataset_name: str,
     seed: int,
-    exclude_size: int = EXCLUDE_TRAIN_SIZE,
 ) -> dict:
     global_dist = global_counts_fractions(priors_global, n_samples_global, classes_raw)
     train_dist = class_counts_fractions(y_train, classes_raw)
@@ -61,12 +60,6 @@ def build_val_distribution(
             "pool_remaining": int((y_train[remaining_local] == ce_code).sum()),
             "val": val_dist[CRITICAL_ERROR_LABEL]["count"],
         },
-        "sampling_rule": (
-            f"External validation set: {len(val_local)} rows drawn prior-preserving (largest remainder) from the "
-            f"frozen train split minus a proportional {exclude_size} draw ({len(remaining_local)} remaining "
-            f"rows), seed {seed}. It is disjoint from the training subsamples, so the prefit calibration stays "
-            "leakage-free."
-        ),
     }
 
 
@@ -120,7 +113,6 @@ def create_axis2_val(
         n_samples_global,
         split_meta.get("dataset_name", ""),
         seed,
-        exclude_size,
     )
     vdir.mkdir(parents=True, exist_ok=True)
     (vdir / CLASS_DISTRIBUTION_FILE).write_text(json.dumps(distribution, indent=2), encoding="utf-8")
@@ -135,7 +127,7 @@ def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarr
     if not path.exists():
         raise FileNotFoundError(
             f"Axis 2 external validation set not found at {path}. Create it first: "
-            "python -m lib.splits.axis2_val_creation"
+            "python -m lib.splits.axis2.val_creation"
         )
     with np.load(path) as d:
         return d["X"], d["y"], d["point"].astype(str), d["local_indices"]
@@ -151,7 +143,7 @@ def load_val_indices(output_dir: Path) -> np.ndarray:
     if not path.exists():
         raise FileNotFoundError(
             f"Axis 2 external validation set not found at {path}. Create it first: "
-            "python -m lib.splits.axis2_val_creation"
+            "python -m lib.splits.axis2.val_creation"
         )
     with np.load(path) as d:
         return d["local_indices"]

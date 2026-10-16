@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from lib.splits.axis2_subsample_creation import (
+from lib.splits.axis2.subsample_creation import (
     CLASS_DISTRIBUTION_FILE,
     axis2_subsample_dir,
     class_counts_fractions,
@@ -46,7 +46,7 @@ SEED = 42
 
 
 def test_load_axis2_subsample_missing_raises_clear_error(tmp_path):
-    with pytest.raises(FileNotFoundError, match=r"axis2_subsample_creation"):
+    with pytest.raises(FileNotFoundError, match=r"axis2.subsample_creation"):
         load_axis2_subsample(100, output_dir=tmp_path)
 
 
@@ -129,12 +129,11 @@ def test_distribution_artifact_complete(tmp_path):
 
     assert distribution["dataset"] == "synthetic_test"
     assert distribution["seed"] == SEED
-    assert "nesting_note" in distribution and "draw_rule" in distribution
     assert distribution["n_pool_remaining"] == N_TRAIN - VAL_SIZE
     assert set(distribution["sizes"]) == {"60", "150", "300"}
 
     entry = distribution["sizes"]["300"]
-    for key in ("train_size", "n_subsample", "global", "source_train", "subsample", "sampling_rule"):
+    for key in ("train_size", "n_subsample", "global", "source_train", "subsample"):
         assert key in entry
     for view in ("global", "source_train", "subsample"):
         assert set(entry[view]) == set(CLASSES_RAW)
@@ -152,7 +151,7 @@ def test_loader_reads_the_boosted_draw(tmp_path):
 
 def test_idempotent_second_call_does_not_rewrite_npz(tmp_path):
     make_subsamples(tmp_path)
-    with patch("lib.splits.axis2_subsample_creation.save_subsample_npz") as mock_save:
+    with patch("lib.splits.axis2.subsample_creation.save_subsample_npz") as mock_save:
         create_axis2_subsamples(
             X_TRAIN, Y_TRAIN, POINT_TRAIN, SPLIT_META, val_local_indices(), tmp_path, train_sizes=SIZES, seed=SEED
         )

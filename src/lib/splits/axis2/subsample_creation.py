@@ -20,17 +20,7 @@ logger = get_logger(__name__)
 TRAIN_SIZES = (10_000, 100_000, 1_000_000)
 AXIS2_DATA_SUBDIR = "axis2_scaling"
 CLASS_DISTRIBUTION_FILE = "class_distribution.json"
-NESTING_NOTE = (
-    "For the same seed, each smaller size is a subset of the next larger size (10k subset of 100k subset of 1M)."
-)
-
 SUBSAMPLE_SUBDIR = "subsamples"
-DRAW_RULE = (
-    "Pool = frozen train split minus the external validation indices. The largest set keeps ALL remaining pool "
-    "Critical Error samples and fills the other classes proportionally (largest remainder); smaller sets are "
-    "nested, stratified subsets of the next larger set with its boosted distribution (10k subset of 100k subset "
-    "of 1M)."
-)
 
 
 def axis2_output_dir() -> Path:
@@ -87,29 +77,17 @@ def draw_ce_boosted(pool_local: np.ndarray, y_train: np.ndarray, size: int, ce_c
 
 def build_distribution_entry(
     train_size: int,
-    largest_size: int,
     y_train: np.ndarray,
     subsample_local: np.ndarray,
     classes_raw: Sequence[str],
     priors_global: dict[int, float],
     n_samples_global: int,
     pool_ce_total: int,
-    pool_remaining: int,
 ) -> dict:
     global_dist = global_counts_fractions(priors_global, n_samples_global, classes_raw)
     train_dist = class_counts_fractions(y_train, classes_raw)
     subsample_dist = class_counts_fractions(y_train[subsample_local], classes_raw)
     subsample_ce = subsample_dist[CRITICAL_ERROR_LABEL]["count"]
-    if train_size == largest_size:
-        rule = (
-            f"Largest set: all {pool_ce_total} pool Critical Error samples kept, other classes filled "
-            f"proportionally to {train_size} (pool {pool_remaining} rows). CE in set: {subsample_ce}."
-        )
-    else:
-        rule = (
-            f"Nested: stratified subset ({train_size}) of the next larger draw with its boosted distribution. "
-            f"CE in set: {subsample_ce}."
-        )
     return {
         "train_size": train_size,
         "n_subsample": len(subsample_local),
@@ -122,7 +100,6 @@ def build_distribution_entry(
             "pool_remaining": pool_ce_total,
             "subsample": subsample_ce,
         },
-        "sampling_rule": rule,
     }
 
 
@@ -170,21 +147,17 @@ def create_axis2_subsamples(
             )
         sizes_payload[str(train_size)] = build_distribution_entry(
             train_size,
-            largest,
             y_train,
             subsample_local,
             classes_raw,
             priors_global,
             n_samples_global,
             pool_ce_total,
-            len(pool_local),
         )
 
     distribution = {
         "dataset": split_meta.get("dataset_name", ""),
         "seed": int(seed),
-        "nesting_note": NESTING_NOTE,
-        "draw_rule": DRAW_RULE,
         "n_pool_remaining": len(pool_local),
         "pool_critical_error_total": pool_ce_total,
         "sizes": sizes_payload,
@@ -202,7 +175,7 @@ def load_axis2_subsample(
     if not path.exists():
         raise FileNotFoundError(
             f"Axis 2 subsample n={train_size} not found at {path}. Create it first: "
-            "python -m lib.splits.axis2_subsample_creation"
+            "python -m lib.splits.axis2.subsample_creation"
         )
     with np.load(path) as d:
         return d["X"], d["y"], d["point"].astype(str), d["local_indices"]
@@ -227,7 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     output_dir = Path(args.output_dir) if args.output_dir is not None else axis2_output_dir()
     split_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
 
-    from lib.splits.axis2_val_creation import load_frozen_train, load_val_indices
+    from lib.splits.axis2.val_creation import load_frozen_train, load_val_indices
 
     X_train, y_train, point_train = load_frozen_train(split_dir)
     val_local = load_val_indices(output_dir)

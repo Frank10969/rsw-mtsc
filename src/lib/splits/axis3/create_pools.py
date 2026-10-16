@@ -13,7 +13,7 @@ from lib.splits.axis3.layout import (
 from lib.splits.axis3.materialize import materialize_cut_levels
 from lib.splits.axis3.pool_build import build_pools_streaming
 from lib.splits.axis3.pool_splits import build_and_check_cut_splits
-from lib.splits.axis3.reports import build_report, write_comparison_report, write_report
+from lib.splits.axis3.pool_stats import build_report
 from lib.splits.factory_data import SplitCreationError
 from lib.splits.population import load_population
 from lib.splits.sample_identity import MATERIAL_GROUPS
@@ -41,11 +41,8 @@ def main() -> None:
     if expected != len(whitelist):
         logger.error("Build population %d != curated population %d rows", expected, len(whitelist))
         mismatch = True
-    reports = {}
     for cut in CUTS:
-        report = build_report(cut_dir(cut, "pools"))
-        reports[cut] = report
-        pooled = write_report(report, cut_dir(cut, "pools"), cut)
+        pooled = int(build_report(cut_dir(cut, "pools"))["rows"].sum())
         logger.info("Reconciliation %s: kept=%d ; pooled=%d", cut, expected, pooled)
         if pooled != expected:
             logger.error("Row mismatch (%s cut): pooled %d != expected %d", cut, pooled, expected)
@@ -60,12 +57,11 @@ def main() -> None:
             invariants_ok = False
         if not materialize_cut_levels(cut):
             materialization_ok = False
-    write_comparison_report(reports)
     if not invariants_ok or not materialization_ok:
         logger.error("Split invariants or materialization reconciliation violated - see the errors above")
         sys.exit(1)
     logger.info(
-        "Done. %d pools per cut + splits, datasheets and reports written to %s",
+        "Done. %d pools per cut + splits and datasheets written to %s",
         len(MATERIAL_GROUPS) * N_THICKNESS_BINS,
         output_dir,
     )

@@ -49,7 +49,7 @@ from lib.splits.axis3.pool_splits import (
     union_manifest,
     write_manifests,
 )
-from lib.splits.axis3.reports import CE_VIABILITY_FLOOR, build_report_from_frame, level_impurities
+from lib.splits.axis3.pool_stats import build_report_from_frame, level_impurities
 from lib.splits.sample_identity import MATERIAL_GROUP_COL, MATERIAL_GROUPS
 
 
@@ -120,7 +120,6 @@ def test_build_report_from_frame_empty_pool_has_zeroed_shape():
     assert empty_row["n_points"] == 0
     assert empty_row["critical_error_count"] == 0
     assert empty_row["critical_error_pct"] == 0.0
-    assert bool(empty_row["viable"]) is False
     assert empty_row["n_OK"] == 0
     assert empty_row["pct_OK"] == 0.0
 
@@ -137,26 +136,8 @@ def make_group_frame(n_ok: int, n_ce: int) -> pd.DataFrame:
     )
 
 
-def test_viable_flag_true_at_exact_floor():
-    df = make_group_frame(n_ok=10, n_ce=CE_VIABILITY_FLOOR)
-    df[THICKNESS_BIN_COL] = "t1"
-    report = build_report_from_frame(df, THICKNESS_BIN_COL)
-    row = report[(report["material_group"] == "conv_steel") & (report["thickness_bin"] == "t1")].iloc[0]
-    assert row["critical_error_count"] == CE_VIABILITY_FLOOR
-    assert bool(row["viable"]) is True
-
-
-def test_viable_flag_false_below_floor():
-    df = make_group_frame(n_ok=10, n_ce=CE_VIABILITY_FLOOR - 1)
-    df[THICKNESS_BIN_COL] = "t1"
-    report = build_report_from_frame(df, THICKNESS_BIN_COL)
-    row = report[(report["material_group"] == "conv_steel") & (report["thickness_bin"] == "t1")].iloc[0]
-    assert row["critical_error_count"] == CE_VIABILITY_FLOOR - 1
-    assert bool(row["viable"]) is False
-
-
 def test_build_report_reads_pools_from_disk_unchanged(tmp_path):
-    from lib.splits.axis3 import reports
+    from lib.splits.axis3 import pool_stats
 
     conv_t1 = make_group_frame(n_ok=8, n_ce=2)
     conv_t1[[DEFECT_GROUP_COL, THICKNESS_COL, POINT_COLUMN]].to_parquet(tmp_path / "pool_conv_steel_t1.parquet")
@@ -164,7 +145,7 @@ def test_build_report_reads_pools_from_disk_unchanged(tmp_path):
     ahss_t2 = make_group_frame(n_ok=5, n_ce=0)
     ahss_t2[[DEFECT_GROUP_COL, THICKNESS_COL, POINT_COLUMN]].to_parquet(tmp_path / "pool_ahss_t2.parquet")
 
-    report = reports.build_report(tmp_path)
+    report = pool_stats.build_report(tmp_path)
 
     assert len(report) == len(MATERIAL_GROUPS) * len(THICKNESS_LABELS)
     conv_row = report[(report["material_group"] == "conv_steel") & (report["thickness_bin"] == "t1")].iloc[0]
@@ -178,7 +159,6 @@ def test_build_report_reads_pools_from_disk_unchanged(tmp_path):
 
     missing_row = report[(report["material_group"] == "phs") & (report["thickness_bin"] == "t1")].iloc[0]
     assert missing_row["rows"] == 0
-    assert bool(missing_row["viable"]) is False
     assert missing_row["n_OK"] == 0
 
 

@@ -15,7 +15,7 @@ from lib.constants import POINT_COLUMN_VARIANTS
 from lib.io import load_npz_members
 from lib.logging_setup import get_logger
 from lib.preprocessing import nan_timeseries_mask
-from lib.splits.runlog import log_rss
+from lib.runlog import log_rss
 
 logger = get_logger(__name__)
 

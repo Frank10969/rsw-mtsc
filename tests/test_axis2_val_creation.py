@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from lib.splits.axis2_val_creation import (
+from lib.splits.axis2.val_creation import (
     VAL_FILE,
     VAL_SUBDIR,
     create_axis2_val,
@@ -129,7 +129,6 @@ def test_class_distribution_artifact_complete(tmp_path):
     assert distribution["n_pool_remaining"] == N_TRAIN - EXCLUDE_SIZE
     for view in ("global", "source_train", "val"):
         assert set(distribution[view]) == set(CLASSES_RAW)
-    assert str(EXCLUDE_SIZE) in distribution["sampling_rule"] and str(SEED) in distribution["sampling_rule"]
 
 
 def test_load_axis2_val_happy_path(tmp_path):
@@ -142,14 +141,14 @@ def test_load_axis2_val_happy_path(tmp_path):
 
 
 def test_load_axis2_val_missing_raises_clear_error(tmp_path):
-    with pytest.raises(FileNotFoundError, match="axis2_val_creation"):
+    with pytest.raises(FileNotFoundError, match=r"axis2.val_creation"):
         load_axis2_val(output_dir=tmp_path)
 
 
 def test_idempotent_second_call_does_not_rewrite_npz(tmp_path):
     make_val(tmp_path)
     first = read_val_local_indices(tmp_path)
-    with patch("lib.splits.axis2_val_creation.save_subsample_npz") as mock_save:
+    with patch("lib.splits.axis2.val_creation.save_subsample_npz") as mock_save:
         make_val(tmp_path)
     mock_save.assert_not_called()
     np.testing.assert_array_equal(first, read_val_local_indices(tmp_path))
