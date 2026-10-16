@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+
+from lib.constants import RANDOM_STATE
+from lib.logging_setup import configure_root, get_logger
+from lib.splits.axis2_subsample_creation import (
+    CLASS_DISTRIBUTION_FILE,
+    TRAIN_SIZES,
+    axis2_output_dir,
+    class_counts_fractions,
+    global_counts_fractions,
+)
+from lib.splits.factory_data import CRITICAL_ERROR_LABEL
+from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
+from lib.splits.subsample import proportional_subsample, save_subsample_npz
+
+logger = get_logger(__name__)
+
+VAL_SIZE = 50_000
+VAL_SUBDIR = "val"
+VAL_FILE = "val.npz"
+EXCLUDE_TRAIN_SIZE = max(TRAIN_SIZES)
+
+
+def val_dir(output_dir: Path) -> Path:
+    return Path(output_dir) / VAL_SUBDIR
+
+
+def build_val_distribution(
+    y_train: np.ndarray,
+    remaining_local: np.ndarray,
+    val_local: np.ndarray,
+    classes_raw: Sequence[str],
+    priors_global: dict[int, float],
+    n_samples_global: int,
+    dataset_name: str,
+    seed: int,
+    exclude_size: int = EXCLUDE_TRAIN_SIZE,
+) -> dict:
+    global_dist = global_counts_fractions(priors_global, n_samples_global, classes_raw)
+    train_dist = class_counts_fractions(y_train, classes_raw)
+    val_dist = class_counts_fractions(y_train[val_local], classes_raw)
+    ce_code = list(classes_raw).index(CRITICAL_ERROR_LABEL)
+    return {
+        "dataset": dataset_name,
+        "seed": int(seed),
+        "n_val": len(val_local),
+        "n_pool_remaining": len(remaining_local),
+        "global": global_dist,
+        "source_train": train_dist,
+        "val": val_dist,
+        "critical_error_counts": {
+            "global": global_dist[CRITICAL_ERROR_LABEL]["count"],
+            "source_train": train_dist[CRITICAL_ERROR_LABEL]["count"],
+            "pool_remaining": int((y_train[remaining_local] == ce_code).sum()),
+            "val": val_dist[CRITICAL_ERROR_LABEL]["count"],
+        },
+        "sampling_rule": (
+            f"External validation set: {len(val_local)} rows drawn prior-preserving (largest remainder) from the "
+            f"frozen train split minus a proportional {exclude_size} draw ({len(remaining_local)} remaining "
+            f"rows), seed {seed}. It is disjoint from the training subsamples, so the prefit calibration stays "
+            "leakage-free."
+        ),
+    }
+
+
+def exclude_indices(y_train: np.ndarray, seed: int, exclude_size: int = EXCLUDE_TRAIN_SIZE) -> np.ndarray:
+    return proportional_subsample(np.arange(len(y_train)), y_train, exclude_size, seed)
+
+
+def create_axis2_val(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    point_train: np.ndarray,
+    split_meta: dict,
+    output_dir: Path,
+    val_size: int = VAL_SIZE,
+    seed: int = RANDOM_STATE,
+    exclude_size: int = EXCLUDE_TRAIN_SIZE,
+) -> dict:
+    output_dir = Path(output_dir)
+    vdir = val_dir(output_dir)
+    classes_raw = [str(c) for c in split_meta["classes_raw"]]
+    priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
+    n_samples_global = split_meta["n_samples"]
+
+    exclude_local_indices = exclude_indices(y_train, seed, exclude_size)
+    pool_mask = np.ones(len(y_train), dtype=bool)
+    pool_mask[np.asarray(exclude_local_indices, dtype=int)] = False
+    remaining_local = np.nonzero(pool_mask)[0]
+    npz_path = vdir / VAL_FILE
+    if npz_path.exists():
+        with np.load(npz_path) as d:
+            val_local = d["local_indices"]
+        logger.info("External validation set exists at %s; not overwriting (n=%d frozen)", npz_path, len(val_local))
+    else:
+        val_local = proportional_subsample(remaining_local, y_train, val_size, seed)
+        logger.info(
+            "External validation set: %d of %d pool welds (train %d minus proportional draw %d, size target %d)",
+            len(val_local),
+            len(remaining_local),
+            len(y_train),
+            len(exclude_local_indices),
+            val_size,
+        )
+        save_subsample_npz(X_train[val_local], y_train[val_local], point_train[val_local], val_local, npz_path)
+
+    distribution = build_val_distribution(
+        y_train,
+        remaining_local,
+        val_local,
+        classes_raw,
+        priors_global,
+        n_samples_global,
+        split_meta.get("dataset_name", ""),
+        seed,
+        exclude_size,
+    )
+    vdir.mkdir(parents=True, exist_ok=True)
+    (vdir / CLASS_DISTRIBUTION_FILE).write_text(json.dumps(distribution, indent=2), encoding="utf-8")
+    logger.info("Wrote external validation class distribution to %s", vdir)
+    return distribution
+
+
+def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    if output_dir is None:
+        output_dir = axis2_output_dir()
+    path = val_dir(Path(output_dir)) / VAL_FILE
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Axis 2 external validation set not found at {path}. Create it first: "
+            "python -m lib.splits.axis2_val_creation"
+        )
+    with np.load(path) as d:
+        return d["X"], d["y"], d["point"].astype(str), d["local_indices"]
+
+
+def load_frozen_train(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    with np.load(Path(split_dir) / SPLIT_TRAIN_FILE) as d:
+        return d["X"], d["y"], d["point"].astype(str)
+
+
+def load_val_indices(output_dir: Path) -> np.ndarray:
+    path = val_dir(Path(output_dir)) / VAL_FILE
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Axis 2 external validation set not found at {path}. Create it first: "
+            "python -m lib.splits.axis2_val_creation"
+        )
+    with np.load(path) as d:
+        return d["local_indices"]
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Axis 2 external validation set (50k).")
+    parser.add_argument("--val-size", type=int, default=VAL_SIZE, help="Validation size (default 50000).")
+    parser.add_argument("--seed", type=int, default=RANDOM_STATE, help="Seed (default lib.constants.RANDOM_STATE).")
+    parser.add_argument("--split-dir", default=None, help="Frozen split bundle dir (default <DATA_DIR>/frozen_split).")
+    parser.add_argument("--output-dir", default=None, help="Output dir (default <DATA_DIR>/axis2_scaling).")
+    args = parser.parse_args(argv)
+    configure_root()
+
+    split_dir = Path(args.split_dir) if args.split_dir is not None else frozen_split_dir()
+    output_dir = Path(args.output_dir) if args.output_dir is not None else axis2_output_dir()
+
+    X_train, y_train, point_train = load_frozen_train(split_dir)
+    split_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    create_axis2_val(X_train, y_train, point_train, split_meta, output_dir, args.val_size, args.seed)
+    logger.info("Axis 2 external validation set written to %s", val_dir(output_dir))
+
+
+if __name__ == "__main__":
+    main()
