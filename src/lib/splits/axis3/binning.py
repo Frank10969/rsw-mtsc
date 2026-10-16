@@ -1,0 +1,47 @@
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
+
+from lib.logging_setup import get_logger
+from lib.splits.axis3.layout import (
+    N_THICKNESS_BINS,
+    THICKNESS_COL,
+    THICKNESS_LABELS,
+)
+from lib.splits.population import material_groups
+from lib.splits.sample_identity import MATERIAL_GROUP_COL
+
+logger = get_logger(__name__)
+
+
+def quantile_edges(values: NDArray[Any], n_bins: int) -> list[float]:
+    inner = np.quantile(values, np.linspace(0, 1, n_bins + 1)[1:-1])
+    return [-np.inf, *inner.tolist(), np.inf]
+
+
+def compute_edge_sets(population: pd.DataFrame) -> tuple[list[float], dict[str, list[float]]]:
+    population = population.assign(**{MATERIAL_GROUP_COL: material_groups(population)})[
+        [MATERIAL_GROUP_COL, THICKNESS_COL]
+    ]
+    global_edges = quantile_edges(population[THICKNESS_COL].to_numpy(), N_THICKNESS_BINS)
+    local_edges = compute_local_thickness_edges(population, N_THICKNESS_BINS)
+    logger.info("Global thickness %d-quantile edges over %d rows: %s", N_THICKNESS_BINS, len(population), global_edges)
+    for material, edges in local_edges.items():
+        n_rows = int((population[MATERIAL_GROUP_COL] == material).sum())
+        logger.info("Local thickness %d-quantile edges %s over %d rows: %s", N_THICKNESS_BINS, material, n_rows, edges)
+    return global_edges, local_edges
+
+
+def compute_local_thickness_edges(df: pd.DataFrame, n_bins: int = N_THICKNESS_BINS) -> dict[str, list[float]]:
+    return {
+        material: quantile_edges(sub[THICKNESS_COL].to_numpy(), n_bins)
+        for material, sub in df.groupby(MATERIAL_GROUP_COL, observed=True)
+    }
+
+
+def assign_local_thickness_bins(df: pd.DataFrame, local_edges: dict[str, list[float]]) -> pd.Series:
+    return df.groupby(MATERIAL_GROUP_COL, group_keys=False)[THICKNESS_COL].apply(
+        lambda s: pd.cut(s, bins=local_edges[s.name], labels=THICKNESS_LABELS).astype(str)
+    )

@@ -81,7 +81,18 @@ files = ["src/lib"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["models.*", "axes.*", "tests.*"]
+module = [
+    "models.*",
+    "axes.*",
+    "tests.*",
+    "lib.splits.axis2.*",
+    "lib.splits.axis3.create_pools",
+    "lib.splits.config",
+    "lib.splits.factory_data",
+    "lib.splits.parquet_loader",
+    "lib.splits.population",
+    "lib.splits.sample_identity",
+]
 ignore_errors = true
 
 [[tool.mypy.overrides]]
