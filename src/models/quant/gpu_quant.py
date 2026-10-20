@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
+
+import numpy as np
+from aeon.classification.interval_based import QUANTClassifier
+from aeon.transformations.collection.interval_based import QUANTTransformer
+from numpy.typing import NDArray
+
+from lib.device import pick_torch_device
+
+if TYPE_CHECKING:
+    import torch as torch_types
+
+EXTRA_TREES_N_JOBS = -1
+
+GPU_TRANSFORM_BATCH_ROWS = 100_000
+
+
+class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
+    def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> NDArray[Any]:
+        import torch
+
+        device = cast("torch_types.device", pick_torch_device())
+        num_rows = X.shape[0]
+        blocks: list[NDArray[Any]] = []
+        for start in range(0, num_rows, GPU_TRANSFORM_BATCH_ROWS):
+            X_batch = torch.from_numpy(X[start : start + GPU_TRANSFORM_BATCH_ROWS]).float().to(device)
+            blocks.append(self.transform_on_device(X_batch))
+            del X_batch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        return np.concatenate(blocks, axis=0)
+
+    def transform_on_device(self, X_t: torch_types.Tensor) -> NDArray[Any]:
+        import torch
+        import torch.nn.functional as F
+
+        reps: tuple[Callable[[torch_types.Tensor], torch_types.Tensor], ...] = (
+            lambda z: z,
+            lambda z: F.avg_pool1d(F.pad(z.diff(), (2, 2), "replicate"), 5, 1),
+            lambda z: z.diff(n=2),
+            lambda z: torch.fft.rfft(z).abs(),
+        )
+
+        parts: list[Any] = []
+        for idx, fn in enumerate(reps):
+            Z = fn(X_t)
+            features = [self.find_quantiles_gpu(Z[..., a:b]).squeeze(1) for a, b in self.intervals_[idx]]
+            parts.append(torch.cat(features, -1))
+            del Z, features
+
+        Xt = torch.cat(parts, -1)
+        del parts
+        result = Xt.cpu().numpy()
+        del Xt
+
+        if result.ndim == 2:
+            return result
+        return result.reshape(result.shape[0], result.shape[1] * result.shape[2])
+
+    def find_quantiles_gpu(self, X: torch_types.Tensor) -> torch_types.Tensor:
+        import torch
+
+        n = X.shape[-1]
+        if n == 1:
+            return X
+        num_quantiles = 1 + (n - 1) // self.quantile_divisor
+        if num_quantiles == 1:
+            probs = torch.tensor([0.5], device=X.device)
+            return X.quantile(probs, dim=-1).permute(1, 2, 0)
+        probs = torch.linspace(0, 1, num_quantiles, device=X.device)
+        quantiles = X.quantile(probs, dim=-1).permute(1, 2, 0)
+        quantiles[..., 1::2] = quantiles[..., 1::2] - X.mean(-1, keepdims=True)  # type: ignore[call-overload]
+        return quantiles
+
+
+class QUANTClassifierGPU(QUANTClassifier):  # type: ignore[misc]
+    def _fit(self, X: NDArray[Any], y: NDArray[Any]) -> QUANTClassifierGPU:
+        from aeon.base._base import _clone_estimator
+        from sklearn.ensemble import ExtraTreesClassifier
+
+        self._transformer = QUANTTransformerGPU(
+            interval_depth=self.interval_depth,
+            quantile_divisor=self.quantile_divisor,
+        )
+        self._estimator = _clone_estimator(
+            ExtraTreesClassifier(
+                n_estimators=200,
+                max_features=0.1,
+                criterion="entropy",
+                class_weight=self.class_weight,
+                random_state=self.random_state,
+                n_jobs=EXTRA_TREES_N_JOBS,
+            )
+            if self.estimator is None
+            else self.estimator,
+            self.random_state,
+        )
+
+        X_t = self._transformer.fit_transform(X, y)
+        self._estimator.fit(X_t, y)
+        return self
+
+
+__all__ = ["GPU_TRANSFORM_BATCH_ROWS", "QUANTClassifierGPU", "QUANTTransformerGPU"]

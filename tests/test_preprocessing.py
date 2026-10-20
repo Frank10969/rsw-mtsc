@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 from sklearn.pipeline import Pipeline
 
+from lib.data_loading import N_TIMEPOINTS
 from lib.preprocessing import (
     MainTrimmer,
     P1RawAligner,
     P2MainGlobalZ,
     P3MainLocalZ,
     P4MainPointZ,
+    nan_timeseries_mask,
 )
 
 N, C, T = 40, 3, 200
@@ -130,3 +133,29 @@ def test_p4_zero_variance_channel_maps_to_zero():
     pts = np.array(["A", "A", "A"])
     out = P4MainPointZ(n_trim_start=START, n_trim_end=END).fit(x, pts).transform(x, pts)
     assert np.allclose(out, 0.0)
+
+
+SEQ_LEN = N_TIMEPOINTS
+
+
+CHANNEL_COLUMNS = ["displacement", "force", "resistance"]
+
+
+def make_frame(labels, seed, nan_cells=None):
+    rng = np.random.default_rng(seed)
+    n = len(labels)
+    data = {ch: [rng.standard_normal(SEQ_LEN) for _ in range(n)] for ch in CHANNEL_COLUMNS}
+    for (row, ch), _ in (nan_cells or {}).items():
+        data[ch][row] = data[ch][row].copy()
+        data[ch][row][0] = np.nan
+    data["defect_group"] = labels
+    return pd.DataFrame(data)
+
+
+def test_nan_timeseries_mask_flags_rows_with_nan():
+    df = make_frame(
+        ["A", "B", "C", "D", "A", "B"],
+        seed=7,
+        nan_cells={(2, "displacement"): True, (4, "resistance"): True},
+    )
+    assert nan_timeseries_mask(df, CHANNEL_COLUMNS).tolist() == [False, False, True, False, True, False]
