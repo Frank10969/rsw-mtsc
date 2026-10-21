@@ -83,7 +83,7 @@ def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(fresh:
     split_meta = read_json(frozen_split_dir() / SPLIT_META_FILE)
     assert split_meta["classes_raw"] == CLASS_NAMES
     assert split_meta["n_train"] + split_meta["n_test"] == N_CASES
-    assert read_json(fresh / "raw_align" / "metrics.json")["train_size"] == TRAIN_SIZE
+    assert read_json(fresh / "pad_align" / "metrics.json")["train_size"] == TRAIN_SIZE
     for name in RESULT_JSONS:
         assert (fresh / name).exists(), name
     run = read_json(fresh / run_axis1.MANIFEST_FILE)["runs"][-1]
@@ -120,7 +120,7 @@ def test_cli_creates_the_frozen_split_only_if_it_is_missing(
 def test_refuses_a_run_folder_with_results_of_another_run(foreign: Path) -> None:
     before = snapshot(foreign)
 
-    with pytest.raises(FileExistsError, match="raw_align"):
+    with pytest.raises(FileExistsError, match="pad_align"):
         run_axis1.run(foreign, TRAIN_SIZE, estimator_factory=small_estimator)
 
     assert snapshot(foreign) == before
@@ -174,7 +174,7 @@ def test_refuses_a_stored_subsample_of_another_size(fresh: Path) -> None:
     with pytest.raises(ValueError, match="40"):
         run_axis1.run(other, TRAIN_SIZE // 2, estimator_factory=small_estimator)
 
-    assert not (other / "raw_align").exists()
+    assert not (other / "pad_align").exists()
 
 
 def test_reading_rows_beyond_the_member_fails() -> None:
@@ -190,10 +190,10 @@ def test_reading_rows_beyond_the_member_fails() -> None:
 
 def test_refuses_to_continue_with_other_seeds_than_the_finished_pipelines(fresh: Path) -> None:
     probe = fresh.parent / "n40_probe_then_full"
-    run_axis1.run(probe, TRAIN_SIZE, pipelines=["raw_align"], seeds=[42], estimator_factory=small_estimator)
+    run_axis1.run(probe, TRAIN_SIZE, pipelines=["pad_align"], seeds=[42], estimator_factory=small_estimator)
     before = snapshot(probe)
 
-    with pytest.raises(FileExistsError, match="raw_align"):
+    with pytest.raises(FileExistsError, match="pad_align"):
         run_axis1.run(probe, TRAIN_SIZE, estimator_factory=small_estimator)
 
     assert snapshot(probe) == before
@@ -266,22 +266,22 @@ def test_probe_writes_pipeline_files_only_and_predicts_from_disk(
     run_axis1.run(
         probe,
         TRAIN_SIZE,
-        pipelines=["raw_point_z"],
+        pipelines=["pad_point_z"],
         seeds=[seed],
         estimator_factory=lambda s: SpyEstimator(n_kernels=FEW_KERNELS, random_state=s, n_jobs=1),
     )
 
-    metrics = read_json(probe / "raw_point_z" / "metrics.json")
+    metrics = read_json(probe / "pad_point_z" / "metrics.json")
     assert metrics["seeds"] == [seed]
-    reference_seed = read_json(fresh / "raw_point_z" / "metrics.json")["per_seed"][0]
+    reference_seed = read_json(fresh / "pad_point_z" / "metrics.json")["per_seed"][0]
     assert metrics["per_seed"] == [reference_seed]
-    assert (probe / "raw_point_z" / seed_runs.PREDICTIONS_FILE).exists()
+    assert (probe / "pad_point_z" / seed_runs.PREDICTIONS_FILE).exists()
     for name in ("summary.json", "factorial_effects.json", point_reference.OUTPUT_FILE):
         assert not (probe / name).exists()
-    assert not (probe / "raw_align").exists()
+    assert not (probe / "pad_align").exists()
     manifest = read_json(probe / run_axis1.MANIFEST_FILE)
     assert manifest["runs"][-1]["status"] == "completed"
-    seed_entry = manifest["pipelines"]["raw_point_z"]["seeds"][str(seed)]
+    seed_entry = manifest["pipelines"]["pad_point_z"]["seeds"][str(seed)]
     assert seed_entry["runtime_s"] >= seed_entry["fit_s"] >= 0
     assert seed_entry["peak_rss_mb"] > 0
     assert predict_inputs == [np.memmap]

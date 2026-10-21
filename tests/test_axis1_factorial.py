@@ -31,14 +31,14 @@ def test_all_pipelines_dispatch_and_preserve_length_semantics():
     for pipeline_id in pipelines.PIPELINE_IDS:
         X_train_t, X_test_t, _ = pipelines.transform_train_test(pipeline_id, X, X, points, points)
         trim, _ = pipelines.PIPELINE_LEVELS[pipeline_id]
-        expected_len = N_TIMEPOINTS if trim == "raw" else trimmed_len
+        expected_len = N_TIMEPOINTS if trim == "pad" else trimmed_len
         assert X_train_t.shape == (N_CASES, N_CHANNELS, expected_len)
         assert X_test_t.shape == (N_CASES, N_CHANNELS, expected_len)
 
 
-def test_raw_global_z_is_untrimmed_standard_scaling():
+def test_pad_global_z_is_untrimmed_standard_scaling():
     X, _ = make_synthetic()
-    got, _, _ = pipelines.transform_train_test("raw_global_z", X, X, None, None)
+    got, _, _ = pipelines.transform_train_test("pad_global_z", X, X, None, None)
     expected = P2MainGlobalZ(n_trim_start=0, n_trim_end=0).fit(X).transform(X)
     np.testing.assert_allclose(got, expected, rtol=1e-6, atol=1e-6)
     reference = TimeSeriesScaler().fit(X).transform(X)
@@ -46,7 +46,7 @@ def test_raw_global_z_is_untrimmed_standard_scaling():
 
 
 def test_compute_factorial_effects_on_additive_grid():
-    base = {"raw": 0.30, "main": 0.32}
+    base = {"pad": 0.30, "main": 0.32}
     norm_delta = {"none": 0.0, "global_z": 0.01, "instance_z": -0.02, "point_z": -0.03}
     results = []
     for pipeline_id, (trim, norm) in pipelines.PIPELINE_LEVELS.items():

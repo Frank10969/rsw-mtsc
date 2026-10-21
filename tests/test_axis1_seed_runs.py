@@ -20,7 +20,7 @@ from lib.splits.subsample import SUBSAMPLE_FILE, save_subsample_npz
 
 N_TRAIN = 48
 N_TEST = 32
-ONE_PIPELINE = ["raw_align"]
+ONE_PIPELINE = ["pad_align"]
 
 
 @pytest.fixture
@@ -43,13 +43,13 @@ def test_rerun_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None
         y_test = archive["y"]
     with np.load(run_dir / SUBSAMPLE_FILE) as archive:
         y_train = archive["y"]
-    with np.load(run_dir / "raw_align" / seed_runs.PREDICTIONS_FILE) as archive:
+    with np.load(run_dir / "pad_align" / seed_runs.PREDICTIONS_FILE) as archive:
         assert archive["seeds"].tolist() == list(pipelines.MINIROCKET_SEEDS)
         assert archive["pred_test"].dtype == np.int8
         assert archive["pred_test"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TEST)
         assert archive["pred_train"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TRAIN)
         pred_test, pred_train = archive["pred_test"], archive["pred_train"]
-    per_seed = read_json(run_dir / "raw_align" / "metrics.json")["per_seed"]
+    per_seed = read_json(run_dir / "pad_align" / "metrics.json")["per_seed"]
     for index, entry in enumerate(per_seed):
         test_bacc = balanced_accuracy_score(y_test, pred_test[index])
         train_bacc = balanced_accuracy_score(y_train, pred_train[index])
@@ -103,10 +103,10 @@ def test_write_that_would_change_an_old_metrics_value_aborts_without_writing(tmp
 
 
 def test_write_that_would_change_an_old_summary_value_aborts_without_writing(tmp_path: Path) -> None:
-    record = {"pipeline": "raw_align", "test_f1_macro": 0.25, "per_seed": [{seed_runs.RERUN_SEED_KEYS[0]: 0.25}]}
-    save_metrics_json(record, tmp_path / "raw_align", "metrics.json")
+    record = {"pipeline": "pad_align", "test_f1_macro": 0.25, "per_seed": [{seed_runs.RERUN_SEED_KEYS[0]: 0.25}]}
+    save_metrics_json(record, tmp_path / "pad_align", "metrics.json")
     seed_runs.write_predictions_atomic(
-        tmp_path / "raw_align" / seed_runs.PREDICTIONS_FILE, [42], np.zeros((1, N_TRAIN)), np.zeros((1, N_TEST))
+        tmp_path / "pad_align" / seed_runs.PREDICTIONS_FILE, [42], np.zeros((1, N_TRAIN)), np.zeros((1, N_TEST))
     )
     save_metrics_json({"results": [{**record, "test_f1_macro": 0.75}]}, tmp_path, "summary.json")
     before = (tmp_path / "summary.json").read_bytes()
@@ -118,7 +118,7 @@ def test_write_that_would_change_an_old_summary_value_aborts_without_writing(tmp
 
 
 def test_pipeline_with_predictions_but_without_metrics_file_is_not_done(tmp_path: Path) -> None:
-    pipeline_dir = tmp_path / "raw_align"
+    pipeline_dir = tmp_path / "pad_align"
     pipeline_dir.mkdir()
     seed_runs.write_predictions_atomic(
         pipeline_dir / seed_runs.PREDICTIONS_FILE, [42], np.zeros((1, N_TRAIN)), np.zeros((1, N_TEST))
@@ -134,7 +134,7 @@ def test_test_side_is_spilled_to_disk(run_dir: Path, tmp_path: Path) -> None:
     spill_dir.mkdir()
 
     inputs = seed_runs.load_inputs(run_dir, spill_dir)
-    _, X_test_t, _, pipeline_spill = seed_runs.prepare_pipeline("raw_global_z", inputs, spill_dir)
+    _, X_test_t, _, pipeline_spill = seed_runs.prepare_pipeline("pad_global_z", inputs, spill_dir)
 
     assert isinstance(inputs["X_test"], np.memmap)
     assert isinstance(X_test_t, np.memmap)

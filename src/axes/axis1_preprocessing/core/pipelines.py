@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from lib.constants import RANDOM_STATE
-from lib.preprocessing import MainTrimmer, P1RawAligner, P2MainGlobalZ, P3MainLocalZ, P4MainPointZ
+from lib.preprocessing import MainTrimmer, P1PadAligner, P2MainGlobalZ, P3MainLocalZ, P4MainPointZ
 
 MINIROCKET_N_KERNELS = 10000
 MINIROCKET_N_JOBS = -1
@@ -18,23 +18,23 @@ DEFAULT_MODEL = "minirocket"
 
 POINT_PIPELINE = "main_point_z"
 PIPELINE_IDS = [
-    "raw_align",
-    "raw_global_z",
-    "raw_instance_z",
-    "raw_point_z",
+    "pad_align",
+    "pad_global_z",
+    "pad_instance_z",
+    "pad_point_z",
     "main_trim",
     "main_global_z",
     "main_instance_z",
     POINT_PIPELINE,
 ]
 
-TRIM_LEVELS = ("raw", "main")
+TRIM_LEVELS = ("pad", "main")
 NORM_LEVELS = ("none", "global_z", "instance_z", "point_z")
 PIPELINE_LEVELS = {
-    "raw_align": ("raw", "none"),
-    "raw_global_z": ("raw", "global_z"),
-    "raw_instance_z": ("raw", "instance_z"),
-    "raw_point_z": ("raw", "point_z"),
+    "pad_align": ("pad", "none"),
+    "pad_global_z": ("pad", "global_z"),
+    "pad_instance_z": ("pad", "instance_z"),
+    "pad_point_z": ("pad", "point_z"),
     "main_trim": ("main", "none"),
     "main_global_z": ("main", "global_z"),
     "main_instance_z": ("main", "instance_z"),
@@ -43,16 +43,16 @@ PIPELINE_LEVELS = {
 
 
 PIPELINE_TRANSFORMERS: dict[str, Callable[[], Any]] = {
-    "raw_align": P1RawAligner,
-    "raw_global_z": lambda: P2MainGlobalZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
-    "raw_instance_z": lambda: P3MainLocalZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
-    "raw_point_z": lambda: P4MainPointZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
+    "pad_align": P1PadAligner,
+    "pad_global_z": lambda: P2MainGlobalZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
+    "pad_instance_z": lambda: P3MainLocalZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
+    "pad_point_z": lambda: P4MainPointZ(n_trim_start=NO_TRIM, n_trim_end=NO_TRIM),
     "main_trim": MainTrimmer,
     "main_global_z": P2MainGlobalZ,
     "main_instance_z": P3MainLocalZ,
     "main_point_z": P4MainPointZ,
 }
-POINT_PIPELINES = ("raw_point_z", POINT_PIPELINE)
+POINT_PIPELINES = ("pad_point_z", POINT_PIPELINE)
 
 
 def transform_train_test(
@@ -127,7 +127,7 @@ EFFECT_NORMS = [norm for norm in NORM_LEVELS if norm != "none"]
 def trim_main_effect(
     mean_by_pipeline: dict[tuple[str, str], float], std_by_pipeline: dict[tuple[str, str], float]
 ) -> dict[str, float]:
-    trim_pairs = [(("main", norm), ("raw", norm)) for norm in NORM_LEVELS]
+    trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]
     effect = float(np.mean([mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in trim_pairs]))
     return {
         "effect": effect,
@@ -155,11 +155,11 @@ def trim_x_norm_interactions(
     interactions: dict[str, dict[str, float]] = {}
     for norm in EFFECT_NORMS:
         effect = (mean_by_pipeline[("main", norm)] - mean_by_pipeline[("main", "none")]) - (
-            mean_by_pipeline[("raw", norm)] - mean_by_pipeline[("raw", "none")]
+            mean_by_pipeline[("pad", norm)] - mean_by_pipeline[("pad", "none")]
         )
         interactions[norm] = {
             "effect": float(effect),
-            "noise": rms_noise(std_by_pipeline, [("main", norm), ("main", "none"), ("raw", norm), ("raw", "none")]),
+            "noise": rms_noise(std_by_pipeline, [("main", norm), ("main", "none"), ("pad", norm), ("pad", "none")]),
         }
     return interactions
 
