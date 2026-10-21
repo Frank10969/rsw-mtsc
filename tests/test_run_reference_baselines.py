@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from sklearn.metrics import confusion_matrix
 
-from axes.reference_baselines import GROUP_COL, POINT_COL, point_majority_lookup
+from models.point_majority.estimator import GROUP_COL, POINT_COL, PointLookupBaseline, point_majority_lookup
 
 CLASSES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 
@@ -50,8 +50,6 @@ def test_majority_floor_matches_the_analytic_value():
 
 
 def test_point_majority_agrees_with_point_lookup_baseline():
-    from axes.axis2_architecture_scaling.baseline_cell import PointLookupBaseline
-
     rows = (
         [("clear", "OK")] * 3
         + [("clear", "Burnt Spot")]
@@ -67,9 +65,7 @@ def test_point_majority_agrees_with_point_lookup_baseline():
     fallback = train[GROUP_COL].value_counts().idxmax()
     by_frame = [str(lookup.get(point, fallback)) for point in test_points]
 
-    baseline = PointLookupBaseline().fit(
-        None, train[GROUP_COL].map(CLASSES.index).to_numpy(), points=train[POINT_COL].to_numpy()
-    )
+    baseline = PointLookupBaseline().fit(train[GROUP_COL].map(CLASSES.index).to_numpy(), train[POINT_COL].to_numpy())
     predicted = baseline.classes_[baseline.proba_for_points(np.array(test_points)).argmax(axis=1)]
     by_histogram = [CLASSES[index] for index in predicted]
 

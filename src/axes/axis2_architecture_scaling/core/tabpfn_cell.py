@@ -14,7 +14,7 @@ from lib.splits.split_bundle import SPLIT_TEST_META_FILE, SPLIT_TRAIN_META_FILE
 from models.tabpfn.features import get_metadata_features_for_tabpfn
 
 if TYPE_CHECKING:
-    from axes.axis2_architecture_scaling.cell_context import CellContext
+    from axes.axis2_architecture_scaling.core.cell_context import CellContext
 
 logger = get_logger(__name__)
 

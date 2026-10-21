@@ -132,3 +132,23 @@ def aggregate_metrics_from_confusion_matrix(cm: ArrayLike) -> dict[str, float]:
         "worst_class_recall": float(recall[present].min()) if present.any() else 0.0,
         "n_predicted_classes": float((predicted > 0).sum()),
     }
+
+
+def metric_record(name: str, matrix: NDArray[Any], classes: list[str]) -> dict[str, Any]:
+    f1, precision, recall = metrics_from_confusion_matrix(matrix)
+    return {
+        "reference": name,
+        "n_test": int(matrix.sum()),
+        "class_names": classes,
+        "metrics": aggregate_metrics_from_confusion_matrix(matrix),
+        "per_defect_group": {
+            label: {
+                "support": int(matrix[i].sum()),
+                "recall": float(recall[i]),
+                "precision": float(precision[i]),
+                "f1": float(f1[i]),
+            }
+            for i, label in enumerate(classes)
+        },
+        "confusion_matrix": matrix.tolist(),
+    }

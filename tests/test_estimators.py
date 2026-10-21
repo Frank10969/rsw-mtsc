@@ -50,7 +50,7 @@ def test_classes_and_predict_labels():
     assert set(m.predict(X).tolist()).issubset(set(m.classes_.tolist()))
 
 
-def test_predict_proba_contract():
+def test_predict_proba_shape_and_sums():
     X, y = make_xy()
     m = PriorDummy().fit(X, y)
     proba = m.predict_proba(X)
