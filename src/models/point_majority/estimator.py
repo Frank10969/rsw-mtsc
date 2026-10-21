@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 from lib.logging_setup import get_logger
 
@@ -12,9 +15,9 @@ POINT_COL = "point"
 
 
 class PointLookupBaseline:
-    def fit(self, y: np.ndarray, points: np.ndarray) -> PointLookupBaseline:
+    def fit(self, y: NDArray[Any], points: NDArray[Any]) -> PointLookupBaseline:
         self.classes_, columns = np.unique(np.asarray(y, dtype=int), return_inverse=True)
-        counts: dict[str, np.ndarray] = {}
+        counts: dict[str, NDArray[Any]] = {}
         for point, column in zip(points, columns):
             counts.setdefault(point, np.zeros(len(self.classes_), dtype=float))[column] += 1.0
         self.point_counts_ = counts
@@ -23,9 +26,10 @@ class PointLookupBaseline:
         logger.info("Point lookup fitted on %d points from %d rows", len(counts), len(columns))
         return self
 
-    def proba_for_points(self, points: np.ndarray) -> np.ndarray:
+    def proba_for_points(self, points: NDArray[Any]) -> NDArray[Any]:
         proba = np.vstack([self.point_counts_.get(point, self.fallback_) for point in points])
-        return proba / proba.sum(axis=1, keepdims=True)
+        normalized: NDArray[Any] = proba / proba.sum(axis=1, keepdims=True)
+        return normalized
 
 
 def point_majority_lookup(train: pd.DataFrame, classes: list[str]) -> tuple[pd.Series, list[str]]:

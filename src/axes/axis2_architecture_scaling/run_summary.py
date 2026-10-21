@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import matplotlib
+
+from axes.axis2_architecture_scaling.core.cell_layout import RUN_STATUS_FILE, default_run_dir
+from axes.axis2_architecture_scaling.core.summary_table import (
+    build_long_table,
+    build_metric_table,
+    build_summary,
+    discover_cell_records,
+)
+from axes.axis2_architecture_scaling.plots.figures import write_aggregate_plots
+from lib.io import save_metrics_json
+from lib.logging_setup import configure_root, get_logger
+from lib.visualization.paired_scaling import set_figure_note
+
+logger = get_logger(__name__)
+
+SUMMARY_CSV_FILE = "summary.csv"
+SUMMARY_LONG_CSV_FILE = "summary_long.csv"
+SUMMARY_JSON_FILE = "summary.json"
+
+
+def summarize(run_dir: str | Path) -> dict:
+    root = Path(run_dir)
+    records = discover_cell_records(root)
+    if not records:
+        raise ValueError(f"No cells found under {root}: {RUN_STATUS_FILE} is missing or empty. Run the driver first.")
+
+    table = build_metric_table(records, root)
+    summary = build_summary(table)
+
+    table.to_csv(root / SUMMARY_CSV_FILE, index=False)
+    build_long_table(table, root).to_csv(root / SUMMARY_LONG_CSV_FILE, index=False)
+    save_metrics_json(summary, root, SUMMARY_JSON_FILE)
+
+    write_aggregate_plots(table, root)
+
+    logger.info("Axis 2 summarize done: %d cells %s (root=%s)", summary["n_cells"], summary["status_counts"], root)
+    return summary
+
+
+def main(argv: list[str] | None = None) -> None:
+    matplotlib.use("Agg")
+    parser = argparse.ArgumentParser(description="Axis 2 summarize: aggregate cell artefacts into summary + plots.")
+    parser.add_argument("--run-dir", default=None, help="Axis 2 run folder (default <RESULTS_DIR>/axes/axis2/pooled).")
+    parser.add_argument("--figure-note", default="", help="Provenance line stamped into every figure.")
+    args = parser.parse_args(argv)
+
+    root = default_run_dir() if args.run_dir is None else Path(args.run_dir)
+    configure_root()
+    set_figure_note(args.figure_note)
+
+    summary = summarize(root)
+    logger.info("best model by size: %s", summary["best_model_by_size"])
+
+
+if __name__ == "__main__":
+    main()

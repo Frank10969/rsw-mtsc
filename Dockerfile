@@ -1,0 +1,20 @@
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+
+RUN pip install --no-cache-dir \
+        aeon==1.3.0 \
+        keras==3.8.0 \
+        "numpy<2" \
+        python-dotenv \
+        pyarrow \
+        matplotlib \
+        seaborn \
+        pycatch22 \
+        xgboost \
+    && pip cache purge
+
+RUN pip install --no-cache-dir "scikit-learn>=1.8,<1.9" "numpy<2"
+
+WORKDIR /workspace/rsw-mtsc
+
+ENV PYTHONUNBUFFERED=1 \
+    TF_CPP_MIN_LOG_LEVEL=2
