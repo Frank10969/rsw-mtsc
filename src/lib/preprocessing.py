@@ -49,11 +49,11 @@ class MainTrimmer(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         return apply_main_trim(np.asarray(X), self.n_trim_start, self.n_trim_end)
 
 
-class P1RawAligner(BaseEstimator, TransformerMixin):  # type: ignore[misc]
+class P1PadAligner(BaseEstimator, TransformerMixin):  # type: ignore[misc]
     def __init__(self, target_len: int | None = None):
         self.target_len = target_len
 
-    def fit(self, X: NDArray[Any], y: Any = None) -> P1RawAligner:
+    def fit(self, X: NDArray[Any], y: Any = None) -> P1PadAligner:
         self.target_len_ = self.target_len if self.target_len is not None else np.asarray(X).shape[2]
         return self
 

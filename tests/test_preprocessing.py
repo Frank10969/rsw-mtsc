@@ -7,7 +7,7 @@ from sklearn.pipeline import Pipeline
 from lib.data_loading import N_TIMEPOINTS
 from lib.preprocessing import (
     MainTrimmer,
-    P1RawAligner,
+    P1PadAligner,
     P2MainGlobalZ,
     P3MainLocalZ,
     P4MainPointZ,
@@ -30,18 +30,18 @@ def test_main_trimmer_shape():
 
 
 def test_p1_pads_to_target_len():
-    out = P1RawAligner(target_len=200).fit_transform(make_x(t=150))
+    out = P1PadAligner(target_len=200).fit_transform(make_x(t=150))
     assert out.shape == (N, C, 200)
     assert np.allclose(out[:, :, 150:], 0.0)
 
 
 def test_p1_truncates_to_target_len():
-    out = P1RawAligner(target_len=200).fit_transform(make_x(t=250))
+    out = P1PadAligner(target_len=200).fit_transform(make_x(t=250))
     assert out.shape == (N, C, 200)
 
 
 def test_p1_infers_target_len_from_fit():
-    out = P1RawAligner().fit_transform(make_x(t=180))
+    out = P1PadAligner().fit_transform(make_x(t=180))
     assert out.shape == (N, C, 180)
 
 
