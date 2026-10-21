@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from axes.axis1_preprocessing import pipelines
+from axes.axis1_preprocessing.core import pipelines
 from lib.preprocessing import POST_PHASE_LENGTH, PRE_PHASE_LENGTH, P2MainGlobalZ
 from lib.tensors import TimeSeriesScaler
 

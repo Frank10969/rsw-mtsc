@@ -11,12 +11,11 @@ from typing import Any
 import matplotlib
 import numpy as np
 
-from axes.axis1_preprocessing import run_files
-from axes.axis1_preprocessing.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
-from axes.axis1_preprocessing.plotting import plot_cross_pipeline, plot_pipeline
-from axes.axis1_preprocessing.point_reference import write_point_reference
-from axes.axis1_preprocessing.population_bundle import get_or_create_split_bundle, spill_root
-from axes.axis1_preprocessing.seed_runs import (
+from axes.axis1_preprocessing.core import run_outputs
+from axes.axis1_preprocessing.core.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
+from axes.axis1_preprocessing.core.point_reference import write_point_reference
+from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle, spill_root
+from axes.axis1_preprocessing.core.seed_runs import (
     METRICS_FILE,
     PREDICTIONS_FILE,
     RERUN_PREFIX,
@@ -37,7 +36,8 @@ from axes.axis1_preprocessing.seed_runs import (
     write_json_atomic,
     write_predictions_atomic,
 )
-from axes.provenance import git_revision, process_peak_ram_mb
+from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pipeline
+from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
 from lib.io import serialize
@@ -190,7 +190,7 @@ def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> N
             predictions[pipeline_id] = archive["pred_test"][0]
     class_names = [str(c) for c in inputs["classes_raw"]]
     plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
-    run_files.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
+    run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
     sync_summary(run_dir)
     write_factorial_effects(run_dir)
     write_point_reference(run_dir)

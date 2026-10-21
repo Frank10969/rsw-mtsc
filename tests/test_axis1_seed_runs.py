@@ -10,8 +10,9 @@ from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef
 
 pytest.importorskip("resource")
 
-from axes.axis1_preprocessing import driver, pipelines, seed_runs
-from axes.axis1_preprocessing.seed_runs import read_json
+from axes.axis1_preprocessing import run_axis1
+from axes.axis1_preprocessing.core import pipelines, seed_runs
+from axes.axis1_preprocessing.core.seed_runs import read_json
 from axis1_fakes import CLASS_NAMES, make_split, small_estimator
 from lib.io import save_metrics_json
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
@@ -36,7 +37,7 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_rerun_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
-    driver.run(run_dir, N_TRAIN, pipelines=ONE_PIPELINE, estimator_factory=small_estimator)
+    run_axis1.run(run_dir, N_TRAIN, pipelines=ONE_PIPELINE, estimator_factory=small_estimator)
 
     with np.load(frozen_split_dir() / SPLIT_TEST_FILE) as archive:
         y_test = archive["y"]

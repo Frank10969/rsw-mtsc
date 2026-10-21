@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef, recall_score
 
-from axes.axis1_preprocessing import point_reference
+from axes.axis1_preprocessing.core import point_reference
 from axis1_fakes import CLASS_NAMES
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE

@@ -11,14 +11,14 @@ from typing import Any
 import numpy as np
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score, matthews_corrcoef
 
-from axes.axis1_preprocessing.pipelines import (
+from axes.axis1_preprocessing.core.pipelines import (
     DEFAULT_MODEL,
     PIPELINE_IDS,
     compute_factorial_effects,
     make_estimator,
     transform_train_test,
 )
-from axes.provenance import package_versions
+from axes.system_info import package_versions
 from lib.io import serialize, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.proba import chunked

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from axes.axis1_preprocessing.pipelines import compute_factorial_effects
+from axes.axis1_preprocessing.core.pipelines import compute_factorial_effects
 from lib.io import save_metrics_json
 
 
