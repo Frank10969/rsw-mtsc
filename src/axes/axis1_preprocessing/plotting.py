@@ -51,33 +51,33 @@ def save_upset(save_path: Path) -> None:
     plt.close("all")
 
 
-def sample_membership(predictions: dict[str, np.ndarray], y_test: np.ndarray) -> pd.DataFrame:
+def case_membership(predictions: dict[str, np.ndarray], y_test: np.ndarray) -> pd.DataFrame:
     y_test = np.asarray(y_test)
-    return pd.DataFrame({pid: np.asarray(pred) != y_test for pid, pred in predictions.items()})
+    return pd.DataFrame({pipeline_id: np.asarray(pred) != y_test for pipeline_id, pred in predictions.items()})
 
 
-def plot_sample_upset(
+def plot_case_upset(
     predictions: dict[str, np.ndarray], y_test: np.ndarray, class_names: list[str], save_path: Path
 ) -> None:
     from upsetplot import UpSet
 
-    membership = sample_membership(predictions, y_test)
+    membership = case_membership(predictions, y_test)
     membership = membership[membership.any(axis=1)]
     if membership.empty:
-        logger.info("No misclassified samples; skipping sample UpSet.")
+        logger.info("No misclassified cases; skipping case UpSet.")
         return
     pipeline_columns = list(membership.columns)
-    df = membership.copy()
-    df["true_class"] = [class_names[int(c)] for c in np.asarray(y_test)[membership.index]]
+    frame = membership.copy()
+    frame["true_class"] = [class_names[int(c)] for c in np.asarray(y_test)[membership.index]]
     upset = UpSet(
-        df.set_index(pipeline_columns),
+        frame.set_index(pipeline_columns),
         sort_by="cardinality",
         show_counts=True,
     )
     upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class")
     upset.plot()
     plt.suptitle(
-        f"Misclassified samples per pipeline combination ({len(membership)} of {len(y_test)})",
+        f"Misclassified cases per pipeline combination ({len(membership)} of {len(y_test)})",
         y=1.05,
         fontsize=11,
     )
@@ -95,14 +95,14 @@ def plot_point_upset(
 
     y_test = np.asarray(y_test)
     points = np.asarray(points_test).astype(str)
-    point_to_idx: dict[str, list[int]] = {}
+    point_to_index: dict[str, list[int]] = {}
     for i, p in enumerate(points):
-        point_to_idx.setdefault(p, []).append(i)
+        point_to_index.setdefault(p, []).append(i)
 
     rows = {}
-    for pid, pred in predictions.items():
+    for pipeline_id, pred in predictions.items():
         wrong = np.asarray(pred) != y_test
-        rows[pid] = {p: bool(wrong[idx].any()) for p, idx in point_to_idx.items()}
+        rows[pipeline_id] = {p: bool(wrong[index].any()) for p, index in point_to_index.items()}
     membership = pd.DataFrame(rows)
     membership = membership[membership.any(axis=1)]
     if membership.empty:
@@ -110,11 +110,11 @@ def plot_point_upset(
         return
 
     pipeline_columns = list(membership.columns)
-    dominant = {p: Counter(y_test[idx]).most_common(1)[0][0] for p, idx in point_to_idx.items()}
-    df = membership.copy()
-    df["true_class"] = [class_names[int(dominant[p])] for p in membership.index]
+    dominant = {p: Counter(y_test[index]).most_common(1)[0][0] for p, index in point_to_index.items()}
+    frame = membership.copy()
+    frame["true_class"] = [class_names[int(dominant[p])] for p in membership.index]
     upset = UpSet(
-        df.set_index(pipeline_columns),
+        frame.set_index(pipeline_columns),
         sort_by="cardinality",
         show_counts=True,
     )
@@ -141,6 +141,6 @@ def plot_cross_pipeline(
     class_names: list[str],
     size_dir: Path,
 ) -> None:
-    plot_sample_upset(predictions, y_test, class_names, size_dir / "upset_samples.png")
+    plot_case_upset(predictions, y_test, class_names, size_dir / "upset_cases.png")
     plot_point_upset(predictions, y_test, point_test, class_names, size_dir / "upset_points.png")
     plot_overview(results, train_size, size_dir / "comparison_f1_mcc_generalization_gap.png")

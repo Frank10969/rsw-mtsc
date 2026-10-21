@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +12,8 @@ import pytest
 pytest.importorskip("resource")
 
 from axes.axis1_preprocessing import driver, pipelines, point_reference, seed_runs
+from axes.axis1_preprocessing.seed_runs import read_json
+from axis1_fakes import CLASS_NAMES, FEW_KERNELS, N_POINTS, small_estimator
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN
 from lib.splits import factory_data
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
@@ -23,9 +24,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 N_CASES = 120
 TRAIN_SIZE = 40
 CHANNEL_LENGTH = 700
-N_POINTS = 6
-FEW_KERNELS = 84
-CLASS_NAMES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 RESULT_JSONS = [
     "summary.json",
     "factorial_effects.json",
@@ -33,10 +31,6 @@ RESULT_JSONS = [
     point_reference.OUTPUT_FILE,
     *[f"{pipeline_id}/metrics.json" for pipeline_id in pipelines.PIPELINE_IDS],
 ]
-
-
-def small_estimator(seed: int) -> MiniRocketEstimator:
-    return MiniRocketEstimator(n_kernels=FEW_KERNELS, random_state=seed, n_jobs=1)
 
 
 def make_population() -> pd.DataFrame:
@@ -80,10 +74,6 @@ def foreign(fresh: Path) -> Path:
     return foreign
 
 
-def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def snapshot(directory: Path) -> dict[str, bytes]:
     return {str(p.relative_to(directory)): p.read_bytes() for p in sorted(directory.rglob("*")) if p.is_file()}
 
@@ -103,9 +93,27 @@ def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(fresh:
     assert run["train_size"] == TRAIN_SIZE
     assert run["packages"]["numpy"]
     assert run["blas"]
-    assert all("filepath" not in pool for pool in run["blas"])
+    assert all(pool.keys() == {"internal_api", "version"} for pool in run["blas"])
     assert not {"host", "env_name", "git_branch", "run_dir"} & run.keys()
     assert not list((fresh.parents[1] / "elsewhere").iterdir())
+
+
+@pytest.mark.parametrize("split_exists", [True, False], ids=["split_exists", "split_missing"])
+def test_cli_creates_the_frozen_split_only_if_it_is_missing(
+    split_exists: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not split_exists:
+        monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    created: list[Path] = []
+    monkeypatch.setattr(
+        driver, "get_or_create_split_bundle", lambda config, split_dir, seed: created.append(split_dir)
+    )
+    monkeypatch.setattr(driver, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(driver, "configure_root", lambda **kwargs: None)
+
+    driver.main(["--run-dir", str(tmp_path / "run"), "--train-size", str(TRAIN_SIZE)])
+
+    assert created == ([] if split_exists else [frozen_split_dir()])
 
 
 def test_refuses_a_run_folder_with_results_of_another_run(foreign: Path) -> None:
@@ -170,8 +178,8 @@ def test_refuses_a_stored_subsample_of_another_size(fresh: Path) -> None:
 
 def test_reading_rows_beyond_the_member_fails() -> None:
     train_path = frozen_split_dir() / SPLIT_TRAIN_FILE
-    with np.load(train_path) as d:
-        y = d["y"]
+    with np.load(train_path) as archive:
+        y = archive["y"]
     rows = np.array([0, 5, len(y) - 1])
 
     assert driver.read_npz_rows(train_path, "y", rows).tolist() == y[rows].tolist()

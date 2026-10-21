@@ -44,6 +44,7 @@ EFFECT_FILES = {
 }
 
 MANIFEST_PACKAGES = ("numpy", "scikit-learn", "aeon", "scipy", "threadpoolctl", "numba")
+BLAS_KEYS = ("internal_api", "version")
 
 PREDICT_CHUNK_ROWS = 50_000
 
@@ -79,10 +80,6 @@ def default_estimator(seed: int) -> Any:
     return make_estimator(DEFAULT_MODEL, seed)
 
 
-def spill_root() -> Path:
-    return Path(os.environ.get("TMPDIR", "/var/tmp"))
-
-
 def spill(array: np.ndarray, spill_dir: Path, name: str) -> np.ndarray:
     path = spill_dir / name
     np.save(path, array)
@@ -91,11 +88,11 @@ def spill(array: np.ndarray, spill_dir: Path, name: str) -> np.ndarray:
 
 def load_inputs(run_dir: Path, spill_dir: Path) -> dict[str, Any]:
     split_dir = frozen_split_dir()
-    with np.load(run_dir / SUBSAMPLE_FILE) as d:
-        X_train, y_train, point_train = d["X"], d["y"], d["point"].astype(str)
-    with np.load(split_dir / SPLIT_TEST_FILE) as d:
-        X_test = spill(d["X"], spill_dir, "X_test.npy")
-        y_test, point_test = d["y"], d["point"].astype(str)
+    with np.load(run_dir / SUBSAMPLE_FILE) as archive:
+        X_train, y_train, point_train = archive["X"], archive["y"], archive["point"].astype(str)
+    with np.load(split_dir / SPLIT_TEST_FILE) as archive:
+        X_test = spill(archive["X"], spill_dir, "X_test.npy")
+        y_test, point_test = archive["y"], archive["point"].astype(str)
     gc.collect()
     malloc_trim()
     classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
@@ -178,7 +175,7 @@ def environment() -> dict[str, Any]:
     return {
         "python": platform.python_version(),
         "packages": package_versions(MANIFEST_PACKAGES),
-        "blas": [{key: value for key, value in pool.items() if key != "filepath"} for pool in threadpool_info()],
+        "blas": [{key: pool[key] for key in BLAS_KEYS} for pool in threadpool_info()],
     }
 
 

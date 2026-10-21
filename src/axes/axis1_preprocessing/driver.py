@@ -15,7 +15,7 @@ from axes.axis1_preprocessing import run_files
 from axes.axis1_preprocessing.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
 from axes.axis1_preprocessing.plotting import plot_cross_pipeline, plot_pipeline
 from axes.axis1_preprocessing.point_reference import write_point_reference
-from axes.axis1_preprocessing.population_bundle import get_or_create_split_bundle
+from axes.axis1_preprocessing.population_bundle import get_or_create_split_bundle, spill_root
 from axes.axis1_preprocessing.seed_runs import (
     METRICS_FILE,
     PREDICTIONS_FILE,
@@ -32,7 +32,6 @@ from axes.axis1_preprocessing.seed_runs import (
     prepare_pipeline,
     read_json,
     seed_record,
-    spill_root,
     sync_summary,
     write_factorial_effects,
     write_json_atomic,
@@ -44,7 +43,13 @@ from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
 from lib.io import serialize
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
-from lib.splits.split_bundle import POOLED_DATASET, SPLIT_TRAIN_FILE, frozen_split_dir, pooled_datasets
+from lib.splits.split_bundle import (
+    POOLED_DATASET,
+    SPLIT_META_FILE,
+    SPLIT_TRAIN_FILE,
+    frozen_split_dir,
+    pooled_datasets,
+)
 from lib.splits.subsample import (
     SUBSAMPLE_FILE,
     log_prior_match,
@@ -86,19 +91,19 @@ def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
 def ensure_subsample(run_dir: Path, train_size: int) -> None:
     path = run_dir / SUBSAMPLE_FILE
     if path.exists():
-        with np.load(path) as d:
-            n_rows = len(d["y"])
+        with np.load(path) as archive:
+            n_rows = len(archive["y"])
         if n_rows != train_size:
             raise ValueError(f"{path} holds {n_rows} rows, not the requested train size {train_size}")
         return
     train_path = frozen_split_dir() / SPLIT_TRAIN_FILE
-    with np.load(train_path) as d:
-        y, point = d["y"], d["point"].astype(str)
-    sub_local = proportional_subsample(np.arange(len(y)), y, train_size, RANDOM_STATE)
-    logger.info("Train subsample: %d of %d train welds (size target %d)", len(sub_local), len(y), train_size)
-    log_prior_match(y, y[sub_local])
-    X = read_npz_rows(train_path, "X", sub_local)
-    save_subsample_npz(X, y[sub_local], point[sub_local], sub_local, path)
+    with np.load(train_path) as archive:
+        y, point = archive["y"], archive["point"].astype(str)
+    subsample_indices = proportional_subsample(np.arange(len(y)), y, train_size, RANDOM_STATE)
+    logger.info("Train subsample: %d of %d train welds (size target %d)", len(subsample_indices), len(y), train_size)
+    log_prior_match(y, y[subsample_indices])
+    X = read_npz_rows(train_path, "X", subsample_indices)
+    save_subsample_npz(X, y[subsample_indices], point[subsample_indices], subsample_indices, path)
 
 
 def run_pipeline(
@@ -181,8 +186,8 @@ def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> N
     records = [base_record(read_json(run_dir / pipeline_id / METRICS_FILE)) for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
-        with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as d:
-            predictions[pipeline_id] = d["pred_test"][0]
+        with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
+            predictions[pipeline_id] = archive["pred_test"][0]
     class_names = [str(c) for c in inputs["classes_raw"]]
     plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
     run_files.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
@@ -269,7 +274,7 @@ def run(
 def main(argv: list[str] | None = None) -> None:
     matplotlib.use("Agg")
     parser = argparse.ArgumentParser(description="Axis 1 MiniROCKET run over the trim x norm pipelines.")
-    parser.add_argument("--run-dir", required=True, help="New run folder (e.g. .../pooled/n10000_robust).")
+    parser.add_argument("--run-dir", required=True, help="New run folder.")
     parser.add_argument("--train-size", type=int, required=True, help="Train subsample size, e.g. 10000.")
     args = parser.parse_args(argv)
     run_dir = Path(args.run_dir).expanduser().resolve()
@@ -277,7 +282,8 @@ def main(argv: list[str] | None = None) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     configure_root(log_file=run_dir / LOG_FILE)
     logger.info("Axis 1 run in %s (train n=%d)", run_dir, args.train_size)
-    get_or_create_split_bundle(pooled_datasets()[POOLED_DATASET], frozen_split_dir(), RANDOM_STATE)
+    if not (frozen_split_dir() / SPLIT_META_FILE).exists():
+        get_or_create_split_bundle(pooled_datasets()[POOLED_DATASET], frozen_split_dir(), RANDOM_STATE)
     run(run_dir, args.train_size, estimator_factory=default_estimator)
     logger.info("Axis 1 run finished")
 

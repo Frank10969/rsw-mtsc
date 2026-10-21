@@ -16,8 +16,8 @@ OUTPUT_FILE = "point_majority_subsample.json"
 
 
 def load_labels(path: Path, classes: list[str]) -> pd.DataFrame:
-    with np.load(path) as d:
-        return pd.DataFrame({POINT_COL: d["point"].astype(str), GROUP_COL: np.asarray(classes)[d["y"]]})
+    with np.load(path) as archive:
+        return pd.DataFrame({POINT_COL: archive["point"].astype(str), GROUP_COL: np.asarray(classes)[archive["y"]]})
 
 
 def point_reference(run_dir: Path) -> dict:

@@ -11,31 +11,15 @@ from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef
 pytest.importorskip("resource")
 
 from axes.axis1_preprocessing import driver, pipelines, seed_runs
+from axes.axis1_preprocessing.seed_runs import read_json
+from axis1_fakes import CLASS_NAMES, make_split, small_estimator
 from lib.io import save_metrics_json
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE, save_subsample_npz
-from models.minirocket.estimator import MiniRocketEstimator
 
 N_TRAIN = 48
 N_TEST = 32
-N_CHANNELS = 3
-N_TIMEPOINTS = 800
-N_POINTS = 6
-FEW_KERNELS = 84
-CLASS_NAMES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 ONE_PIPELINE = ["raw_align"]
-
-
-def small_estimator(seed: int) -> MiniRocketEstimator:
-    return MiniRocketEstimator(n_kernels=FEW_KERNELS, random_state=seed, n_jobs=1)
-
-
-def make_split(n_rows: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    y = np.arange(n_rows) % len(CLASS_NAMES)
-    X = rng.standard_normal((n_rows, N_CHANNELS, N_TIMEPOINTS)).astype(np.float32)
-    X += y[:, None, None].astype(np.float32)
-    point = np.array([f"P{i % N_POINTS}" for i in range(n_rows)])
-    return X, y.astype(np.int64), point
 
 
 @pytest.fixture
@@ -51,23 +35,19 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "run"
 
 
-def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def test_rerun_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
     driver.run(run_dir, N_TRAIN, pipelines=ONE_PIPELINE, estimator_factory=small_estimator)
 
-    with np.load(frozen_split_dir() / SPLIT_TEST_FILE) as d:
-        y_test = d["y"]
-    with np.load(run_dir / SUBSAMPLE_FILE) as d:
-        y_train = d["y"]
-    with np.load(run_dir / "raw_align" / seed_runs.PREDICTIONS_FILE) as d:
-        assert d["seeds"].tolist() == list(pipelines.MINIROCKET_SEEDS)
-        assert d["pred_test"].dtype == np.int8
-        assert d["pred_test"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TEST)
-        assert d["pred_train"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TRAIN)
-        pred_test, pred_train = d["pred_test"], d["pred_train"]
+    with np.load(frozen_split_dir() / SPLIT_TEST_FILE) as archive:
+        y_test = archive["y"]
+    with np.load(run_dir / SUBSAMPLE_FILE) as archive:
+        y_train = archive["y"]
+    with np.load(run_dir / "raw_align" / seed_runs.PREDICTIONS_FILE) as archive:
+        assert archive["seeds"].tolist() == list(pipelines.MINIROCKET_SEEDS)
+        assert archive["pred_test"].dtype == np.int8
+        assert archive["pred_test"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TEST)
+        assert archive["pred_train"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TRAIN)
+        pred_test, pred_train = archive["pred_test"], archive["pred_train"]
     per_seed = read_json(run_dir / "raw_align" / "metrics.json")["per_seed"]
     for index, entry in enumerate(per_seed):
         test_bacc = balanced_accuracy_score(y_test, pred_test[index])
@@ -147,8 +127,8 @@ def test_pipeline_with_predictions_but_without_metrics_file_is_not_done(tmp_path
 
 
 def test_test_side_is_spilled_to_disk(run_dir: Path, tmp_path: Path) -> None:
-    with np.load(frozen_split_dir() / SPLIT_TRAIN_FILE) as d:
-        save_subsample_npz(d["X"], d["y"], d["point"], d["indices"], run_dir / SUBSAMPLE_FILE)
+    with np.load(frozen_split_dir() / SPLIT_TRAIN_FILE) as archive:
+        save_subsample_npz(archive["X"], archive["y"], archive["point"], archive["indices"], run_dir / SUBSAMPLE_FILE)
     spill_dir = tmp_path / "spill"
     spill_dir.mkdir()
 

@@ -20,7 +20,7 @@ def make_synthetic() -> tuple[np.ndarray, np.ndarray]:
 
 def test_pipeline_ids_are_the_full_factorial():
     assert len(pipelines.PIPELINE_IDS) == 8
-    grid = {pipelines.PIPELINE_LEVELS[pid] for pid in pipelines.PIPELINE_IDS}
+    grid = {pipelines.PIPELINE_LEVELS[pipeline_id] for pipeline_id in pipelines.PIPELINE_IDS}
     expected = {(trim, norm) for trim in pipelines.TRIM_LEVELS for norm in pipelines.NORM_LEVELS}
     assert grid == expected
 

@@ -29,6 +29,10 @@ from lib.splits.split_bundle import (
 logger = get_logger(__name__)
 
 
+def spill_root() -> Path:
+    return Path(os.environ.get("TMPDIR", "/var/tmp"))
+
+
 def load_pooled_population(
     target_length: int = N_TIMEPOINTS,
     memmap_dir: Path | None = None,
@@ -39,66 +43,66 @@ def load_pooled_population(
 
     from lib.splits.factory_data import TIMESERIES_PADDING, load_and_merge_datasets
 
-    df = load_and_merge_datasets()
+    frame = load_and_merge_datasets()
     log_rss("after load_and_merge_datasets")
 
-    point_col = resolve_point_column(df)
+    point_col = resolve_point_column(frame)
     required = [TARGET_COLUMN, point_col, *CHANNEL_COLUMNS]
-    missing = [c for c in required if c not in df.columns]
+    missing = [c for c in required if c not in frame.columns]
     if missing:
         raise ValueError(f"Merged DataFrame missing required columns: {missing}")
-    meta_cols = [c for c in df.columns if c not in CHANNEL_COLUMNS]
-    df = df[[*meta_cols, *CHANNEL_COLUMNS]].reset_index(drop=True)
+    meta_cols = [c for c in frame.columns if c not in CHANNEL_COLUMNS]
+    frame = frame[[*meta_cols, *CHANNEL_COLUMNS]].reset_index(drop=True)
     gc.collect()
     log_rss(f"after keep {len(meta_cols)} meta + {len(CHANNEL_COLUMNS)} channel cols")
 
-    df = drop_channel_nan_rows(df, CHANNEL_COLUMNS)
+    frame = drop_channel_nan_rows(frame, CHANNEL_COLUMNS)
     gc.collect()
     log_rss("after drop_channel_nan_rows")
 
-    y_raw = df[TARGET_COLUMN].astype(str).to_numpy()
-    point = df[point_col].to_numpy().astype(str)
+    y_raw = frame[TARGET_COLUMN].astype(str).to_numpy()
+    point = frame[point_col].to_numpy().astype(str)
     gc.collect()
     log_rss("after extracting y_raw + point")
 
     if memmap_dir is None:
-        memmap_dir = Path(os.environ.get("TMPDIR", "/var/tmp"))
+        memmap_dir = spill_root()
     memmap_path = Path(memmap_dir) / f"axis1_X_{os.getpid()}.dat"
 
     pre_pad = {col: int(TIMESERIES_PADDING.get(col, {}).get("pre", 0)) for col in CHANNEL_COLUMNS}
-    X = materialize_channels(df, CHANNEL_COLUMNS, target_length, pre_pad, memmap_path)
+    X = materialize_channels(frame, CHANNEL_COLUMNS, target_length, pre_pad, memmap_path)
     gc.collect()
     malloc_trim()
-    meta_df = df.reset_index(drop=True)
+    meta_frame = frame.reset_index(drop=True)
     log_rss("after X materialised, channels popped, malloc_trim")
 
-    le = LabelEncoder()
-    y = le.fit_transform(y_raw)
+    encoder = LabelEncoder()
+    y = encoder.fit_transform(y_raw)
 
     logger.info(
         "Population %s: %d welds, %d classes (%s), %d unique points, X shape=%s",
         POOLED_DATASET,
         len(y),
-        len(le.classes_),
-        list(le.classes_),
+        len(encoder.classes_),
+        list(encoder.classes_),
         len(np.unique(point)),
         X.shape,
     )
-    return X, y, point, le.classes_, POOLED_DATASET, memmap_path, meta_df
+    return X, y, point, encoder.classes_, POOLED_DATASET, memmap_path, meta_frame
 
 
 def merge_axis1_axis2_population(
-    dataset_cfg: dict[str, Any],
+    dataset_config: dict[str, Any],
     memmap_dir: Path | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str, Path, pd.DataFrame]:
-    name = dataset_cfg.get("name")
+    name = dataset_config.get("name")
     if name != POOLED_DATASET:
         raise ValueError(f"Unknown dataset {name!r}; only {POOLED_DATASET!r} is supported")
     return load_pooled_population(memmap_dir=memmap_dir)
 
 
 def get_or_create_split_bundle(
-    dataset_cfg: dict[str, Any],
+    dataset_config: dict[str, Any],
     split_dir: Path,
     seed: int,
 ) -> SplitBundle:
@@ -116,21 +120,21 @@ def get_or_create_split_bundle(
     import gc
 
     split_dir.mkdir(parents=True, exist_ok=True)
-    X, y, point, classes_raw, name, memmap_path, meta_df = merge_axis1_axis2_population(
-        dataset_cfg, memmap_dir=split_dir
+    X, y, point, classes_raw, name, memmap_path, meta_frame = merge_axis1_axis2_population(
+        dataset_config, memmap_dir=split_dir
     )
     log_rss("after merge_axis1_axis2_population")
 
-    train_idx, test_idx, meta = make_frozen_split_point_aware(y, point, test_size=TEST_SIZE, random_state=seed)
+    train_index, test_index, meta = make_frozen_split_point_aware(y, point, test_size=TEST_SIZE, random_state=seed)
     logger.info(
         "Created point-aware split: train=%d, test=%d, orphan_test_points=%d",
-        len(train_idx),
-        len(test_idx),
+        len(train_index),
+        len(test_index),
         meta["n_orphan_test_points"],
     )
-    X_train = np.asarray(X[train_idx])
+    X_train = np.asarray(X[train_index])
     log_rss("after materialise X_train")
-    X_test = np.asarray(X[test_idx])
+    X_test = np.asarray(X[test_index])
     log_rss("after materialise X_test")
     del X
     gc.collect()
@@ -142,18 +146,18 @@ def get_or_create_split_bundle(
         except OSError as exc:
             logger.warning("Could not delete memmap temp %s: %s", memmap_path, exc)
     log_rss("after releasing memmap")
-    meta_train = meta_df.iloc[train_idx].reset_index(drop=True) if meta_df is not None else None
-    meta_test = meta_df.iloc[test_idx].reset_index(drop=True) if meta_df is not None else None
+    meta_train = meta_frame.iloc[train_index].reset_index(drop=True) if meta_frame is not None else None
+    meta_test = meta_frame.iloc[test_index].reset_index(drop=True) if meta_frame is not None else None
     bundle = SplitBundle(
         dataset_name=name,
         X_train=X_train,
-        y_train=y[train_idx],
-        point_train=point[train_idx],
-        train_idx=train_idx,
+        y_train=y[train_index],
+        point_train=point[train_index],
+        train_idx=train_index,
         X_test=X_test,
-        y_test=y[test_idx],
-        point_test=point[test_idx],
-        test_idx=test_idx,
+        y_test=y[test_index],
+        point_test=point[test_index],
+        test_idx=test_index,
         classes_raw=classes_raw,
         meta_train=meta_train,
         meta_test=meta_test,

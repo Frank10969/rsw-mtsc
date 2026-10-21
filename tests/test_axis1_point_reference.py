@@ -8,10 +8,10 @@ import pytest
 from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef, recall_score
 
 from axes.axis1_preprocessing import point_reference
+from axis1_fakes import CLASS_NAMES
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE
 
-CLASS_NAMES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 BURNT, CRITICAL, OK, SURFACE = range(len(CLASS_NAMES))
 
 
@@ -24,7 +24,7 @@ def write_run(root: Path) -> Path:
     split_dir.mkdir(parents=True)
     np.savez_compressed(split_dir / SPLIT_TEST_FILE, X=np.empty(0), y=test_y, point=test_point)
     (split_dir / SPLIT_META_FILE).write_text(json.dumps({"classes_raw": CLASS_NAMES}), encoding="utf-8")
-    run_dir = root / "n100000_robust"
+    run_dir = root / "run"
     run_dir.mkdir()
     np.savez_compressed(run_dir / SUBSAMPLE_FILE, X=np.empty(0), y=sub_y, point=sub_point)
     return run_dir
@@ -62,8 +62,8 @@ def test_tie_break_is_alphabetical_even_if_classes_raw_is_not_sorted(run_dir: Pa
     unsorted = ["OK", "Surface Defect", "Critical Error", "Burnt Spot"]
     remap = np.array([unsorted.index(name) for name in CLASS_NAMES])
     for path in (run_dir / SUBSAMPLE_FILE, frozen_split_dir() / SPLIT_TEST_FILE):
-        with np.load(path) as d:
-            members = {key: d[key] for key in d.files}
+        with np.load(path) as archive:
+            members = {key: archive[key] for key in archive.files}
         members["y"] = remap[members["y"]]
         np.savez_compressed(path, **members)
     (frozen_split_dir() / SPLIT_META_FILE).write_text(json.dumps({"classes_raw": unsorted}), encoding="utf-8")
