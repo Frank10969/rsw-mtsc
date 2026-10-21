@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +18,6 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE = "hybrid_base_learner_{name}.joblib"
-HYBRID_VOTING_CONFIG_FILE = "hybrid_voting_config.json"
 XGB_META_TUNED_PARAMS = {
     "colsample_bytree": 1.0,
     "learning_rate": 0.03,
@@ -130,12 +128,12 @@ class HybridCellEstimator:
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         return np.vstack([self.inner.predict_proba(view) for view in self.view_chunks(X)])
 
-    def view_chunks(self, X: np.ndarray, meta_rows: pd.DataFrame | None = None):
-        if meta_rows is None and X is self.fit_X and self.fit_view is not None:
+    def view_chunks(self, X: np.ndarray):
+        if X is self.fit_X and self.fit_view is not None:
             for start in range(0, len(self.fit_view), HYBRID_PREDICT_CHUNK_ROWS):
                 yield self.fit_view.iloc[start : start + HYBRID_PREDICT_CHUNK_ROWS]
             return
-        meta_rows = load_test_meta_rows(self.context.split_dir) if meta_rows is None else meta_rows
+        meta_rows = load_test_meta_rows(self.context.split_dir)
         if len(X) != len(meta_rows):
             raise ValueError(f"row mismatch: cases {len(X)}, test metadata {len(meta_rows)}")
         for start in range(0, len(X), HYBRID_PREDICT_CHUNK_ROWS):
@@ -145,10 +143,6 @@ class HybridCellEstimator:
             self.known_tensors.clear()
             self.known_tensors.register(view, chunk)
             yield view
-
-    def predict_proba_val(self, X_val: np.ndarray, val_local_indices: np.ndarray) -> np.ndarray:
-        meta_rows = load_train_meta_rows(self.context.split_dir, val_local_indices)
-        return np.vstack([self.inner.predict_proba(view) for view in self.view_chunks(X_val, meta_rows)])
 
     def cell_extra_arrays(self, X: np.ndarray) -> dict[str, np.ndarray]:
         base_learners = getattr(self.inner, "base_learners_", None)
@@ -165,18 +159,8 @@ class HybridCellEstimator:
         out_dir = Path(out_dir)
         for name, estimator in base_learners:
             joblib.dump(estimator, out_dir / HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=name))
-        voting_config = {
-            "base_learner_names": [name for name, _ in base_learners],
-            "base_learner_artifacts": [
-                HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=name) for name, _ in base_learners
-            ],
-            "tie_break_name": self.inner.tie_break_name,
-            "tie_break_index": self.inner.tie_break_index_,
-        }
-        config_path = out_dir / HYBRID_VOTING_CONFIG_FILE
-        config_path.write_text(json.dumps(voting_config, indent=2), encoding="utf-8")
-        logger.info("Persisted %d hybrid base learner(s) + voting config to %s", len(base_learners), out_dir)
-        return [*voting_config["base_learner_artifacts"], HYBRID_VOTING_CONFIG_FILE]
+        logger.info("Persisted %d hybrid base learner(s) to %s", len(base_learners), out_dir)
+        return [HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=name) for name, _ in base_learners]
 
 
 def build_hybrid(seed: int, train_size: int, context: CellContext) -> HybridCellEstimator:

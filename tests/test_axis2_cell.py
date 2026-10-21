@@ -10,7 +10,15 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 pytest.importorskip("resource")
 
-from axes.axis2_architecture_scaling import run_cell as run_cell_module
+from axes.axis2_architecture_scaling.core import cell as cell_module
+from axes.axis2_architecture_scaling.core.cell import (
+    MODEL_BUILDERS,
+    build_estimator,
+    keras_persist,
+    peak_vram_mb,
+    persist_model,
+    run_cell,
+)
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.cell_layout import (
     MANIFEST_FILE,
@@ -19,18 +27,8 @@ from axes.axis2_architecture_scaling.core.cell_layout import (
     MODEL_KERAS_FILE,
     PROBAS_FILE,
 )
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS, POSTHOC_EXCLUDED_MODELS
-from axes.axis2_architecture_scaling.run_axis2 import DEFAULT_MODELS, LAUNCH_SPECS
-from axes.axis2_architecture_scaling.run_cell import (
-    MODEL_BUILDERS,
-    accepts_context,
-    build_estimator,
-    keras_persist,
-    peak_vram_mb,
-    persist_model,
-    run_cell,
-    validation_probabilities,
-)
+from axes.axis2_architecture_scaling.core.model_groups import AXIS2_MODELS, BASELINE_MODELS, POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.run_axis2 import LAUNCH_SPECS
 from lib.splits.axis2.subsample_creation import axis2_subsample_dir, size_dir
 from lib.splits.axis2.val_creation import create_axis2_val
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE
@@ -106,7 +104,7 @@ def prepare(tmp_path):
     return data_dir, split_dir, out_dir
 
 
-def test_full_runner_path_writes_all_artifacts_and_schema(tmp_path):
+def test_full_cell_path_writes_all_artifacts_and_schema(tmp_path):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     record = run_cell(
         "minirocket", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=stub_factory
@@ -278,9 +276,9 @@ def test_posthoc_survives_an_unreadable_calibration_temperature(tmp_path, monkey
 
     class OpaqueCalibrator: ...
 
-    assert run_cell_module.calibration_temperature(OpaqueCalibrator()) is None
+    assert cell_module.calibration_temperature(OpaqueCalibrator()) is None
 
-    monkeypatch.setattr(run_cell_module, "calibration_temperature", lambda calibrator: None)
+    monkeypatch.setattr(cell_module, "calibration_temperature", lambda calibrator: None)
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
     run_cell(
@@ -483,7 +481,7 @@ def test_build_estimator_threads_context_to_context_aware_builder(tmp_path, monk
     assert estimator.context is context
 
 
-def test_run_cell_threads_context_into_context_aware_estimator_factory(tmp_path):
+def test_cell_threads_context_into_context_aware_estimator_factory(tmp_path):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     run_cell(
         "tabpfn_stub",
@@ -749,7 +747,7 @@ def test_metrics_json_is_the_last_artifact_written(tmp_path, monkeypatch):
     def failing_persist(model, estimator, out_dir):
         raise OSError("disk full while writing the model")
 
-    monkeypatch.setattr(run_cell_module, "persist_model", failing_persist)
+    monkeypatch.setattr(cell_module, "persist_model", failing_persist)
     with pytest.raises(OSError):
         run_cell(
             "minirocket",
@@ -799,7 +797,7 @@ def test_no_temporary_files_survive_a_failed_posthoc_stage(tmp_path):
 
 def test_failing_recovery_write_does_not_kill_the_cell(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
-    real_write = run_cell_module.write_metrics
+    real_write = cell_module.write_metrics
     calls = {"n": 0}
 
     def flaky_write(out_dir, record):
@@ -808,7 +806,7 @@ def test_failing_recovery_write_does_not_kill_the_cell(tmp_path, monkeypatch):
             return real_write(out_dir, record)
         raise OSError("disk full")
 
-    monkeypatch.setattr(run_cell_module, "write_metrics", flaky_write)
+    monkeypatch.setattr(cell_module, "write_metrics", flaky_write)
     record = run_cell(
         "minirocket",
         8,
@@ -827,7 +825,7 @@ def test_peak_memory_is_measured_after_the_posthoc_stage(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
     readings = iter([100.0, 700.0])
-    monkeypatch.setattr(run_cell_module, "peak_ram_mb", lambda: next(readings, 700.0))
+    monkeypatch.setattr(cell_module, "peak_ram_mb", lambda: next(readings, 700.0))
 
     record = run_cell(
         "minirocket",
@@ -846,7 +844,7 @@ def test_peak_memory_is_measured_after_the_posthoc_stage(tmp_path, monkeypatch):
 
 def test_peak_memory_survives_a_cell_whose_posthoc_never_ran(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
-    monkeypatch.setattr(run_cell_module, "peak_ram_mb", lambda: 42.0)
+    monkeypatch.setattr(cell_module, "peak_ram_mb", lambda: 42.0)
     record = run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=stub_factory
     )
@@ -869,8 +867,8 @@ def test_vram_reports_allocated_and_reserved(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=FakeCuda()))
     monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
-    assert run_cell_module.peak_vram_mb() == pytest.approx(256.0)
-    assert run_cell_module.peak_vram_reserved_mb() == pytest.approx(512.0)
+    assert cell_module.peak_vram_mb() == pytest.approx(256.0)
+    assert cell_module.peak_vram_reserved_mb() == pytest.approx(512.0)
 
 
 def test_vram_is_empty_not_zero_for_a_cell_that_never_touched_the_gpu(monkeypatch):
@@ -890,8 +888,8 @@ def test_vram_is_empty_not_zero_for_a_cell_that_never_touched_the_gpu(monkeypatc
 
     monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=IdleCuda()))
     monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
-    assert run_cell_module.peak_vram_mb() is None
-    assert run_cell_module.peak_vram_reserved_mb() is None
+    assert cell_module.peak_vram_mb() is None
+    assert cell_module.peak_vram_reserved_mb() is None
 
 
 def test_container_cell_still_reads_the_tensorflow_counter(monkeypatch):
@@ -902,7 +900,7 @@ def test_container_cell_still_reads_the_tensorflow_counter(monkeypatch):
         )
     )
     monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
-    assert run_cell_module.peak_vram_mb() == pytest.approx(128.0)
+    assert cell_module.peak_vram_mb() == pytest.approx(128.0)
 
 
 def test_train_confusion_matrix_is_recorded(tmp_path):
@@ -964,16 +962,15 @@ def test_manifest_feature_fields_come_from_the_estimator_when_it_has_them(tmp_pa
     assert manifest["feature_names"] == ["a", "b", "c"]
 
 
-def test_excluded_model_still_stores_validation_probabilities(tmp_path):
+def test_excluded_model_stores_no_validation_probabilities(tmp_path):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
     run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
     )
     with np.load(out_dir / PROBAS_FILE) as d:
-        assert "y_proba_val" in d
-        assert "y_val" in d
-        assert d["y_proba_val"].shape[0] == d["y_val"].shape[0]
+        assert "y_proba_val" not in d
+        assert "y_val" not in d
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert not any(key.startswith("posthoc_") for key in metrics)
 
@@ -988,32 +985,30 @@ def test_missing_val_does_not_fail_an_excluded_model(tmp_path):
         assert "y_proba_val" not in d
 
 
-def test_extra_arrays_are_appended_after_the_raw_contract_is_complete(tmp_path, monkeypatch):
+def test_extra_arrays_are_appended_after_the_raw_outputs_are_complete(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
     seen: list[bool] = []
 
-    real_collect = run_cell_module.collect_extra_arrays
+    real_collect = cell_module.collect_extra_arrays
 
-    def observing_collect(model, estimator, X_test, data_dir):
+    def observing_collect(model, estimator, X_test):
         seen.append((out_dir / METRICS_FILE).exists() and (out_dir / PROBAS_FILE).exists())
-        return real_collect(model, estimator, X_test, data_dir)
+        return real_collect(model, estimator, X_test)
 
-    monkeypatch.setattr(run_cell_module, "collect_extra_arrays", observing_collect)
+    monkeypatch.setattr(cell_module, "collect_extra_arrays", observing_collect)
     run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
     )
 
     assert seen == [True]
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert "y_proba_val" in d
 
 
 def test_excluded_model_memory_covers_the_extra_stage(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
     readings = iter([100.0, 900.0])
-    monkeypatch.setattr(run_cell_module, "peak_ram_mb", lambda: next(readings, 900.0))
+    monkeypatch.setattr(cell_module, "peak_ram_mb", lambda: next(readings, 900.0))
 
     record = run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
@@ -1030,14 +1025,14 @@ def test_tensorflow_zero_peak_is_empty_not_zero(monkeypatch):
         config=types.SimpleNamespace(experimental=types.SimpleNamespace(get_memory_info=lambda _: {"peak": 0}))
     )
     monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
-    assert run_cell_module.peak_vram_mb() is None
+    assert cell_module.peak_vram_mb() is None
 
 
 def test_non_serialisable_field_does_not_fail_a_finished_cell(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
 
     calls = {"n": 0}
-    real_record = run_cell_module.record_peak_memory
+    real_record = cell_module.record_peak_memory
 
     def poison_on_second_reading(record):
         calls["n"] += 1
@@ -1045,7 +1040,7 @@ def test_non_serialisable_field_does_not_fail_a_finished_cell(tmp_path, monkeypa
         if calls["n"] == 2:
             record["peak_ram_mb"] = object()
 
-    monkeypatch.setattr(run_cell_module, "record_peak_memory", poison_on_second_reading)
+    monkeypatch.setattr(cell_module, "record_peak_memory", poison_on_second_reading)
     record = run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=stub_factory
     )
@@ -1054,14 +1049,14 @@ def test_non_serialisable_field_does_not_fail_a_finished_cell(tmp_path, monkeypa
     assert (out_dir / METRICS_FILE).exists()
 
 
-def test_failed_posthoc_still_leaves_validation_probabilities(tmp_path, monkeypatch):
+def test_failed_posthoc_leaves_no_validation_probabilities(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
 
     def failing_posthoc(*args, **kwargs):
         raise RuntimeError("calibration blew up")
 
-    monkeypatch.setattr(run_cell_module, "compute_posthoc", failing_posthoc)
+    monkeypatch.setattr(cell_module, "compute_posthoc", failing_posthoc)
     run_cell(
         "minirocket",
         8,
@@ -1075,22 +1070,33 @@ def test_failed_posthoc_still_leaves_validation_probabilities(tmp_path, monkeypa
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert "posthoc_error" in metrics
     with np.load(out_dir / PROBAS_FILE) as d:
-        assert "y_proba_val" in d
-        assert "y_proba_val_ccv" not in d
+        assert set(d.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
+
+
+class ExtraArraysStub(CalibratableStub):
+    def cell_extra_arrays(self, X):
+        return {"extra": np.zeros(len(X))}
+
+
+def extra_arrays_factory(model: str, seed: int, train_size: int) -> ExtraArraysStub:
+    return ExtraArraysStub()
 
 
 def test_failing_extra_append_does_not_kill_a_finished_cell(tmp_path, monkeypatch):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_val(data_dir)
+    calls = {"n": 0}
 
     def failing_append(out_dir, raw_arrays, extra):
+        calls["n"] += 1
         raise OSError("disk full")
 
-    monkeypatch.setattr(run_cell_module, "append_probas", failing_append)
+    monkeypatch.setattr(cell_module, "append_probas", failing_append)
     record = run_cell(
-        "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
+        "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=extra_arrays_factory
     )
 
+    assert calls["n"] == 1
     assert record["test_f1_macro"] is not None
     with np.load(out_dir / PROBAS_FILE) as d:
         assert {"y_proba_test", "y_pred_test", "y_test"} <= set(d.keys())
@@ -1109,7 +1115,7 @@ def write_meta_tables(split_dir, n_train: int, n_test: int) -> None:
 
 
 @pytest.mark.parametrize("model", ["baseline_majority", "baseline_point"])
-def test_baseline_runs_through_the_full_cell_contract(tmp_path, model):
+def test_baseline_runs_through_the_full_cell(tmp_path, model):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     write_meta_tables(split_dir, n_train=8, n_test=12)
 
@@ -1134,37 +1140,6 @@ def test_majority_baseline_cell_predicts_one_class_only(tmp_path):
         assert len(np.unique(d["y_pred_test"])) == 1
 
 
-def test_every_metadata_placing_line_has_a_val_hook():
-    from axes.axis2_architecture_scaling.core.baseline_cell import PointLookupCellEstimator
-    from axes.axis2_architecture_scaling.core.hybrid_cell import HybridCellEstimator
-    from axes.axis2_architecture_scaling.core.tabpfn_cell import TabPFNCellEstimator
-
-    context_aware = {name for name, builder in MODEL_BUILDERS.items() if accepts_context(builder)}
-    assert context_aware == {"tabpfn_icl", "hybrid", "baseline_point"}
-
-    estimator_of = {
-        "tabpfn_icl": TabPFNCellEstimator,
-        "hybrid": HybridCellEstimator,
-        "baseline_point": PointLookupCellEstimator,
-    }
-    for name in context_aware & set(POSTHOC_EXCLUDED_MODELS):
-        assert hasattr(estimator_of[name], "predict_proba_val")
-
-
-def test_validation_probabilities_rejects_a_wrong_sided_result(tmp_path, monkeypatch):
-
-    class WrongSided:
-        def predict_proba(self, X):
-            return np.zeros((len(X) * 3, 4))
-
-    monkeypatch.setattr(
-        "lib.splits.axis2.val_creation.load_axis2_val",
-        lambda data_dir: (np.zeros((5, 3, 8)), np.arange(5) % 4, None, np.arange(5)),
-    )
-    with pytest.raises(ValueError, match="15 val probabilities for 5 val rows"):
-        validation_probabilities(WrongSided(), tmp_path)
-
-
 def zero_cases(n: int) -> np.ndarray:
     return np.zeros((n, CHANNELS, SERIES_LENGTH), dtype=np.float32)
 
@@ -1173,13 +1148,13 @@ def test_both_baselines_are_registered_as_cell_lines():
     for name in BASELINE_MODELS:
         assert name in MODEL_BUILDERS
         assert name in LAUNCH_SPECS
-        assert name in DEFAULT_MODELS
+        assert name in AXIS2_MODELS
         assert name in POSTHOC_EXCLUDED_MODELS
 
 
-def test_default_models_cover_every_comparison_line_and_both_floors():
+def test_axis2_models_cover_every_comparison_line_and_both_floors():
     model_lines = {"minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl"}
-    assert set(DEFAULT_MODELS) == model_lines | set(BASELINE_MODELS)
+    assert set(AXIS2_MODELS) == model_lines | set(BASELINE_MODELS)
 
 
 def test_majority_floor_takes_the_case_tensor_unchanged():

@@ -15,7 +15,11 @@ from axes.axis2_architecture_scaling.core.cell_layout import (
     cell_out_dir,
     load_run_status,
 )
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS, POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.core.model_groups import (
+    BASELINE_MODELS,
+    POSTHOC_EXCLUDED_MODELS,
+    PROBABILITY_FREE_MODELS,
+)
 from lib.constants import MB_PER_GB
 from lib.evaluation.metrics import (
     aggregate_metrics_from_confusion_matrix,
@@ -60,10 +64,8 @@ METRIC_COLUMNS = (
 )
 
 POSTHOC_ERROR_COLUMN = "posthoc_error"
-VAL_PROBABILITIES_ERROR_COLUMN = "val_probabilities_error"
 
 PROBABILITY_STATES = (("", "y_proba_test"), ("ccv_", "y_proba_test_ccv"), ("posthoc_", "y_proba_test_posthoc"))
-PROBABILITY_FREE_MODELS = ("hybrid",)
 
 SUPPRESSED_FIELDS = ("roc_auc_ovo", "roc_auc_weighted", "roc_auc_macro")
 
@@ -79,7 +81,6 @@ EFFECTIVE_GENERALIZATION_GAP_COLUMNS = tuple(
 )
 DERIVED_COLUMNS = (
     POSTHOC_ERROR_COLUMN,
-    VAL_PROBABILITIES_ERROR_COLUMN,
     *POSTHOC_GENERALIZATION_GAP_COLUMNS,
     *EFFECTIVE_METRIC_COLUMNS,
     *EFFECTIVE_GENERALIZATION_GAP_COLUMNS,
@@ -117,18 +118,6 @@ def load_cell_metrics(run_dir: Path, model: str, train_size: int) -> dict | None
         logger.warning("cell %s@%d: status ok, %s missing: %s", model, train_size, METRICS_FILE, path)
         return None
     return read_json(path)
-
-
-def val_probabilities_error(run_dir: Path, model: str, train_size: int) -> str | None:
-    path = cell_out_dir(run_dir, model, train_size) / PROBAS_FILE
-    if not path.exists():
-        return None
-    try:
-        with np.load(path, allow_pickle=True) as data:
-            return str(data["val_probabilities_error"]) if "val_probabilities_error" in data else None
-    except (OSError, ValueError) as exc:
-        logger.warning("cell %s@%d: %s unreadable (%s)", model, train_size, PROBAS_FILE, exc)
-        return None
 
 
 def derived_soft_metrics(run_dir: Path, model: str, train_size: int) -> dict[str, float]:
@@ -236,9 +225,6 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
         for key in (*METRIC_COLUMNS, *POSTHOC_GENERALIZATION_GAP_COLUMNS, *extra_columns):
             row[key] = fields[key] if key in fields else float("nan")
         row[POSTHOC_ERROR_COLUMN] = metrics.get(POSTHOC_ERROR_COLUMN) if metrics is not None else None
-        row[VAL_PROBABILITIES_ERROR_COLUMN] = (metrics or {}).get(VAL_PROBABILITIES_ERROR_COLUMN) or (
-            val_probabilities_error(run_dir, model, train_size)
-        )
         for metric in EFFECTIVE_METRICS:
             row[f"effective_{metric}"] = effective_value(model, row[f"test_{metric}"], row[f"posthoc_test_{metric}"])
         for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS:

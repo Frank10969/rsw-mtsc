@@ -24,7 +24,6 @@ from sklearn.metrics import (
 )
 
 from axes.axis1_preprocessing.core.pipelines import make_estimator
-from axes.axis2_architecture_scaling.core.baseline_cell import PointLookupCellEstimator
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.cell_layout import (
     MANIFEST_FILE,
@@ -36,6 +35,7 @@ from axes.axis2_architecture_scaling.core.cell_layout import (
 )
 from axes.axis2_architecture_scaling.core.hybrid_cell import build_hybrid
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.core.point_majority_cell import PointMajorityCellEstimator
 from axes.axis2_architecture_scaling.core.tabpfn_cell import build_tabpfn_icl
 from axes.system_info import git_revision, package_versions, peak_ram_mb
 from lib import paths
@@ -82,7 +82,7 @@ MODEL_BUILDERS: dict[str, Callable[..., Any]] = {
     "tabpfn_icl": build_tabpfn_icl,
     "hybrid": build_hybrid,
     "baseline_majority": lambda seed, train_size: DummyClassifier(strategy="most_frequent"),
-    "baseline_point": lambda seed, train_size, context: PointLookupCellEstimator(context),
+    "baseline_point": lambda seed, train_size, context: PointMajorityCellEstimator(context),
 }
 
 
@@ -254,25 +254,8 @@ def estimator_feature_identity(estimator: Any) -> dict[str, Any]:
     }
 
 
-def validation_probabilities(estimator: Any, data_dir: Path) -> dict[str, np.ndarray]:
-    from lib.splits.axis2.val_creation import load_axis2_val
-
-    X_val, y_val, _, val_local_indices = load_axis2_val(data_dir)
-    val_hook = getattr(estimator, "predict_proba_val", None)
-    proba = val_hook(X_val, val_local_indices) if callable(val_hook) else estimator.predict_proba(X_val)
-    if len(proba) != len(y_val):
-        raise ValueError(f"{len(proba)} val probabilities for {len(y_val)} val rows")
-    return {"y_proba_val": proba, "y_val": y_val}
-
-
-def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray, data_dir: Path) -> dict[str, np.ndarray]:
+def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict[str, np.ndarray]:
     extra: dict[str, np.ndarray] = {}
-    if model in POSTHOC_EXCLUDED_MODELS:
-        try:
-            extra.update(validation_probabilities(estimator, data_dir))
-        except Exception as exc:
-            logger.warning("No validation probabilities for %s: %s", model, exc)
-            extra["val_probabilities_error"] = np.array(f"{type(exc).__name__}: {exc}"[:POSTHOC_ERROR_MAXLEN])
     hook = getattr(estimator, "cell_extra_arrays", None)
     if callable(hook):
         try:
@@ -358,7 +341,7 @@ def fit_and_score(
     return record, raw_arrays
 
 
-def write_raw_contract(
+def write_raw_outputs(
     model: str,
     context: CellContext,
     estimator: Any,
@@ -387,7 +370,7 @@ def write_raw_contract(
     write_metrics(out_dir, record)
 
 
-def extend_contract(
+def extend_outputs(
     model: str,
     context: CellContext,
     estimator: Any,
@@ -398,7 +381,7 @@ def extend_contract(
     classes_raw: np.ndarray,
     out_dir: Path,
 ) -> None:
-    extra_arrays = collect_extra_arrays(model, estimator, X_test, context.data_dir)
+    extra_arrays = collect_extra_arrays(model, estimator, X_test)
     if extra_arrays:
         try:
             append_probas(out_dir, raw_arrays, extra_arrays)
@@ -417,13 +400,6 @@ def extend_contract(
                 del record[key]
             record["posthoc_error"] = f"{type(exc).__name__}: {exc}"[:POSTHOC_ERROR_MAXLEN]
             logger.warning("Posthoc stage failed for %s@%d: %s", model, context.train_size, record["posthoc_error"])
-            try:
-                append_probas(
-                    out_dir, raw_arrays, {**extra_arrays, **validation_probabilities(estimator, context.data_dir)}
-                )
-            except Exception as val_exc:
-                record["val_probabilities_error"] = f"{type(val_exc).__name__}: {val_exc}"[:POSTHOC_ERROR_MAXLEN]
-                logger.warning("No validation probabilities for %s@%d: %s", model, context.train_size, val_exc)
 
     record_peak_memory(record)
     try:
@@ -453,17 +429,17 @@ def run_cell(
     )
     estimator = call_estimator_factory(estimator_factory, model, seed, train_size, context)
     record, raw_arrays = fit_and_score(model, context, estimator, X_train, y_train, X_test, y_test, classes_raw)
-    write_raw_contract(model, context, estimator, record, raw_arrays, out_dir)
-    extend_contract(model, context, estimator, record, raw_arrays, X_test, y_test, classes_raw, out_dir)
+    write_raw_outputs(model, context, estimator, record, raw_arrays, out_dir)
+    extend_outputs(model, context, estimator, record, raw_arrays, X_test, y_test, classes_raw, out_dir)
 
     logger.info(
-        "Wrote cell contract %s@%d to %s (train_time_s=%.2f)", model, train_size, out_dir, record["train_time_s"]
+        "Wrote cell outputs %s@%d to %s (train_time_s=%.2f)", model, train_size, out_dir, record["train_time_s"]
     )
     return record
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Axis 2 shared cell runner (one model x one train size).")
+    parser = argparse.ArgumentParser(description="Axis 2 cell (one model x one train size).")
     parser.add_argument("--model", required=True, help=f"Model name; one of {sorted(MODEL_BUILDERS)}.")
     parser.add_argument("--train-size", type=int, required=True, help="Frozen subsample size.")
     parser.add_argument(

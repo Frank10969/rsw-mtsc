@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("resource")
 
+from axes.axis2_architecture_scaling.core.cell import run_cell
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, PROBAS_FILE
-from axes.axis2_architecture_scaling.run_cell import run_cell
 from axis_smoke_support import extract_numeric_metrics
 from lib.splits.axis2.subsample_creation import axis2_subsample_dir, size_dir
 from lib.splits.axis2.val_creation import create_axis2_val

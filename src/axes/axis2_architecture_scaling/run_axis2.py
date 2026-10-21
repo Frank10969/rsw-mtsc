@@ -25,7 +25,7 @@ from axes.axis2_architecture_scaling.core.cell_layout import (
     default_run_dir,
     load_run_status,
 )
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
+from axes.axis2_architecture_scaling.core.model_groups import AXIS2_MODELS, DOCKER_MODELS
 from axes.axis2_architecture_scaling.run_summary import summarize
 from lib import paths
 from lib.constants import KB_PER_MB, RANDOM_STATE
@@ -36,7 +36,7 @@ from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 
 logger = get_logger(__name__)
 
-RUN_CELL_MODULE = "axes.axis2_architecture_scaling.run_cell"
+CELL_MODULE = "axes.axis2_architecture_scaling.core.cell"
 
 CELL_TIMEOUT_S = 24 * 3600
 POSTHOC_GRACE_S = 30 * 60
@@ -59,7 +59,6 @@ MEMORY_POLL_INTERVAL_S = 60
 MEMORY_WAIT_MAX_S = 30 * 60
 NVIDIA_SMI_FREE_QUERY = ["--query-gpu=memory.free", "--format=csv,noheader,nounits"]
 
-DEFAULT_MODELS = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl", *BASELINE_MODELS)
 DEFAULT_TRAIN_SIZES = TRAIN_SIZES
 
 CSV_FIELDS = ("model", "train_size", "status", "error_type", "timestamp_start", "timestamp_end", "duration_s")
@@ -97,18 +96,11 @@ class CellRecord:
     duration_s: float
 
 
-NATIVE_SPEC = LaunchSpec(kind="native", argv_prefix=(sys.executable, "-m", RUN_CELL_MODULE))
-DOCKER_SPEC = LaunchSpec(kind="docker", argv_prefix=("python3", "-m", RUN_CELL_MODULE), image=DOCKER_IMAGE)
+NATIVE_SPEC = LaunchSpec(kind="native", argv_prefix=(sys.executable, "-m", CELL_MODULE))
+DOCKER_SPEC = LaunchSpec(kind="docker", argv_prefix=("python3", "-m", CELL_MODULE), image=DOCKER_IMAGE)
 
 LAUNCH_SPECS: dict[str, LaunchSpec] = {
-    "minirocket": NATIVE_SPEC,
-    "quant": NATIVE_SPEC,
-    "litemv": DOCKER_SPEC,
-    "fcnn": DOCKER_SPEC,
-    "tabpfn_icl": NATIVE_SPEC,
-    "hybrid": NATIVE_SPEC,
-    "baseline_majority": NATIVE_SPEC,
-    "baseline_point": NATIVE_SPEC,
+    model: DOCKER_SPEC if model in DOCKER_MODELS else NATIVE_SPEC for model in AXIS2_MODELS
 }
 
 
@@ -403,7 +395,7 @@ def summarize_after_size_row(root: Path, train_size: int) -> None:
 
 
 def run_scaling_experiment(
-    models: Sequence[str] = DEFAULT_MODELS,
+    models: Sequence[str] = AXIS2_MODELS,
     train_sizes: Sequence[int] = DEFAULT_TRAIN_SIZES,
     run_dir: str | Path | None = None,
     seed: int = RANDOM_STATE,
@@ -492,9 +484,9 @@ def run_scaling_experiment(
 
 def main(argv: list[str] | None = None) -> None:
     matplotlib.use("Agg")
-    parser = argparse.ArgumentParser(description="Axis 2 scaling driver (subprocess cells, timeout, resume).")
+    parser = argparse.ArgumentParser(description="Axis 2 scaling (subprocess cells, timeout, resume).")
     parser.add_argument(
-        "--models", nargs="+", default=list(DEFAULT_MODELS), help=f"Models to run (default {list(DEFAULT_MODELS)})."
+        "--models", nargs="+", default=list(AXIS2_MODELS), help=f"Models to run (default {list(AXIS2_MODELS)})."
     )
     parser.add_argument(
         "--train-sizes",
@@ -527,7 +519,7 @@ def main(argv: list[str] | None = None) -> None:
         timeout_s=args.timeout,
     )
     counts = Counter(r.status for r in records)
-    logger.info("Driver finished: %d cells, status counts %s", len(records), dict(counts))
+    logger.info("finished: %d cells, status counts %s", len(records), dict(counts))
 
 
 if __name__ == "__main__":

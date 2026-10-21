@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pandas as pd
 import pytest
 
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.hybrid_cell import (
-    HYBRID_VOTING_CONFIG_FILE,
     XGB_META_TUNED_PARAMS,
     BalancedSampleWeightEstimator,
     HybridCellEstimator,
@@ -262,7 +259,7 @@ def test_wrapper_majority_vote_no_tie(tmp_path):
     assert np.all(wrapper.predict(X_train) == 0)
 
 
-def test_persist_cell_model_writes_three_base_learners_and_voting_config(tmp_path):
+def test_persist_cell_model_writes_three_base_learners(tmp_path):
     split_dir = tmp_path / "split"
     n_train = 3
     write_train_meta(split_dir, n_rows=n_train)
@@ -286,15 +283,9 @@ def test_persist_cell_model_writes_three_base_learners_and_voting_config(tmp_pat
         "hybrid_base_learner_hydra.joblib",
         "hybrid_base_learner_quant.joblib",
         "hybrid_base_learner_xgboost_meta.joblib",
-        HYBRID_VOTING_CONFIG_FILE,
     ]
     for name in artifacts:
         assert (out_dir / name).exists()
-
-    config = json.loads((out_dir / HYBRID_VOTING_CONFIG_FILE).read_text(encoding="utf-8"))
-    assert config["base_learner_names"] == ["hydra", "quant", "xgboost_meta"]
-    assert config["tie_break_name"] == "quant"
-    assert config["tie_break_index"] == 1
 
 
 def test_persist_cell_model_requires_fitted_estimator(tmp_path):
@@ -409,23 +400,6 @@ def test_cell_extra_arrays_needs_a_fitted_ensemble(tmp_path):
     base_learners = [("hydra", ConstantStub(0)), ("quant", ConstantStub(1)), ("xgboost_meta", ConstantStub(2))]
     wrapper = HybridCellEstimator(HybridEnsembleEstimator(base_learners=base_learners), context)
     assert wrapper.cell_extra_arrays(make_curve_tensor(4)) == {}
-
-
-def test_wrapper_scores_the_validation_set_through_its_own_indices(tmp_path):
-    split_dir = tmp_path / "split"
-    write_train_meta(split_dir, n_rows=6)
-    write_test_meta(split_dir, n_rows=2)
-    context = CellContext(
-        train_size=6, seed=SEED, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=np.arange(6)
-    )
-    base_learners = [("hydra", ConstantStub(0)), ("quant", ConstantStub(1)), ("xgboost_meta", ConstantStub(2))]
-    wrapper = HybridCellEstimator(HybridEnsembleEstimator(base_learners=base_learners), context)
-    wrapper.fit(make_curve_tensor(6), np.array([0, 1, 2, 0, 1, 2]))
-
-    proba = wrapper.predict_proba_val(make_curve_tensor(2), np.array([0, 3]))
-
-    assert proba.shape == (2, 3)
-    assert np.allclose(proba.sum(axis=1), 1.0)
 
 
 def test_known_tensor_reuse_yields_the_same_tensor_as_the_rebuild():

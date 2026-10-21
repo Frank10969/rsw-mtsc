@@ -17,8 +17,8 @@ def write_cell(
     record: dict | None,
     probas: dict[str, np.ndarray] | None = None,
 ) -> Path:
+    from axes.axis2_architecture_scaling.core.cell import append_probas, write_metrics
     from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
-    from axes.axis2_architecture_scaling.run_cell import append_probas, write_metrics
 
     out_dir = cell_out_dir(tree_root, model, train_size)
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -15,6 +15,7 @@ pytest.importorskip("resource")
 from axes.axis2_architecture_scaling import run_axis2
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, RUN_STATUS_FILE, cell_name, cell_out_dir
 from axes.axis2_architecture_scaling.run_axis2 import (
+    CELL_MODULE,
     CSV_FIELDS,
     DOCKER_DATA_MOUNT,
     DOCKER_IMAGE,
@@ -25,7 +26,6 @@ from axes.axis2_architecture_scaling.run_axis2 import (
     NATIVE_SPEC,
     POSTHOC_GRACE_S,
     RESULTS_CSV_FILE,
-    RUN_CELL_MODULE,
     LaunchResult,
     build_plan,
     compose_command,
@@ -105,7 +105,7 @@ def test_plan_orders_sizes_ascending_deterministic():
 def test_compose_command_native_has_all_flags(tmp_path):
     out_dir = tmp_path / "n1000" / "minirocket"
     cmd = compose_command(NATIVE_SPEC, "minirocket", 1000, out_dir, SEED)
-    assert cmd[:3] == [sys.executable, "-m", RUN_CELL_MODULE]
+    assert cmd[:3] == [sys.executable, "-m", CELL_MODULE]
     assert cmd[cmd.index("--model") + 1] == "minirocket"
     assert cmd[cmd.index("--train-size") + 1] == "1000"
     assert cmd[cmd.index("--out-dir") + 1] == str(out_dir)
@@ -131,7 +131,7 @@ def test_compose_command_docker_has_image_mounts_env_workdir_and_name():
     assert cmd[cmd.index("-w") + 1] == DOCKER_REPO_MOUNT
     assert DOCKER_IMAGE in cmd
     assert cmd[cmd.index(DOCKER_IMAGE) + 1 : cmd.index(DOCKER_IMAGE) + 3] == ["python3", "-m"]
-    assert RUN_CELL_MODULE in cmd
+    assert CELL_MODULE in cmd
     assert cmd[cmd.index("--model") + 1] == "litemv"
     assert cmd[cmd.index("--train-size") + 1] == "1000"
     assert cmd[cmd.index("--seed") + 1] == str(SEED)

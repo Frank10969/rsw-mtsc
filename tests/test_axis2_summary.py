@@ -30,7 +30,6 @@ from axes.axis2_architecture_scaling.core.summary_table import (
     POSTHOC_METRIC_COLUMNS,
     SUPPRESSED_FIELDS,
     TABLE_COLUMNS,
-    VAL_PROBABILITIES_ERROR_COLUMN,
     build_long_table,
     build_metric_table,
     build_summary,
@@ -605,33 +604,6 @@ def test_summarize_completes_with_one_unreadable_cell(tmp_path):
     assert summary["n_cells"] == len(CELLS)
     assert (root / SUMMARY_CSV_FILE).exists()
     assert list((root / PLOTS_DIR).glob("*.png"))
-
-
-def test_a_cell_without_val_probabilities_says_so_in_the_table(tmp_path):
-    probas = {
-        "y_test": np.zeros(3),
-        "y_proba_test": np.zeros((3, 4)),
-        "val_probabilities_error": np.array("ValueError: 384172 val probabilities for 50000 val rows"),
-    }
-    write_cell(tmp_path, "hybrid", 10, {"test_balanced_accuracy": 0.7}, probas)
-    records = [{"model": "hybrid", "train_size": 10, "status": "ok", "error_type": None}]
-
-    table = build_metric_table(records, tmp_path)
-
-    assert "val probabilities for" in table.loc[0, VAL_PROBABILITIES_ERROR_COLUMN]
-
-
-def test_a_healthy_cell_leaves_the_val_error_column_empty(tmp_path):
-    write_cell(
-        tmp_path,
-        "hybrid",
-        10,
-        {"test_balanced_accuracy": 0.7},
-        {"y_test": np.zeros(3), "y_proba_test": np.zeros((3, 4))},
-    )
-    records = [{"model": "hybrid", "train_size": 10, "status": "ok", "error_type": None}]
-
-    assert build_metric_table(records, tmp_path).loc[0, VAL_PROBABILITIES_ERROR_COLUMN] is None
 
 
 def test_derived_canon_agrees_with_the_independently_recorded_posthoc_figures():

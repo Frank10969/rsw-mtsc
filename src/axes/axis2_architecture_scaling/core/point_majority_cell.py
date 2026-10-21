@@ -7,12 +7,12 @@ from axes.axis2_architecture_scaling.core.tabpfn_cell import load_test_meta_rows
 from models.point_majority.estimator import PointLookupBaseline
 
 
-class PointLookupCellEstimator:
+class PointMajorityCellEstimator:
     def __init__(self, context: CellContext) -> None:
         self.context = context
         self.fit_X: np.ndarray | None = None
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> PointLookupCellEstimator:
+    def fit(self, X: np.ndarray, y: np.ndarray) -> PointMajorityCellEstimator:
         self.fit_X = X
         self.baseline = PointLookupBaseline().fit(y, self.points_for(X))
         self.classes_ = self.baseline.classes_
@@ -37,7 +37,3 @@ class PointLookupCellEstimator:
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         return self.baseline.proba_for_points(self.points_for(X))
-
-    def predict_proba_val(self, X_val: np.ndarray, val_local_indices: np.ndarray) -> np.ndarray:
-        meta = load_train_meta_rows(self.context.split_dir, val_local_indices)
-        return self.baseline.proba_for_points(self.points_of(meta, X_val, "val"))
