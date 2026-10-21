@@ -1,0 +1,279 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("resource")
+
+from axes.axis1_preprocessing import driver, pipelines, point_reference, seed_runs
+from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN
+from lib.splits import factory_data
+from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
+from lib.splits.subsample import SUBSAMPLE_FILE
+from models.minirocket.estimator import MiniRocketEstimator
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+N_CASES = 120
+TRAIN_SIZE = 40
+CHANNEL_LENGTH = 700
+N_POINTS = 6
+FEW_KERNELS = 84
+CLASS_NAMES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
+RESULT_JSONS = [
+    "summary.json",
+    "factorial_effects.json",
+    *seed_runs.EFFECT_FILES.values(),
+    point_reference.OUTPUT_FILE,
+    *[f"{pipeline_id}/metrics.json" for pipeline_id in pipelines.PIPELINE_IDS],
+]
+
+
+def small_estimator(seed: int) -> MiniRocketEstimator:
+    return MiniRocketEstimator(n_kernels=FEW_KERNELS, random_state=seed, n_jobs=1)
+
+
+def make_population() -> pd.DataFrame:
+    rng = np.random.default_rng(0)
+    y = np.arange(N_CASES) % len(CLASS_NAMES)
+    population = pd.DataFrame(
+        {TARGET_COLUMN: np.array(CLASS_NAMES)[y], "point": [f"P{i % N_POINTS}" for i in range(N_CASES)]}
+    )
+    for column in CHANNEL_COLUMNS:
+        values = rng.standard_normal((N_CASES, CHANNEL_LENGTH)) + y[:, None]
+        population[column] = list(values.astype(np.float32))
+    return population
+
+
+@pytest.fixture(scope="module")
+def fresh(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("axis1")
+    (root / "elsewhere").mkdir()
+    fresh = root / "runs" / "n40"
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("DATA_DIR", str(root / "data"))
+        monkeypatch.setattr(factory_data, "load_and_merge_datasets", make_population)
+        monkeypatch.setattr(driver, "default_estimator", small_estimator)
+        monkeypatch.setattr(driver, "configure_root", lambda **kwargs: None)
+        monkeypatch.setattr(seed_runs, "PREDICT_CHUNK_ROWS", 5)
+        monkeypatch.setattr(driver, "NPZ_READ_BLOCK_ROWS", 7)
+        monkeypatch.chdir(root / "elsewhere")
+        driver.main(["--run-dir", str(fresh), "--train-size", str(TRAIN_SIZE)])
+    return fresh
+
+
+@pytest.fixture(autouse=True)
+def data_dir(fresh: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATA_DIR", str(fresh.parents[1] / "data"))
+
+
+@pytest.fixture(scope="module")
+def foreign(fresh: Path) -> Path:
+    foreign = fresh.parent / "foreign"
+    shutil.copytree(fresh, foreign, ignore=shutil.ignore_patterns(driver.MANIFEST_FILE))
+    return foreign
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def snapshot(directory: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(directory)): p.read_bytes() for p in sorted(directory.rglob("*")) if p.is_file()}
+
+
+def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(fresh: Path) -> None:
+    split_meta = read_json(frozen_split_dir() / SPLIT_META_FILE)
+    assert split_meta["classes_raw"] == CLASS_NAMES
+    assert split_meta["n_train"] + split_meta["n_test"] == N_CASES
+    assert read_json(fresh / "raw_align" / "metrics.json")["train_size"] == TRAIN_SIZE
+    for name in RESULT_JSONS:
+        assert (fresh / name).exists(), name
+    run = read_json(fresh / driver.MANIFEST_FILE)["runs"][-1]
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert run["git_commit"] == head
+    assert run["train_size"] == TRAIN_SIZE
+    assert run["packages"]["numpy"]
+    assert run["blas"]
+    assert all("filepath" not in pool for pool in run["blas"])
+    assert not {"host", "env_name", "git_branch", "run_dir"} & run.keys()
+    assert not list((fresh.parents[1] / "elsewhere").iterdir())
+
+
+def test_refuses_a_run_folder_with_results_of_another_run(foreign: Path) -> None:
+    before = snapshot(foreign)
+
+    with pytest.raises(FileExistsError, match="raw_align"):
+        driver.run(foreign, TRAIN_SIZE, estimator_factory=small_estimator)
+
+    assert snapshot(foreign) == before
+
+
+def test_restart_after_a_crash_behind_summary_rebuilds_the_run_files_without_fitting(
+    fresh: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crashed = fresh.parent / "n40_crash_after_summary"
+
+    def crash(run_dir: Path) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(driver, "sync_summary", crash)
+        with pytest.raises(KeyboardInterrupt):
+            driver.run(crashed, TRAIN_SIZE, estimator_factory=small_estimator)
+    assert (crashed / "summary.json").exists()
+    assert not (crashed / point_reference.OUTPUT_FILE).exists()
+    fitted: list[int] = []
+
+    def counting_estimator(seed: int) -> MiniRocketEstimator:
+        fitted.append(seed)
+        return small_estimator(seed)
+
+    driver.run(crashed, TRAIN_SIZE, estimator_factory=counting_estimator)
+
+    assert fitted == []
+    for name in RESULT_JSONS:
+        assert read_json(crashed / name) == read_json(fresh / name), name
+
+
+def test_cli_leaves_a_foreign_run_folder_untouched(foreign: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def configure_root(log_file: Path) -> None:
+        log_file.touch()
+
+    monkeypatch.setattr(driver, "configure_root", configure_root)
+    before = snapshot(foreign)
+
+    with pytest.raises(FileExistsError):
+        driver.main(["--run-dir", str(foreign), "--train-size", str(TRAIN_SIZE)])
+
+    assert snapshot(foreign) == before
+
+
+def test_refuses_a_stored_subsample_of_another_size(fresh: Path) -> None:
+    other = fresh.parent / "n40_other_size"
+    other.mkdir()
+    (other / SUBSAMPLE_FILE).write_bytes((fresh / SUBSAMPLE_FILE).read_bytes())
+
+    with pytest.raises(ValueError, match="40"):
+        driver.run(other, TRAIN_SIZE // 2, estimator_factory=small_estimator)
+
+    assert not (other / "raw_align").exists()
+
+
+def test_reading_rows_beyond_the_member_fails() -> None:
+    train_path = frozen_split_dir() / SPLIT_TRAIN_FILE
+    with np.load(train_path) as d:
+        y = d["y"]
+    rows = np.array([0, 5, len(y) - 1])
+
+    assert driver.read_npz_rows(train_path, "y", rows).tolist() == y[rows].tolist()
+    with pytest.raises(ValueError, match="rows"):
+        driver.read_npz_rows(train_path, "y", np.array([0, len(y)]))
+
+
+def test_refuses_to_continue_with_other_seeds_than_the_finished_pipelines(fresh: Path) -> None:
+    probe = fresh.parent / "n40_probe_then_full"
+    driver.run(probe, TRAIN_SIZE, pipelines=["raw_align"], seeds=[42], estimator_factory=small_estimator)
+    before = snapshot(probe)
+
+    with pytest.raises(FileExistsError, match="raw_align"):
+        driver.run(probe, TRAIN_SIZE, estimator_factory=small_estimator)
+
+    assert snapshot(probe) == before
+
+
+def test_restart_after_a_crash_skips_finished_pipelines_and_matches_an_uninterrupted_run(fresh: Path) -> None:
+    resumed = fresh.parent / "n40_resumed"
+    n_seeds = len(pipelines.MINIROCKET_SEEDS)
+    finished, pending = pipelines.PIPELINE_IDS[:3], pipelines.PIPELINE_IDS[3:]
+    fitted: list[int] = []
+
+    def crash_in_fourth_pipeline(seed: int) -> MiniRocketEstimator:
+        if len(fitted) == len(finished) * n_seeds:
+            raise KeyboardInterrupt
+        fitted.append(seed)
+        return small_estimator(seed)
+
+    with pytest.raises(KeyboardInterrupt):
+        driver.run(resumed, TRAIN_SIZE, estimator_factory=crash_in_fourth_pipeline)
+
+    for pipeline_id in finished:
+        assert read_json(resumed / pipeline_id / "metrics.json") == read_json(fresh / pipeline_id / "metrics.json")
+    assert not (resumed / pending[0] / "metrics.json").exists()
+    for name in ("summary.json", "factorial_effects.json", point_reference.OUTPUT_FILE):
+        assert not (resumed / name).exists()
+    subsample_written = (resumed / SUBSAMPLE_FILE).stat().st_mtime_ns
+
+    refitted: list[int] = []
+
+    def counting_estimator(seed: int) -> MiniRocketEstimator:
+        refitted.append(seed)
+        return small_estimator(seed)
+
+    driver.run(resumed, TRAIN_SIZE, estimator_factory=counting_estimator)
+
+    assert len(refitted) == len(pending) * n_seeds
+    assert (resumed / SUBSAMPLE_FILE).stat().st_mtime_ns == subsample_written
+    for name in RESULT_JSONS:
+        assert read_json(resumed / name) == read_json(fresh / name), name
+    for pipeline_id in pipelines.PIPELINE_IDS:
+        with (
+            np.load(resumed / pipeline_id / seed_runs.PREDICTIONS_FILE) as a,
+            np.load(fresh / pipeline_id / seed_runs.PREDICTIONS_FILE) as b,
+        ):
+            for member in b.files:
+                np.testing.assert_array_equal(a[member], b[member])
+    manifest = read_json(resumed / driver.MANIFEST_FILE)
+    assert [run["status"] for run in manifest["runs"]] == ["failed", "completed"]
+    assert all(run["git_commit"] for run in manifest["runs"])
+    assert {pipeline_id: entry["status"] for pipeline_id, entry in manifest["pipelines"].items()} == dict.fromkeys(
+        pipelines.PIPELINE_IDS, "done"
+    )
+
+
+def test_probe_writes_pipeline_files_only_and_predicts_from_disk(
+    fresh: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spill_root = tmp_path / "spill"
+    spill_root.mkdir()
+    monkeypatch.setenv("TMPDIR", str(spill_root))
+    predict_inputs: list[type] = []
+
+    class SpyEstimator(MiniRocketEstimator):
+        def predict_proba(self, X: Any) -> Any:
+            predict_inputs.append(type(X))
+            return super().predict_proba(X)
+
+    probe = fresh.parent / "n40_probe"
+    seed = pipelines.MINIROCKET_SEEDS[0]
+    driver.run(
+        probe,
+        TRAIN_SIZE,
+        pipelines=["raw_point_z"],
+        seeds=[seed],
+        estimator_factory=lambda s: SpyEstimator(n_kernels=FEW_KERNELS, random_state=s, n_jobs=1),
+    )
+
+    metrics = read_json(probe / "raw_point_z" / "metrics.json")
+    assert metrics["seeds"] == [seed]
+    reference_seed = read_json(fresh / "raw_point_z" / "metrics.json")["per_seed"][0]
+    assert metrics["per_seed"] == [reference_seed]
+    assert (probe / "raw_point_z" / seed_runs.PREDICTIONS_FILE).exists()
+    for name in ("summary.json", "factorial_effects.json", point_reference.OUTPUT_FILE):
+        assert not (probe / name).exists()
+    assert not (probe / "raw_align").exists()
+    manifest = read_json(probe / driver.MANIFEST_FILE)
+    assert manifest["runs"][-1]["status"] == "completed"
+    seed_entry = manifest["pipelines"]["raw_point_z"]["seeds"][str(seed)]
+    assert seed_entry["runtime_s"] >= seed_entry["fit_s"] >= 0
+    assert seed_entry["peak_rss_mb"] > 0
+    assert predict_inputs == [np.memmap]
+    assert not list(spill_root.iterdir())
