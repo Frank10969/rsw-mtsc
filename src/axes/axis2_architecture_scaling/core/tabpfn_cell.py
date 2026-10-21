@@ -61,7 +61,7 @@ def get_or_extract_catch22(
         if len(features) == len(X):
             logger.info("Catch22 cache hit: %s", cache_path)
             return features, names
-        logger.warning("Catch22 cache %s holds %d rows for %d cases; re-extracting", cache_path, len(features), len(X))
+        logger.warning("Catch22 cache %s: %d rows, %d cases, re-extract", cache_path, len(features), len(X))
     features, names = extractor(X, channel_names=channel_names, progress_desc=progress_desc)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache_path, features=features, feature_names=np.array(names, dtype=object))

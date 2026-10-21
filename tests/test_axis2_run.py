@@ -202,7 +202,7 @@ def test_status_error_when_exit_zero_but_no_metrics(tmp_path):
     assert record.error_type == "no_metrics"
 
 
-def test_status_timeout_when_driver_killed(tmp_path):
+def test_status_timeout_when_killed_by_run_axis2(tmp_path):
     record, _ = run_single(tmp_path, FakeOutcome(returncode=-9, timed_out=True))
     assert record.status == "timeout"
     assert record.error_type == "timeout"

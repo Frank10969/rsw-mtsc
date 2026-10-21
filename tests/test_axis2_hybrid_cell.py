@@ -87,7 +87,7 @@ def test_channels_to_dataframe_has_named_array_columns():
             np.testing.assert_array_equal(df[col].iloc[i], X[i, ch, :])
 
 
-def test_build_view_row_aligns_curves_and_metadata():
+def test_build_view_row_aligns_cases_and_metadata():
     X = make_curve_tensor(3)
     meta_rows = pd.DataFrame({"row_id": ["a", "b", "c"], "point": ["p1", "p2", "p3"]})
     df = build_view(X, meta_rows)
@@ -98,11 +98,11 @@ def test_build_view_row_aligns_curves_and_metadata():
 def test_build_view_rejects_row_count_mismatch():
     X = make_curve_tensor(3)
     meta_rows = pd.DataFrame({"row_id": ["a", "b"]})
-    with pytest.raises(ValueError, match="metadata rows"):
+    with pytest.raises(ValueError, match="row mismatch: cases 3, metadata 2"):
         build_view(X, meta_rows)
 
 
-def test_build_train_view_selects_exact_local_indices_rows_aligned_to_curves(tmp_path):
+def test_build_train_view_selects_exact_local_indices_rows_aligned_to_cases(tmp_path):
     split_dir = tmp_path / "split"
     write_train_meta(split_dir, n_rows=6)
     local_indices = np.array([4, 0, 2])
@@ -147,7 +147,7 @@ def test_build_hybrid_uses_gpu_quant_at_every_size(tmp_path):
         assert base_learners["quant"].channel_columns == ["displacement", "force", "resistance"]
 
 
-def test_build_hybrid_sets_balanced_class_weight_on_curve_bases(tmp_path):
+def test_build_hybrid_sets_balanced_class_weight_on_channel_base_learners(tmp_path):
     context = CellContext(
         train_size=1_000,
         seed=SEED,
@@ -172,7 +172,7 @@ def test_build_hybrid_wraps_meta_with_balanced_sample_weight(tmp_path):
     assert isinstance(base_learners["xgboost_meta"].inner, BalancedSampleWeightEstimator)
 
 
-def test_build_hybrid_sets_tuned_xgb_params_on_meta_base(tmp_path):
+def test_build_hybrid_sets_tuned_xgb_params_on_meta_base_learner(tmp_path):
     context = CellContext(
         train_size=1_000,
         seed=SEED,
@@ -262,7 +262,7 @@ def test_wrapper_majority_vote_no_tie(tmp_path):
     assert np.all(wrapper.predict(X_train) == 0)
 
 
-def test_persist_cell_model_writes_three_bases_and_voting_config(tmp_path):
+def test_persist_cell_model_writes_three_base_learners_and_voting_config(tmp_path):
     split_dir = tmp_path / "split"
     n_train = 3
     write_train_meta(split_dir, n_rows=n_train)
@@ -283,16 +283,16 @@ def test_persist_cell_model_writes_three_bases_and_voting_config(tmp_path):
     artifacts = wrapper.persist_cell_model(out_dir)
 
     assert artifacts == [
-        "hybrid_base_hydra.joblib",
-        "hybrid_base_quant.joblib",
-        "hybrid_base_xgboost_meta.joblib",
+        "hybrid_base_learner_hydra.joblib",
+        "hybrid_base_learner_quant.joblib",
+        "hybrid_base_learner_xgboost_meta.joblib",
         HYBRID_VOTING_CONFIG_FILE,
     ]
     for name in artifacts:
         assert (out_dir / name).exists()
 
     config = json.loads((out_dir / HYBRID_VOTING_CONFIG_FILE).read_text(encoding="utf-8"))
-    assert config["base_names"] == ["hydra", "quant", "xgboost_meta"]
+    assert config["base_learner_names"] == ["hydra", "quant", "xgboost_meta"]
     assert config["tie_break_name"] == "quant"
     assert config["tie_break_index"] == 1
 
@@ -363,11 +363,11 @@ def test_view_chunks_rejects_row_count_mismatch_against_test_metadata(tmp_path, 
     wrapper.fit(make_curve_tensor(n_train), np.array([0, 1, 2, 1]))
     monkeypatch.setattr(hybrid_cell_module, "HYBRID_PREDICT_CHUNK_ROWS", 2)
 
-    with pytest.raises(ValueError, match=r"cases \(4\).*test metadata \(6\)"):
+    with pytest.raises(ValueError, match="row mismatch: cases 4, test metadata 6"):
         wrapper.predict(make_curve_tensor(4))
 
 
-def test_hybrid_quant_base_uses_the_same_pasting_batch_as_the_standalone_cell():
+def test_hybrid_quant_base_learner_uses_the_same_pasting_batch_as_the_standalone_cell():
     from axes.axis2_architecture_scaling.core.hybrid_cell import build_hybrid_base_learners
     from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS
 
@@ -375,7 +375,7 @@ def test_hybrid_quant_base_uses_the_same_pasting_batch_as_the_standalone_cell():
     assert base_learners["quant"].inner.pasting_batch_rows == DEFAULT_PASTING_BATCH_ROWS
 
 
-def test_cell_extra_arrays_exposes_per_base_test_predictions(tmp_path):
+def test_cell_extra_arrays_exposes_per_base_learner_test_predictions(tmp_path):
     split_dir = tmp_path / "split"
     n_train, n_test = 6, 4
     write_train_meta(split_dir, n_rows=n_train)
@@ -393,10 +393,10 @@ def test_cell_extra_arrays_exposes_per_base_test_predictions(tmp_path):
 
     arrays = wrapper.cell_extra_arrays(make_curve_tensor(n_test))
 
-    assert set(arrays) == {"base_pred_hydra", "base_pred_quant", "base_pred_xgboost_meta"}
-    assert np.all(arrays["base_pred_hydra"] == 0)
-    assert np.all(arrays["base_pred_quant"] == 1)
-    assert np.all(arrays["base_pred_xgboost_meta"] == 2)
+    assert set(arrays) == {"base_learner_pred_hydra", "base_learner_pred_quant", "base_learner_pred_xgboost_meta"}
+    assert np.all(arrays["base_learner_pred_hydra"] == 0)
+    assert np.all(arrays["base_learner_pred_quant"] == 1)
+    assert np.all(arrays["base_learner_pred_xgboost_meta"] == 2)
     assert all(a.shape == (n_test,) for a in arrays.values())
 
 

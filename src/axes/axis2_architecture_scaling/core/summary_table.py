@@ -114,7 +114,7 @@ def discover_cell_records(run_dir: Path) -> list[dict]:
 def load_cell_metrics(run_dir: Path, model: str, train_size: int) -> dict | None:
     path = cell_out_dir(run_dir, model, train_size) / METRICS_FILE
     if not path.exists():
-        logger.warning("cell %s@%d: status ok but %s missing at %s", model, train_size, METRICS_FILE, path)
+        logger.warning("cell %s@%d: status ok, %s missing: %s", model, train_size, METRICS_FILE, path)
         return None
     return read_json(path)
 

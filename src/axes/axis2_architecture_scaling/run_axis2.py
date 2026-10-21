@@ -232,7 +232,7 @@ def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRA
     try:
         process.wait(timeout=grace_s)
     except subprocess.TimeoutExpired:
-        logger.warning("cell process %s survived SIGKILL (uninterruptible); continuing", process.pid)
+        logger.warning("cell process %s alive after SIGKILL", process.pid)
 
 
 def native_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
@@ -279,7 +279,7 @@ def docker_remove(container: str) -> None:
 def install_shutdown_handler() -> None:
 
     def raise_on_sigterm(signum: int, frame: object) -> None:
-        raise SystemExit(f"driver received signal {signum}")
+        raise SystemExit(f"signal {signum}")
 
     signal.signal(signal.SIGTERM, raise_on_sigterm)
 
@@ -288,7 +288,7 @@ def sweep_stale_containers() -> None:
     stale = run_docker_quietly(["ps", "-aq", "--filter", f"name=^{CONTAINER_NAME_PREFIX}"]).split()
     if not stale:
         return
-    logger.warning("Removing %d stale %s* container(s) from an earlier run", len(stale), CONTAINER_NAME_PREFIX)
+    logger.warning("removing stale containers: %d %s*", len(stale), CONTAINER_NAME_PREFIX)
     run_docker_quietly(["rm", "-f", *stale])
 
 
@@ -307,12 +307,12 @@ def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
                 try:
                     returncode = process.wait(timeout=TERM_GRACE_S)
                 except subprocess.TimeoutExpired:
-                    logger.warning("container %s did not stop after docker kill; killing the client", container)
+                    logger.warning("container %s alive after docker kill", container)
                     process.kill()
                     try:
                         returncode = process.wait(timeout=TERM_GRACE_S)
                     except subprocess.TimeoutExpired:
-                        logger.warning("client for %s outlived its kill; reporting a timeout", container)
+                        logger.warning("docker client %s alive after kill", container)
                         returncode = -signal.SIGKILL
                 return LaunchResult(returncode=returncode, timed_out=True)
     finally:
@@ -331,7 +331,7 @@ def free_ram_mb() -> float | None:
             if line.startswith("MemAvailable:"):
                 return int(line.split()[1]) / KB_PER_MB
     except (OSError, ValueError, IndexError) as exc:
-        logger.debug("Could not read %s (%s)", MEMINFO_PATH, exc)
+        logger.debug("%s unreadable (%s)", MEMINFO_PATH, exc)
     return None
 
 
@@ -354,10 +354,10 @@ def wait_for_free_memory(
         ]
         if not tight:
             return
-        logger.info("cell start delayed, waiting %.0fs: %s", MEMORY_POLL_INTERVAL_S, "; ".join(tight))
+        logger.info("cell start delayed %.0fs: %s", MEMORY_POLL_INTERVAL_S, "; ".join(tight))
         sleep(MEMORY_POLL_INTERVAL_S)
         waited += MEMORY_POLL_INTERVAL_S
-    logger.warning("Memory still tight after %.0fs; starting the cell anyway", max_wait_s)
+    logger.warning("memory tight after %.0fs", max_wait_s)
 
 
 def restore_prior_record(entry: object) -> CellRecord | None:
@@ -397,9 +397,9 @@ def persist(run_dir: Path, record: CellRecord) -> None:
 def summarize_after_size_row(root: Path, train_size: int) -> None:
     try:
         summarize(root)
-        logger.info("interim summary written after the n=%d row", train_size)
+        logger.info("interim summary n=%d", train_size)
     except Exception as exc:
-        logger.warning("interim summary after the n=%d row failed, continuing: %s", train_size, exc)
+        logger.warning("interim summary n=%d failed: %s", train_size, exc)
 
 
 def run_scaling_experiment(
@@ -430,12 +430,12 @@ def run_scaling_experiment(
             recorded = load_run_status(status_path)
             prior = restore_prior_record(recorded.get(cell))
             if cell in recorded and prior is None:
-                logger.warning("cell %s: run_status entry unusable -> rerun to be safe", cell)
+                logger.warning("cell %s: run_status entry unusable -> rerun", cell)
                 rerun_stale_cell = True
             elif prior is None:
                 stamp = now_iso()
                 prior = CellRecord(model, train_size, "ok", None, stamp, stamp, 0.0)
-                logger.info("cell %s: metrics.json present, no status recorded -> record ok, skip", cell)
+                logger.info("cell %s: metrics.json without status -> ok, skip", cell)
                 persist(root, prior)
                 records.append(prior)
                 continue
@@ -444,7 +444,7 @@ def run_scaling_experiment(
                 records.append(prior)
                 continue
             else:
-                logger.info("cell %s: metrics.json present but prior status %s -> rerun", cell, prior.status)
+                logger.info("cell %s: metrics.json, status %s -> rerun", cell, prior.status)
                 rerun_stale_cell = True
 
         started = now_iso()

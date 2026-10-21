@@ -47,7 +47,7 @@ def test_point_lookup_rejects_a_tensor_that_matches_neither_side(tmp_path):
     context = make_context(tmp_path, ["a", "b"], test_points=["a", "b", "a"])
     model = PointLookupCellEstimator(context).fit(zero_cases(2), np.array([0, 1]))
 
-    with pytest.raises(ValueError, match="row-align"):
+    with pytest.raises(ValueError, match="row mismatch: cases 99, test metadata 3"):
         model.predict(zero_cases(99))
 
 
@@ -61,5 +61,5 @@ def test_point_lookup_scores_the_validation_set_through_its_own_indices(tmp_path
     assert model.classes_[proba[0].argmax()] == 1
     assert model.classes_[proba[1].argmax()] == 3
 
-    with pytest.raises(ValueError, match="val metadata"):
+    with pytest.raises(ValueError, match="row mismatch: cases 5, val metadata 2"):
         model.predict_proba_val(zero_cases(5), np.array([0, 2]))

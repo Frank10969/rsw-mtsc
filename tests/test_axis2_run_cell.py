@@ -31,7 +31,7 @@ from axes.axis2_architecture_scaling.run_cell import (
     run_cell,
     validation_probabilities,
 )
-from lib.splits.axis2.subsample_creation import SUBSAMPLE_SUBDIR, axis2_subsample_dir, size_dir
+from lib.splits.axis2.subsample_creation import axis2_subsample_dir, size_dir
 from lib.splits.axis2.val_creation import create_axis2_val
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE
 from lib.splits.subsample import save_subsample_npz
@@ -221,7 +221,6 @@ def test_manifest_carries_data_pointers(tmp_path):
 
     assert manifest["split_dir"] == "split"
     assert manifest["data_dir"] == "data"
-    assert manifest["subsample_variant"] == SUBSAMPLE_SUBDIR
 
 
 def test_manifest_pins_the_packages_that_carry_the_artefacts(tmp_path):
@@ -927,7 +926,7 @@ def test_manifest_records_the_feature_width(tmp_path):
     assert "feature_names" in manifest
 
 
-def test_manifest_feature_fields_are_empty_for_a_curve_only_estimator(tmp_path):
+def test_manifest_feature_fields_are_empty_for_a_channel_only_estimator(tmp_path):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     run_cell(
         "minirocket", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=stub_factory
@@ -1162,7 +1161,7 @@ def test_validation_probabilities_rejects_a_wrong_sided_result(tmp_path, monkeyp
         "lib.splits.axis2.val_creation.load_axis2_val",
         lambda data_dir: (np.zeros((5, 3, 8)), np.arange(5) % 4, None, np.arange(5)),
     )
-    with pytest.raises(ValueError, match="wrong side scored"):
+    with pytest.raises(ValueError, match="15 val probabilities for 5 val rows"):
         validation_probabilities(WrongSided(), tmp_path)
 
 
@@ -1183,7 +1182,7 @@ def test_default_models_cover_every_comparison_line_and_both_floors():
     assert set(DEFAULT_MODELS) == model_lines | set(BASELINE_MODELS)
 
 
-def test_majority_floor_takes_the_curve_tensor_unchanged():
+def test_majority_floor_takes_the_case_tensor_unchanged():
     model = MODEL_BUILDERS["baseline_majority"](SEED, 10).fit(zero_cases(4), np.array([0, 2, 2, 3]))
 
     assert list(model.predict(zero_cases(2))) == [2, 2]

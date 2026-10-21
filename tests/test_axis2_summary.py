@@ -199,7 +199,7 @@ def test_metric_table_missing_metrics_json_despite_ok_status_is_nan_not_crash(tm
     assert pd.isna(table.iloc[0]["test_f1_macro"])
 
 
-def test_scaling_curve_frame_has_gaps_for_failed_and_absent_cells(tmp_path):
+def test_scaling_curve_frame_is_nan_for_failed_and_absent_cells(tmp_path):
     root = build_fixture_tree(tmp_path)
     table = build_metric_table(discover_cell_records(root), root)
     frame = scaling_curve_frame(table, "test_f1_macro")
@@ -210,7 +210,7 @@ def test_scaling_curve_frame_has_gaps_for_failed_and_absent_cells(tmp_path):
     assert frame.loc[100_000, "quant"] == pytest.approx(0.75)
 
 
-def test_scaling_curve_frame_names_colliding_bases():
+def test_scaling_curve_frame_names_duplicate_rows():
     table = pd.DataFrame(
         {
             "model": ["d_lo", "d_lo", "d_m"],
@@ -241,7 +241,7 @@ def test_build_summary_has_status_counts_and_best_model_by_size(tmp_path):
 
 
 def test_empty_tree_raises_clear_message(tmp_path):
-    with pytest.raises(ValueError, match="No cells found"):
+    with pytest.raises(ValueError, match=f"{RUN_STATUS_FILE} missing or empty"):
         summarize(tmp_path)
 
 
@@ -430,7 +430,7 @@ def test_calibratable_model_without_posthoc_has_no_effective_value() -> None:
     assert effective_value("minirocket", 0.4, 0.6) == 0.6
 
 
-def test_posthoc_gap_is_train_minus_posthoc_test():
+def test_posthoc_generalization_gap_is_train_minus_posthoc_test():
     metrics = {
         "confusion_matrix": [[8, 2], [1, 9]],
         "posthoc_confusion_matrix": [[9, 1], [2, 8]],
@@ -779,7 +779,7 @@ def test_summarize_survives_a_tree_with_a_single_size(tmp_path):
     assert any("comparison" in p.name for p in (root / PLOTS_DIR).iterdir())
 
 
-def test_the_train_side_and_all_four_gaps_are_derived():
+def test_the_train_side_and_all_four_generalization_gaps_are_derived():
     y_true = np.r_[np.zeros(60), np.ones(20), np.full(15, 2), np.full(5, 3)].astype(int)
     perfect = confusion_matrix(y_true, y_true, labels=np.arange(4))
     sloppy = confusion_matrix(
@@ -803,7 +803,7 @@ def test_the_train_side_and_all_four_gaps_are_derived():
     assert "train_test_accuracy" not in derived
 
 
-def test_both_new_gaps_reach_the_main_table(tmp_path):
+def test_both_new_generalization_gaps_reach_the_main_table(tmp_path):
     y_true = np.r_[np.zeros(60), np.ones(20), np.full(15, 2), np.full(5, 3)].astype(int)
     record = {
         "class_names": ["OK", "Surface", "Burnt", "Critical"],

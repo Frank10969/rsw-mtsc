@@ -28,7 +28,7 @@ def summarize(run_dir: str | Path) -> dict:
     root = Path(run_dir)
     records = discover_cell_records(root)
     if not records:
-        raise ValueError(f"No cells found under {root}: {RUN_STATUS_FILE} is missing or empty. Run the driver first.")
+        raise ValueError(f"{RUN_STATUS_FILE} missing or empty: {root}")
 
     table = build_metric_table(records, root)
     summary = build_summary(table)

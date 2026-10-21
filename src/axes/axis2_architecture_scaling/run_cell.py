@@ -45,13 +45,13 @@ from lib.imbalance import apply_ccv_p2p, fit_ccv_p2p
 from lib.io import write_text_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.axis2.subsample_creation import (
-    SUBSAMPLE_SUBDIR,
     axis2_output_dir,
     load_axis2_subsample,
 )
 from lib.splits.split_bundle import frozen_split_dir
 from models.fcnn.models import build_fcnn
 from models.litemv.models import build_litemv
+from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS as QUANT_PASTING_BATCH_ROWS
 
 logger = get_logger(__name__)
 
@@ -68,8 +68,6 @@ MANIFEST_PACKAGES = (
 )
 
 POSTHOC_ERROR_MAXLEN = 500
-
-from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS as QUANT_PASTING_BATCH_ROWS
 
 
 def build_quant(seed: int, train_size: int) -> Any:
@@ -95,7 +93,7 @@ def accepts_context(factory: Callable[..., Any]) -> bool:
 def build_estimator(model: str, seed: int, train_size: int, context: CellContext | None = None) -> Any:
     builder = MODEL_BUILDERS.get(model)
     if builder is None:
-        raise ValueError(f"Unknown model {model!r}; choose from {sorted(MODEL_BUILDERS)}")
+        raise ValueError(f"unknown model {model!r}: {sorted(MODEL_BUILDERS)}")
     if accepts_context(builder):
         return builder(seed, train_size, context=context)
     return builder(seed, train_size)
@@ -135,7 +133,6 @@ def build_manifest(
         "packages": package_versions(MANIFEST_PACKAGES),
         "split_dir": os.path.relpath(split_dir, paths.data_dir()),
         "data_dir": os.path.relpath(data_dir, paths.data_dir()),
-        "subsample_variant": SUBSAMPLE_SUBDIR,
         **git_revision(),
         "timestamp": datetime.now(UTC).isoformat(),
     }
@@ -203,7 +200,7 @@ def calibration_temperature(calibrator: Any) -> float | None:
     try:
         return float(calibrator.calibrated_classifiers_[0].calibrators[0].beta_)
     except (AttributeError, IndexError, TypeError, ValueError):
-        logger.info("Calibration temperature not introspectable on this sklearn version; field left empty.")
+        logger.info("posthoc_temperature unavailable")
         return None
 
 
@@ -264,7 +261,7 @@ def validation_probabilities(estimator: Any, data_dir: Path) -> dict[str, np.nda
     val_hook = getattr(estimator, "predict_proba_val", None)
     proba = val_hook(X_val, val_local_indices) if callable(val_hook) else estimator.predict_proba(X_val)
     if len(proba) != len(y_val):
-        raise ValueError(f"{len(proba)} val probabilities for {len(y_val)} val rows; wrong side scored.")
+        raise ValueError(f"{len(proba)} val probabilities for {len(y_val)} val rows")
     return {"y_proba_val": proba, "y_val": y_val}
 
 
@@ -407,7 +404,7 @@ def extend_contract(
             append_probas(out_dir, raw_arrays, extra_arrays)
         except Exception as exc:
             extra_arrays = {}
-            logger.warning("Could not append extra arrays for %s@%d: %s", model, context.train_size, exc)
+            logger.warning("extra arrays append failed %s@%d: %s", model, context.train_size, exc)
 
     if model not in POSTHOC_EXCLUDED_MODELS:
         try:
@@ -432,7 +429,7 @@ def extend_contract(
     try:
         write_metrics(out_dir, record)
     except Exception as write_exc:
-        logger.warning("Could not rewrite metrics for %s@%d: %s", model, context.train_size, write_exc)
+        logger.warning("metrics rewrite failed %s@%d: %s", model, context.train_size, write_exc)
 
 
 def run_cell(
@@ -468,9 +465,7 @@ def run_cell(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Axis 2 shared cell runner (one model x one train size).")
     parser.add_argument("--model", required=True, help=f"Model name; one of {sorted(MODEL_BUILDERS)}.")
-    parser.add_argument(
-        "--train-size", type=int, required=True, help="Frozen subsample size (e.g. 1000/10000/100000)."
-    )
+    parser.add_argument("--train-size", type=int, required=True, help="Frozen subsample size.")
     parser.add_argument(
         "--out-dir", required=True, help="Cell output dir (metrics.json, probas.npz, model, manifest)."
     )

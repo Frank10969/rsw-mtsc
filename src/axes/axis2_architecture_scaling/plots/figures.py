@@ -133,7 +133,7 @@ def figure_registry() -> list[FigureSpec]:
                 int(table["train_size"].iloc[0]),
                 path,
                 panels=EFFECTIVE_COMPARISON_PANELS,
-                basis="all panels posthoc-based (raw fallback for models without a posthoc stage)",
+                basis="posthoc",
             ),
             per_size=True,
         ),
@@ -182,7 +182,7 @@ def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path |
         ax.set_title(f"n={size}", fontweight="bold")
     for ax in axes[0][1:]:
         ax.tick_params(labelleft=False)
-    fig.suptitle("Axis 2 per-class recall (the primary metric is a mean over these)", fontweight="bold")
+    fig.suptitle("Axis 2 per-class recall", fontweight="bold")
     return save_and_keep_open(fig, save_path)
 
 
@@ -240,7 +240,7 @@ def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path) -> None:
                 plt.close(spec.draw(filtered, plots_dir / f"{name}.png"))
             except Exception as exc:
                 plt.close("all")
-                logger.warning("figure %s failed, continuing: %s", name, exc, exc_info=True)
+                logger.warning("figure %s failed: %s", name, exc, exc_info=True)
                 continue
             logger.info("figure %s written in %.1fs", name, time.perf_counter() - started)
 

@@ -29,7 +29,7 @@ class PointLookupCellEstimator:
 
     def points_of(self, meta, rows: np.ndarray, side: str) -> np.ndarray:
         if len(meta) != len(rows):
-            raise ValueError(f"cases ({len(rows)}) do not row-align with the {side} metadata ({len(meta)}).")
+            raise ValueError(f"row mismatch: cases {len(rows)}, {side} metadata {len(meta)}")
         return meta["point"].to_numpy()
 
     def predict(self, X: np.ndarray) -> np.ndarray:

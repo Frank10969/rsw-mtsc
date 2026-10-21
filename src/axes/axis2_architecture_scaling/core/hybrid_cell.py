@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-HYBRID_BASE_ARTIFACT_TEMPLATE = "hybrid_base_{name}.joblib"
+HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE = "hybrid_base_learner_{name}.joblib"
 HYBRID_VOTING_CONFIG_FILE = "hybrid_voting_config.json"
 XGB_META_TUNED_PARAMS = {
     "colsample_bytree": 1.0,
@@ -38,7 +38,7 @@ def channels_to_dataframe(X: np.ndarray, channel_columns: list[str] = CHANNEL_CO
 
 def build_view(X: np.ndarray, meta_rows: pd.DataFrame) -> pd.DataFrame:
     if len(meta_rows) != len(X):
-        raise ValueError(f"metadata rows ({len(meta_rows)}) do not row-align with cases ({len(X)}).")
+        raise ValueError(f"row mismatch: cases {len(X)}, metadata {len(meta_rows)}")
     channels = channels_to_dataframe(X)
     return pd.concat([channels, meta_rows.reset_index(drop=True)], axis=1)
 
@@ -137,7 +137,7 @@ class HybridCellEstimator:
             return
         meta_rows = load_test_meta_rows(self.context.split_dir) if meta_rows is None else meta_rows
         if len(X) != len(meta_rows):
-            raise ValueError(f"cases ({len(X)}) do not row-align with the test metadata ({len(meta_rows)}).")
+            raise ValueError(f"row mismatch: cases {len(X)}, test metadata {len(meta_rows)}")
         for start in range(0, len(X), HYBRID_PREDICT_CHUNK_ROWS):
             stop = start + HYBRID_PREDICT_CHUNK_ROWS
             chunk = X[start:stop]
@@ -153,10 +153,10 @@ class HybridCellEstimator:
     def cell_extra_arrays(self, X: np.ndarray) -> dict[str, np.ndarray]:
         base_learners = getattr(self.inner, "base_learners_", None)
         if base_learners is None:
-            logger.warning("hybrid: estimator not fitted, no per-base predictions to store.")
+            logger.warning("hybrid: not fitted, no base_learner predictions")
             return {}
-        per_base = np.hstack([self.inner.base_learner_predictions(view) for view in self.view_chunks(X)])
-        return {f"base_pred_{name}": per_base[index] for index, (name, _) in enumerate(base_learners)}
+        per_base_learner = np.hstack([self.inner.base_learner_predictions(view) for view in self.view_chunks(X)])
+        return {f"base_learner_pred_{name}": per_base_learner[index] for index, (name, _) in enumerate(base_learners)}
 
     def persist_cell_model(self, out_dir: str | Path) -> list[str]:
         base_learners = getattr(self.inner, "base_learners_", None)
@@ -164,17 +164,19 @@ class HybridCellEstimator:
             raise RuntimeError("hybrid: not fitted")
         out_dir = Path(out_dir)
         for name, estimator in base_learners:
-            joblib.dump(estimator, out_dir / HYBRID_BASE_ARTIFACT_TEMPLATE.format(name=name))
+            joblib.dump(estimator, out_dir / HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=name))
         voting_config = {
-            "base_names": [name for name, _ in base_learners],
-            "base_artifacts": [HYBRID_BASE_ARTIFACT_TEMPLATE.format(name=name) for name, _ in base_learners],
+            "base_learner_names": [name for name, _ in base_learners],
+            "base_learner_artifacts": [
+                HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=name) for name, _ in base_learners
+            ],
             "tie_break_name": self.inner.tie_break_name,
             "tie_break_index": self.inner.tie_break_index_,
         }
         config_path = out_dir / HYBRID_VOTING_CONFIG_FILE
         config_path.write_text(json.dumps(voting_config, indent=2), encoding="utf-8")
-        logger.info("Persisted %d hybrid base(s) + voting config to %s", len(base_learners), out_dir)
-        return [*voting_config["base_artifacts"], HYBRID_VOTING_CONFIG_FILE]
+        logger.info("Persisted %d hybrid base learner(s) + voting config to %s", len(base_learners), out_dir)
+        return [*voting_config["base_learner_artifacts"], HYBRID_VOTING_CONFIG_FILE]
 
 
 def build_hybrid(seed: int, train_size: int, context: CellContext) -> HybridCellEstimator:
