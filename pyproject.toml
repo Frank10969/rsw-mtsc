@@ -101,6 +101,7 @@ module = [
     "models.fcnn.*",
     "models.litemv.*",
     "models.minirocket.*",
+    "models.point_majority.*",
     "models.quant.*",
     "models.tabpfn.*",
     "models.xgboost_meta.*",

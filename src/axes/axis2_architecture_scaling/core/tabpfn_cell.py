@@ -14,14 +14,13 @@ from lib.splits.split_bundle import SPLIT_TEST_META_FILE, SPLIT_TRAIN_META_FILE
 from models.tabpfn.features import get_metadata_features_for_tabpfn
 
 if TYPE_CHECKING:
-    from axes.axis2_architecture_scaling.cell_context import CellContext
+    from axes.axis2_architecture_scaling.core.cell_context import CellContext
 
 logger = get_logger(__name__)
 
 FEATURES_SUBDIR = "features"
 CATCH22_TRAIN_CACHE_TEMPLATE = "catch22_n{size}.npz"
 CATCH22_TEST_CACHE_FILE = "catch22_test.npz"
-CATCH22_VAL_CACHE_FILE = "catch22_val.npz"
 
 
 TABPFN_ICL_FIT_MODE = "fit_with_cache"
@@ -43,10 +42,6 @@ def catch22_test_cache_path(data_dir: str | Path) -> Path:
     return catch22_cache_dir(data_dir) / CATCH22_TEST_CACHE_FILE
 
 
-def catch22_val_cache_path(data_dir: str | Path) -> Path:
-    return catch22_cache_dir(data_dir) / CATCH22_VAL_CACHE_FILE
-
-
 def get_or_extract_catch22(
     X: np.ndarray,
     cache_path: str | Path,
@@ -61,7 +56,7 @@ def get_or_extract_catch22(
         if len(features) == len(X):
             logger.info("Catch22 cache hit: %s", cache_path)
             return features, names
-        logger.warning("Catch22 cache %s holds %d rows for %d cases; re-extracting", cache_path, len(features), len(X))
+        logger.warning("Catch22 cache %s: %d rows, %d cases, re-extract", cache_path, len(features), len(X))
     features, names = extractor(X, channel_names=channel_names, progress_desc=progress_desc)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache_path, features=features, feature_names=np.array(names, dtype=object))
@@ -118,14 +113,6 @@ def build_test_features(
     return combine_features(catch22, names, meta_rows)
 
 
-def build_val_features(
-    X_val: np.ndarray, context: CellContext, val_local_indices: np.ndarray, extractor: CatchExtractor = extract_catch22
-) -> pd.DataFrame:
-    cache_path = catch22_val_cache_path(context.data_dir)
-    catch22, names = get_or_extract_catch22(X_val, cache_path, CHANNEL_COLUMNS, "Catch22 val", extractor)
-    return combine_features(catch22, names, load_train_meta_rows(context.split_dir, val_local_indices))
-
-
 class TabPFNCellEstimator:
     def __init__(self, inner: Any, context: CellContext, extractor: CatchExtractor = extract_catch22) -> None:
         self.inner = inner
@@ -152,10 +139,6 @@ class TabPFNCellEstimator:
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         return self.inner.predict_proba(self.features_for(X))
-
-    def predict_proba_val(self, X_val: np.ndarray, val_local_indices: np.ndarray) -> np.ndarray:
-        features = build_val_features(X_val, self.context, val_local_indices, self.extractor)
-        return self.inner.predict_proba(to_tabpfn_numeric(features, self.category_levels_))
 
     def features_for(self, X: np.ndarray) -> pd.DataFrame:
         if X is self.fit_X:

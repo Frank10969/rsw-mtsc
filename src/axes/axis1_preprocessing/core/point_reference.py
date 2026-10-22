@@ -7,10 +7,11 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import confusion_matrix
 
-from axes.reference_baselines import GROUP_COL, POINT_COL, metric_record, point_majority_lookup
+from lib.evaluation.metrics import metric_record
 from lib.io import write_text_atomic
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE
+from models.point_majority.estimator import GROUP_COL, POINT_COL, point_majority_lookup
 
 OUTPUT_FILE = "point_majority_subsample.json"
 

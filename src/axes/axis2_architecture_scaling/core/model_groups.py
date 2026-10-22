@@ -1,0 +1,5 @@
+BASELINE_MODELS = ("baseline_majority", "baseline_point")
+AXIS2_MODELS = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl", *BASELINE_MODELS)
+POSTHOC_EXCLUDED_MODELS = ("hybrid", "tabpfn_icl", *BASELINE_MODELS)
+PROBABILITY_FREE_MODELS = ("hybrid",)
+DOCKER_MODELS = ("litemv", "fcnn")

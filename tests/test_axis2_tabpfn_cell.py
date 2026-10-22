@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.cell_context import CellContext
-from axes.axis2_architecture_scaling.tabpfn_cell import (
+from axes.axis2_architecture_scaling.core.cell_context import CellContext
+from axes.axis2_architecture_scaling.core.tabpfn_cell import (
     TabPFNCellEstimator,
     build_train_features,
     catch22_test_cache_path,
@@ -232,7 +232,7 @@ def test_to_tabpfn_numeric_makes_frame_float_castable_with_stable_codes():
 
 
 def test_in_context_line_uses_the_caching_fit_mode(monkeypatch):
-    from axes.axis2_architecture_scaling import tabpfn_cell
+    from axes.axis2_architecture_scaling.core import tabpfn_cell
 
     captured: dict = {}
 

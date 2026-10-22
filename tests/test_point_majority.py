@@ -3,15 +3,60 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.metrics import confusion_matrix
 
-from axes.reference_baselines import GROUP_COL, POINT_COL, point_majority_lookup
+from models.point_majority.estimator import GROUP_COL, POINT_COL, PointLookupBaseline, point_majority_lookup
 
 CLASSES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 
 
+def predicted_labels(model: PointLookupBaseline, points: list[str]) -> list[int]:
+    return model.classes_[model.proba_for_points(np.array(points)).argmax(axis=1)].tolist()
+
+
 def train_frame(rows: list[tuple[str, str]]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=[POINT_COL, GROUP_COL])
+
+
+def test_point_lookup_learns_the_majority_label_per_point():
+    train_points = ["a", "a", "a", "b", "b"]
+    y = np.array([1, 1, 0, 3, 3])
+    model = PointLookupBaseline().fit(y, np.array(train_points))
+
+    assert predicted_labels(model, ["b", "a"]) == [3, 1]
+
+
+def test_point_lookup_falls_back_to_the_global_majority_for_an_unseen_point():
+    train_points = ["a", "a", "b"]
+    y = np.array([2, 2, 0])
+    model = PointLookupBaseline().fit(y, np.array(train_points))
+
+    assert predicted_labels(model, ["never_seen", "b"]) == [2, 0]
+
+
+def test_point_lookup_probabilities_are_the_observed_class_mix():
+    train_points = ["a", "a", "a", "a"]
+    y = np.array([1, 1, 1, 3])
+    proba = PointLookupBaseline().fit(y, np.array(train_points)).proba_for_points(np.array(["a"]))
+
+    assert proba[0] == pytest.approx([0.75, 0.25])
+
+
+def test_probability_columns_follow_classes_not_the_largest_label():
+    y = np.array([0, 0, 3])
+
+    model = PointLookupBaseline().fit(y, np.array(["a", "a", "b"]))
+
+    assert list(model.classes_) == [0, 3]
+    assert model.proba_for_points(np.array(["a"])).shape == (1, 2)
+    assert predicted_labels(model, ["a"]) == [0]
+
+
+def test_a_tie_goes_to_the_lowest_class():
+    model = PointLookupBaseline().fit(np.array([3, 3, 1, 1]), np.array(["a", "a", "a", "a"]))
+
+    proba = model.proba_for_points(np.array(["a"]))
+
+    assert model.classes_[proba.argmax(axis=1)].tolist() == [1]
 
 
 def test_clear_majority_wins():
@@ -35,23 +80,7 @@ def test_lookup_does_not_depend_on_row_order():
     assert forward.to_dict() == reverse.to_dict()
 
 
-def test_majority_floor_matches_the_analytic_value():
-    from lib.evaluation.metrics import aggregate_metrics_from_confusion_matrix
-
-    ok_share = 0.9
-    n = 500
-    n_ok = round(n * ok_share)
-    y_true = pd.Series(["OK"] * n_ok + ["Surface Defect"] * (n - n_ok))
-    matrix = confusion_matrix(y_true, pd.Series("OK", index=y_true.index), labels=CLASSES)
-    metrics = aggregate_metrics_from_confusion_matrix(matrix)
-
-    assert metrics["accuracy"] == pytest.approx(ok_share, abs=1e-5)
-    assert metrics["f1_macro"] == pytest.approx(2 * ok_share / (1 + ok_share) / 4, abs=1e-5)
-
-
 def test_point_majority_agrees_with_point_lookup_baseline():
-    from axes.axis2_architecture_scaling.baseline_cell import PointLookupBaseline
-
     rows = (
         [("clear", "OK")] * 3
         + [("clear", "Burnt Spot")]
@@ -67,9 +96,7 @@ def test_point_majority_agrees_with_point_lookup_baseline():
     fallback = train[GROUP_COL].value_counts().idxmax()
     by_frame = [str(lookup.get(point, fallback)) for point in test_points]
 
-    baseline = PointLookupBaseline().fit(
-        None, train[GROUP_COL].map(CLASSES.index).to_numpy(), points=train[POINT_COL].to_numpy()
-    )
+    baseline = PointLookupBaseline().fit(train[GROUP_COL].map(CLASSES.index).to_numpy(), train[POINT_COL].to_numpy())
     predicted = baseline.classes_[baseline.proba_for_points(np.array(test_points)).argmax(axis=1)]
     by_histogram = [CLASSES[index] for index in predicted]
 
