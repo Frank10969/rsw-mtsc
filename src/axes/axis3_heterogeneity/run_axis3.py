@@ -25,7 +25,6 @@ from axes.axis3_heterogeneity.core.base_features import (
     limit_blas_threads,
 )
 from axes.axis3_heterogeneity.core.training_base import (
-    add_shared_cli_args,
     all_bases,
     assert_baseline_classes,
     classes_after_drop,
@@ -244,6 +243,12 @@ def run_experiment(
     counts = Counter(r.status for r in records)
     logger.info("Axis 3 done: %d training bases %s (root=%s)", len(records), dict(counts), root)
     return records
+
+
+def add_shared_cli_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--cut", default=GLOBAL_CUT, help=f"Thickness cut (default {GLOBAL_CUT}).")
+    parser.add_argument("--seed", type=int, default=RANDOM_STATE, help=f"Seed (default {RANDOM_STATE}).")
+    parser.add_argument("--n-jobs", type=int, default=-1, help="catch22 joblib jobs (default -1).")
 
 
 def main(argv: list[str] | None = None) -> None:

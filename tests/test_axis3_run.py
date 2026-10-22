@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -18,11 +19,13 @@ from axes.axis3_heterogeneity.run_axis3 import (
     RESULTS_CSV_FILE,
     RUN_STATUS_FILE,
     TrainingBaseRecord,
+    add_shared_cli_args,
     assert_matching_provenance,
     build_runtime_overview,
     resolve_training_base_action,
     run_experiment,
 )
+from lib.constants import RANDOM_STATE
 from lib.splits.axis3 import FOUR_CLASSES, GLOBAL_CUT, LOCAL_CUT, SPLITS_KIND
 
 SEED = 42
@@ -436,3 +439,19 @@ def test_the_model_default_estimator_is_tabpfn(tmp_path):
     run_experiment(training_bases=["dhi"], run_dir=tmp_path, seed=SEED, run_base_fn=run_base_fn)
 
     assert run_base_fn.estimator_calls == [(TABPFN_ESTIMATOR, FEATURE_SPACE_FULL)]
+
+
+def test_the_shared_cli_options_keep_their_documented_defaults_and_help() -> None:
+    parser = argparse.ArgumentParser()
+    add_shared_cli_args(parser)
+
+    args = parser.parse_args([])
+    assert (args.cut, args.seed, args.n_jobs) == (GLOBAL_CUT, RANDOM_STATE, -1)
+
+    rendered = " ".join(parser.format_help().split())
+    for text in (
+        f"Thickness cut (default {GLOBAL_CUT}).",
+        f"Seed (default {RANDOM_STATE}).",
+        "catch22 joblib jobs (default -1).",
+    ):
+        assert text in rendered

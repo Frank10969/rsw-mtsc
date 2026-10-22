@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import inspect
 import json
 from pathlib import Path
@@ -18,7 +17,7 @@ from axes.axis3_heterogeneity.core import baseline_arm, training_base, training_
 from axes.axis3_heterogeneity.core.artifact_layout import PREDICTIONS_FILE, PREDICTIONS_TRAIN_FILE
 from axis3_fakes import FakeTrainableClassifier
 from lib.columns import CHANNEL_COLUMNS
-from lib.constants import RANDOM_STATE, SAMPLE_ID_COLUMN
+from lib.constants import SAMPLE_ID_COLUMN
 from lib.feature_extraction import get_catch22_feature_names
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
@@ -592,22 +591,6 @@ def test_default_out_dir_carries_the_class_tag() -> None:
     assert training_base.default_out_dir(classes=three).name.startswith(
         f"{training_base.RUN_DIR_PREFIX}{training_base.NO_CE_TAG}_2"
     )
-
-
-def test_the_shared_cli_options_keep_their_documented_defaults_and_help() -> None:
-    parser = argparse.ArgumentParser()
-    training_base.add_shared_cli_args(parser)
-
-    args = parser.parse_args([])
-    assert (args.cut, args.seed, args.n_jobs) == (GLOBAL_CUT, RANDOM_STATE, -1)
-
-    rendered = " ".join(parser.format_help().split())
-    for text in (
-        f"Thickness cut (default {GLOBAL_CUT}).",
-        f"Seed (default {RANDOM_STATE}).",
-        "catch22 joblib jobs (default -1).",
-    ):
-        assert text in rendered
 
 
 @pytest.fixture

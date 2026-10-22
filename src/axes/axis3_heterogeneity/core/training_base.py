@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import time
 from collections.abc import Sequence
 from datetime import date
@@ -47,14 +46,13 @@ from axes.axis3_heterogeneity.core.training_base_io import (
 )
 from axes.system_info import peak_ram_mb
 from lib import paths
-from lib.constants import RANDOM_STATE, SAMPLE_ID_COLUMN
+from lib.constants import SAMPLE_ID_COLUMN
 from lib.feature_extraction import catch22_cache_dir
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
     DEFECT_GROUP_COL,
     FOUR_CLASSES,
-    GLOBAL_CUT,
     LEVEL_DHI,
     LEVEL_DLO,
     LEVEL_DM,
@@ -483,9 +481,3 @@ def run_base(
 def default_out_dir(estimator: str = TABPFN_ESTIMATOR, classes: Sequence[str] = tuple(FOUR_CLASSES)) -> Path:
     run_dir = RUN_DIR_PREFIX + run_dir_suffix(estimator, classes) + date.today().strftime("%Y%m%d")
     return paths.results_dir() / RESULTS_SUBDIR / run_dir
-
-
-def add_shared_cli_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--cut", default=GLOBAL_CUT, help=f"Thickness cut (default {GLOBAL_CUT}).")
-    parser.add_argument("--seed", type=int, default=RANDOM_STATE, help=f"Seed (default {RANDOM_STATE}).")
-    parser.add_argument("--n-jobs", type=int, default=-1, help="catch22 joblib jobs (default -1).")
