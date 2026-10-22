@@ -36,6 +36,9 @@ LEVEL_DM = "D-M"
 LEVEL_DHI = "D-HI"
 
 SPLITS_KIND = "splits"
+DHI_KIND = "dhi"
+DM_KIND = "dm"
+POOLS_KIND = "pools"
 
 
 def axis3_dir() -> Path:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -12,6 +13,7 @@ logger = get_logger(__name__)
 
 N_CATCH22_FEATURES = 22
 CATCH22_PROBE_SERIES = [1.0, 2.0, 3.0, 4.0, 5.0]
+FEATURES_SUBDIR = "features"
 
 
 @functools.cache
@@ -86,6 +88,10 @@ def extract_catch22(
     return features, feature_names
 
 
+def catch22_cache_dir(data_dir: str | Path) -> Path:
+    return Path(data_dir) / FEATURES_SUBDIR
+
+
 def save_feature_cache(
     path: Any, features: NDArray[Any], feature_names: list[str], **extra_arrays: NDArray[Any]
 ) -> None:
@@ -111,7 +117,9 @@ def load_feature_cache(path: Any) -> tuple[NDArray[Any], list[str], dict[str, ND
 
 
 __all__ = [
+    "FEATURES_SUBDIR",
     "N_CATCH22_FEATURES",
+    "catch22_cache_dir",
     "catch22_feature_names",
     "extract_catch22",
     "extract_catch22_sample",

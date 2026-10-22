@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
-from lib.feature_extraction import extract_catch22
+from lib.feature_extraction import catch22_cache_dir, extract_catch22
 from lib.logging_setup import get_logger
 from lib.splits.split_bundle import SPLIT_TEST_META_FILE, SPLIT_TRAIN_META_FILE
 from models.tabpfn.features import get_metadata_features_for_tabpfn
@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-FEATURES_SUBDIR = "features"
 CATCH22_TRAIN_CACHE_TEMPLATE = "catch22_n{size}.npz"
 CATCH22_TEST_CACHE_FILE = "catch22_test.npz"
 
@@ -28,10 +27,6 @@ TABPFN_ICL_FIT_MODE = "fit_with_cache"
 TABPFN_ICL_ARTIFACT_FILE = "tabpfn_icl_context.npz"
 
 CatchExtractor = Callable[..., tuple[np.ndarray, list[str]]]
-
-
-def catch22_cache_dir(data_dir: str | Path) -> Path:
-    return Path(data_dir) / FEATURES_SUBDIR
 
 
 def catch22_train_cache_path(data_dir: str | Path, train_size: int) -> Path:
