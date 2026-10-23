@@ -16,7 +16,8 @@ from axes.axis2_architecture_scaling.core.cell_layout import (
     load_run_status,
 )
 from axes.axis2_architecture_scaling.core.model_groups import (
-    BASELINE_MODELS,
+    DEFAULT_MECHANISM,
+    EFFECTIVE_MECHANISM,
     POSTHOC_EXCLUDED_MODELS,
     PROBABILITY_FREE_MODELS,
 )
@@ -98,12 +99,6 @@ CONFUSION_MATRIX_KEYS = (
 AGGREGATE_PREFIX = {"": "test_", "posthoc_": "posthoc_test_", "train_": "train_"}
 GENERALIZATION_GAP_METRICS = ("balanced_accuracy", "mcc")
 
-EFFECTIVE_MECHANISM = {
-    "tabpfn_icl": "native bal_on",
-    "hybrid": "raw hard-voting",
-    **dict.fromkeys(BASELINE_MODELS, "none (floor)"),
-}
-DEFAULT_MECHANISM = "CCV+p2p"
 BEST_MODEL_METRIC = "test_balanced_accuracy"
 
 

@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
+from axes.axis2_architecture_scaling.core.cell_layout import load_train_meta_rows
 from axes.axis2_architecture_scaling.core.tabpfn_cell import (
     TabPFNCellEstimator,
     build_train_features,
@@ -12,7 +13,6 @@ from axes.axis2_architecture_scaling.core.tabpfn_cell import (
     catch22_train_cache_path,
     category_levels,
     get_or_extract_catch22,
-    load_train_meta_rows,
     to_tabpfn_numeric,
 )
 

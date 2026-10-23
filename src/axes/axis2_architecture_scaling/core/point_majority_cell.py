@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
-from axes.axis2_architecture_scaling.core.tabpfn_cell import load_test_meta_rows, load_train_meta_rows
+from axes.axis2_architecture_scaling.core.cell_layout import load_test_meta_rows, load_train_meta_rows
 from models.point_majority.estimator import PointLookupBaseline
 
 

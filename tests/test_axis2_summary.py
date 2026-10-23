@@ -17,12 +17,16 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score,
 pytest.importorskip("resource")
 
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, RUN_STATUS_FILE, cell_out_dir
-from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.core.model_groups import (
+    ARCHITECTURE_FAMILY,
+    AXIS2_MODELS,
+    EFFECTIVE_MECHANISM,
+    POSTHOC_EXCLUDED_MODELS,
+)
 from axes.axis2_architecture_scaling.core.summary_table import (
     EFFECTIVE_BALANCED_ACCURACY_COLUMN,
     EFFECTIVE_GENERALIZATION_GAP_COLUMNS,
     EFFECTIVE_GENERALIZATION_GAP_METRICS,
-    EFFECTIVE_MECHANISM,
     EFFECTIVE_METRIC_COLUMNS,
     EFFECTIVE_METRICS,
     LONG_TABLE_COLUMNS,
@@ -356,7 +360,7 @@ def test_posthoc_columns_present_and_effective_derivation(tmp_path):
     mr = row_for(table, "minirocket", 10_000)
     assert mr["posthoc_test_balanced_accuracy"] == pytest.approx(POSTHOC_TREE_MINIROCKET_EFFECTIVE)
     assert mr["effective_balanced_accuracy"] == pytest.approx(POSTHOC_TREE_MINIROCKET_EFFECTIVE)
-    assert mr["effective_mechanism"] == "CCV+p2p"
+    assert mr["effective_mechanism"] == "ccv_p2p"
     assert pd.isna(mr["posthoc_error"])
 
     q = row_for(table, "quant", 10_000)
@@ -364,21 +368,21 @@ def test_posthoc_columns_present_and_effective_derivation(tmp_path):
     assert q["posthoc_error"] == POSTHOC_TREE_ERROR
     assert pd.isna(q["effective_balanced_accuracy"])
     assert q["test_balanced_accuracy"] == pytest.approx(POSTHOC_TREE_RAW_BA[("quant", 10_000)])
-    assert q["effective_mechanism"] == "CCV+p2p"
+    assert q["effective_mechanism"] == "ccv_p2p"
 
     hybrid = row_for(table, "hybrid", 10_000)
     assert pd.isna(hybrid["posthoc_test_balanced_accuracy"])
-    assert hybrid["effective_mechanism"] == "raw hard-voting"
+    assert hybrid["effective_mechanism"] == "raw_hard_vote"
     assert hybrid["effective_balanced_accuracy"] == pytest.approx(POSTHOC_TREE_RAW_BA[("hybrid", 10_000)])
-    assert row_for(table, "tabpfn_icl", 10_000)["effective_mechanism"] == "native bal_on"
-    assert row_for(table, "tabpfn_icl", 10_000)["effective_mechanism"] == "native bal_on"
+    assert row_for(table, "tabpfn_icl", 10_000)["effective_mechanism"] == "native_balanced"
+    assert row_for(table, "tabpfn_icl", 10_000)["effective_mechanism"] == "native_balanced"
 
     kill = row_for(table, "minirocket", 100_000)
     assert kill["status"] == "oom"
     for col in POSTHOC_METRIC_COLUMNS:
         assert pd.isna(kill[col])
     assert pd.isna(kill["effective_balanced_accuracy"])
-    assert kill["effective_mechanism"] == "CCV+p2p"
+    assert kill["effective_mechanism"] == "ccv_p2p"
 
 
 def test_effective_columns_cover_all_four_comparison_panels(tmp_path):
@@ -472,6 +476,12 @@ def test_effective_ranking_ignores_line_whose_posthoc_failed(tmp_path):
 
 def test_exclusion_list_and_mechanism_map_carry_the_same_membership():
     assert set(EFFECTIVE_MECHANISM) == set(POSTHOC_EXCLUDED_MODELS)
+    assert EFFECTIVE_MECHANISM == {
+        "hybrid": "raw_hard_vote",
+        "tabpfn_icl": "native_balanced",
+        "baseline_majority": "none",
+        "baseline_point": "none",
+    }
 
 
 def test_wide_table_carries_every_recorded_scalar(tmp_path):
@@ -902,6 +912,8 @@ def test_the_dual_heatmap_compares_the_same_metric_on_a_shared_scale():
 
     assert len(images) == 2
     assert images[0].get_clim() == images[1].get_clim()
+    colorbar = next(ax for ax in fig.axes if ax.get_label() == "<colorbar>")
+    assert colorbar.get_ylabel() == "balanced accuracy"
     plt.close(fig)
 
 
@@ -912,3 +924,16 @@ def test_the_registry_carries_exactly_the_expected_figure_set():
         "dual_heatmap_raw_vs_effective",
         "class_recall_matrix",
     }
+
+
+def test_every_axis2_model_has_an_architecture_family():
+    assert set(ARCHITECTURE_FAMILY) == set(AXIS2_MODELS)
+
+
+def test_class_recall_panel_without_recalls_shows_not_available():
+    table = pd.DataFrame([{"model": "a", "train_size": 10, "status": "ok"}])
+
+    fig = plot_class_recall_matrix(table)
+
+    assert [text.get_text() for text in fig.axes[0].texts] == ["n/a"]
+    plt.close(fig)

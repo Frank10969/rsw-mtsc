@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from axes.axis2_architecture_scaling.core.cell_layout import load_test_meta_rows, load_train_meta_rows
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
 from lib.feature_extraction import catch22_cache_dir, extract_catch22
 from lib.logging_setup import get_logger
-from lib.splits.split_bundle import SPLIT_TEST_META_FILE, SPLIT_TRAIN_META_FILE
 from models.tabpfn.features import get_metadata_features_for_tabpfn
 
 if TYPE_CHECKING:
@@ -57,15 +57,6 @@ def get_or_extract_catch22(
     np.savez_compressed(cache_path, features=features, feature_names=np.array(names, dtype=object))
     logger.info("Catch22 cache written: %s (%d samples)", cache_path, len(features))
     return features, names
-
-
-def load_train_meta_rows(split_dir: str | Path, local_indices: np.ndarray) -> pd.DataFrame:
-    meta_train = pd.read_parquet(Path(split_dir) / SPLIT_TRAIN_META_FILE)
-    return meta_train.iloc[local_indices].reset_index(drop=True)
-
-
-def load_test_meta_rows(split_dir: str | Path) -> pd.DataFrame:
-    return pd.read_parquet(Path(split_dir) / SPLIT_TEST_META_FILE)
 
 
 def combine_features(catch22: np.ndarray, catch22_names: list[str], meta_rows: pd.DataFrame) -> pd.DataFrame:
