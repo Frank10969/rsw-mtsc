@@ -86,7 +86,11 @@ def all_bases() -> list[TrainingBase]:
     return [
         TrainingBase(LEVEL_DHI),
         *[TrainingBase(LEVEL_DM, material) for material in MATERIAL_GROUPS],
-        *[TrainingBase(LEVEL_DLO, material, tbin) for material in MATERIAL_GROUPS for tbin in THICKNESS_LABELS],
+        *[
+            TrainingBase(LEVEL_DLO, material, thickness_bin)
+            for material in MATERIAL_GROUPS
+            for thickness_bin in THICKNESS_LABELS
+        ],
     ]
 
 

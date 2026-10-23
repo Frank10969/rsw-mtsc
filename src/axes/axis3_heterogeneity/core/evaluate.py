@@ -26,7 +26,6 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     MODEL_TABLE,
     PREDICTIONS_FILE,
     PREDICTIONS_TRAIN_FILE,
-    PROBA_PREFIX,
     RUN_CLASS_COMPARISON_TABLE,
     RUN_COMPARISON_SUBDIR,
     RUN_COMPARISON_SUMMARY_FILE,
@@ -34,6 +33,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_MODEL_DELTA_TABLE,
     TRUE_COLUMN,
     manifest_classes,
+    proba_column,
     resolve_pooled_dir,
 )
 from axes.axis3_heterogeneity.core.training_base import all_bases, parse_training_base_id
@@ -76,7 +76,7 @@ GENERALIZATION_GAP_METRICS = COMPARISON_METRICS
 
 
 def proba_columns() -> list[str]:
-    return [f"{PROBA_PREFIX}{tag}" for tag in CLASS_TAGS]
+    return [proba_column(name) for name in FOUR_CLASSES]
 
 
 def tree_classes(run_dir: Path, names: Sequence[str]) -> tuple[str, ...]:

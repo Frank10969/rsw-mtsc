@@ -38,7 +38,6 @@ logger = get_logger(__name__)
 
 FEATURE_SPACE_FULL = "full"
 FEATURE_SPACE_CATCH22 = "catch22"
-
 FEATURE_SPACE_NONE = "none"
 
 ENCODING_CACHE_FILE = "encoding_dhi_train.json"

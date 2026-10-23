@@ -16,7 +16,13 @@ from sklearn.metrics import confusion_matrix
 from axes.axis2_architecture_scaling.core.cell import MANIFEST_PACKAGES, write_metrics
 from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE
 from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
-from axes.axis3_heterogeneity.core.artifact_layout import CLASS_TAGS, PREDICTIONS_FILE, PREDICTIONS_TRAIN_FILE
+from axes.axis3_heterogeneity.core.artifact_layout import (
+    CLASS_TAGS,
+    PREDICTIONS_FILE,
+    PREDICTIONS_TRAIN_FILE,
+    TRUE_COLUMN,
+    proba_column,
+)
 from axes.axis3_heterogeneity.core.base_features import manifest_positions, positions_for_ids, subsample_positions
 from axes.system_info import git_revision, package_versions
 from lib import paths
@@ -148,9 +154,9 @@ def predictions_frame(
     return pd.DataFrame(
         {
             SAMPLE_ID_COLUMN: sample_ids,
-            "y_true": y_true,
+            TRUE_COLUMN: y_true,
             "y_pred": y_pred,
-            **{f"proba_{name.replace(' ', '_')}": proba[:, i] for i, name in enumerate(FOUR_CLASSES)},
+            **{proba_column(name): proba[:, i] for i, name in enumerate(FOUR_CLASSES)},
         }
     )
 

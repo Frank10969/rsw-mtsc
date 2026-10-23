@@ -6,8 +6,10 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     MANIFEST_FILE,
     POOLED_SUBDIR,
     manifest_classes,
+    proba_column,
     resolve_pooled_dir,
 )
+from lib.splits import axis3
 
 FOUR_CLASSES = ("a", "b", "c", "d")
 
@@ -37,3 +39,12 @@ def test_manifest_classes_names_the_file_of_a_broken_manifest(tmp_path) -> None:
 
     with pytest.raises(ValueError, match=MANIFEST_FILE):
         manifest_classes(tmp_path, ["dhi"], FOUR_CLASSES)
+
+
+def test_proba_column_names_every_axis3_class_as_in_the_predictions_parquet() -> None:
+    assert [proba_column(name) for name in axis3.FOUR_CLASSES] == [
+        "proba_OK",
+        "proba_Burnt_Spot",
+        "proba_Critical_Error",
+        "proba_Surface_Defect",
+    ]

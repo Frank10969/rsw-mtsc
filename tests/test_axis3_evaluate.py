@@ -91,8 +91,8 @@ def side_frames(
         )
 
     for material in MATERIAL_GROUPS:
-        ids = np.concatenate([partitions[(material, tbin)][0] for tbin in THICKNESS_LABELS])
-        y_true = np.concatenate([partitions[(material, tbin)][1] for tbin in THICKNESS_LABELS])
+        ids = np.concatenate([partitions[(material, thickness_bin)][0] for thickness_bin in THICKNESS_LABELS])
+        y_true = np.concatenate([partitions[(material, thickness_bin)][1] for thickness_bin in THICKNESS_LABELS])
         frames[f"dm_{material}"] = prediction_frame(ids, y_true, noisy_predictions(y_true, generator, error_rates[1]))
 
     ids = np.concatenate([value[0] for value in partitions.values()])
@@ -401,7 +401,7 @@ def test_run_evaluation_writes_the_dlo_critical_error_table(artifact_root: Path)
 
     assert len(table) == len(MATERIAL_GROUPS) * len(THICKNESS_LABELS)
     assert set(table["training_base"]) == {
-        f"dlo_{material}_{tbin}" for material in MATERIAL_GROUPS for tbin in THICKNESS_LABELS
+        f"dlo_{material}_{thickness_bin}" for material in MATERIAL_GROUPS for thickness_bin in THICKNESS_LABELS
     }
     assert table["true_class"].eq(FOUR_CLASSES[2]).all()
     assert (table["n_test"] == PARTITION_ROWS // N_CLASSES).all()

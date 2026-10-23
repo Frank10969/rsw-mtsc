@@ -33,9 +33,12 @@ TRUE_COLUMN = "y_true"
 PROBA_PREFIX = "proba_"
 
 PREDICTIONS_FILE = "predictions.parquet"
-
 PREDICTIONS_TRAIN_FILE = "predictions_train.parquet"
 TRAIN_BLOCK_KEY = "train"
+
+
+def proba_column(class_name: str) -> str:
+    return f"{PROBA_PREFIX}{class_name.replace(' ', '_')}"
 
 
 def resolve_pooled_dir(run_dir: Path, out_dir: str | Path | None) -> Path:
