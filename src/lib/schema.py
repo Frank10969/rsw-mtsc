@@ -11,9 +11,5 @@ class DatasetSchema:
     channel_prefix: str
     exclude_keywords: tuple[str, ...]
 
-    @property
-    def total_length(self) -> int:
-        return sum(length for _, length in self.phases)
-
 
 __all__ = ["DatasetSchema"]

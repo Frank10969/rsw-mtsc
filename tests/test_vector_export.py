@@ -11,9 +11,6 @@ import pytest
 from lib.constants import DEFAULT_DPI
 from lib.visualization.common import VECTOR_SUFFIX, finish_plot, save_figure
 
-SVG_NAMESPACE = {"svg": "http://www.w3.org/2000/svg"}
-
-
 AXIS_LABEL = "Train size"
 
 

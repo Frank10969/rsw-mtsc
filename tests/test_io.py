@@ -60,8 +60,8 @@ def test_save_metrics_json_creates_missing_parent_dirs(tmp_path: Path) -> None:
 
 
 def test_write_metrics_writes_indented_json_to_metrics_json(tmp_path: Path) -> None:
-    write_metrics(tmp_path / "cell", {"test_f1_macro": 0.5, "status": "ok"})
+    write_metrics(tmp_path / "cell", {"test_f1_macro": 0.5, "seed": 42})
 
     written = (tmp_path / "cell" / "metrics.json").read_text(encoding="utf-8")
-    assert written == '{\n  "test_f1_macro": 0.5,\n  "status": "ok"\n}'
+    assert written == '{\n  "test_f1_macro": 0.5,\n  "seed": 42\n}'
     assert list((tmp_path / "cell").glob("*.tmp")) == []
