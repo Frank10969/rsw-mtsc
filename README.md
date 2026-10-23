@@ -13,6 +13,49 @@ cp .env.example .env    # then fill in the paths
 Modules run with `uv run --extra cu128 python -m <module>` (or `--extra cpu`); without the extra, `uv run` replaces the
 installed torch build.
 
+## Environment
+
+`.env.example` lists the variables:
+
+- `FACTORY_A_FILE`
+- `FACTORY_B_FILE`
+- `DATA_DIR`
+- `RESULTS_DIR`
+- `METADATA_EXCLUSIONS_FILE`
+
+## Run order
+
+Each step is a module run with `python -m`; `--help` lists its options.
+
+1. `axes.axis1_preprocessing.run_axis1`: axis 1 run over the trim x norm pipelines; creates the frozen train/test
+   split if it is missing.
+2. `axes.axis1_preprocessing.run_main_effects_plot`: main-effect plot of an axis 1 run.
+3. `axes.run_reference_baselines`: majority and point-majority baselines on the frozen test split.
+4. `lib.splits.axis2.val_creation`: external validation set of axis 2.
+5. `lib.splits.axis2.subsample_creation`: nested training subsamples of axis 2.
+6. `./build_docker.sh`: container image `rsw-mtsc:tf-25.02` for the TensorFlow models of axis 2.
+7. `axes.axis2_architecture_scaling.run_axis2`: axis 2 cells, one subprocess per model and train size.
+8. `axes.axis2_architecture_scaling.run_summary`: axis 2 tables and figures.
+9. `lib.splits.axis3.create_pools`: axis 3 pools, splits and levels from the factory files.
+10. `lib.splits.axis3.rebuild_splits`: rebuilds the axis 3 splits and levels on existing pools.
+11. `axes.axis3_heterogeneity.run_axis3`: axis 3 training bases.
+12. `axes.axis3_heterogeneity.run_evaluation`: pooled axis 3 evaluation.
+
+`run_summary` reads only the current result names (`tabpfn_icl`, `generalization_gap_*`, `base_learner_*`); rename
+older result trees before summarizing them.
+
+## Layout
+
+```text
+src/
+├── axes/<axis>/
+│   ├── run_*.py   entry points
+│   ├── core/      experiment modules, including the axis 2 cell process
+│   └── plots/     figures (axes 1 and 2)
+├── lib/           data, splits, features, metrics
+└── models/        estimators
+```
+
 ## Citation
 
 See [CITATION.cff](CITATION.cff).
