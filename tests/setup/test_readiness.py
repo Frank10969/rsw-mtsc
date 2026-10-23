@@ -1,0 +1,45 @@
+import pytest
+import torch
+
+from axes.axis2_architecture_scaling.run_axis2 import DOCKER_IMAGE
+from lib import paths
+from tests.setup.readiness import (
+    docker_image_exists,
+    example_variable_names,
+    is_set,
+    missing_exclusion_sections,
+    target_exists,
+)
+
+pytestmark = pytest.mark.requires_env
+
+ENV_NAMES = example_variable_names()
+
+
+@pytest.mark.parametrize("name", ENV_NAMES)
+def test_env_variable_is_set(name):
+    if not is_set(name):
+        pytest.fail(f"{name} is not set")
+
+
+@pytest.mark.parametrize("name", ENV_NAMES)
+def test_path_behind_env_variable_exists(name):
+    if not target_exists(name):
+        pytest.fail(f"path behind {name} does not exist")
+
+
+def test_exclusions_file_has_metadata_and_axis2_sections():
+    try:
+        missing = missing_exclusion_sections(paths.metadata_exclusions_file())
+    except OSError:
+        pytest.fail("METADATA_EXCLUSIONS_FILE is not readable")
+    if missing:
+        pytest.fail(f"METADATA_EXCLUSIONS_FILE lacks sections: {', '.join(missing)}")
+
+
+def test_cuda_is_available():
+    assert torch.cuda.is_available(), "torch sees no CUDA device"
+
+
+def test_docker_image_is_present():
+    assert docker_image_exists(DOCKER_IMAGE), f"docker image {DOCKER_IMAGE} is missing"

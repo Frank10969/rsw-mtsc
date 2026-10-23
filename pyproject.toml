@@ -132,4 +132,5 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = ["requires_env: checks of .env, data paths, GPU and Docker image; run with --run-setup"]
