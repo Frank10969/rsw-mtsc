@@ -5,27 +5,33 @@ from axes.axis2_architecture_scaling.run_axis2 import DOCKER_IMAGE
 from lib import paths
 from tests.setup.readiness import (
     docker_image_exists,
-    example_variable_names,
     is_set,
     missing_exclusion_sections,
+    required_variable_names,
+    results_dir_is_usable,
     target_exists,
 )
 
 pytestmark = pytest.mark.requires_env
 
-ENV_NAMES = example_variable_names()
+REQUIRED_NAMES = required_variable_names()
 
 
-@pytest.mark.parametrize("name", ENV_NAMES)
+@pytest.mark.parametrize("name", REQUIRED_NAMES)
 def test_env_variable_is_set(name):
     if not is_set(name):
         pytest.fail(f"{name} is not set")
 
 
-@pytest.mark.parametrize("name", ENV_NAMES)
+@pytest.mark.parametrize("name", REQUIRED_NAMES)
 def test_path_behind_env_variable_exists(name):
     if not target_exists(name):
         pytest.fail(f"path behind {name} does not exist")
+
+
+def test_results_dir_exists_or_can_be_created():
+    if not results_dir_is_usable():
+        pytest.fail("results directory does not exist and its nearest existing parent is not writable")
 
 
 def test_exclusions_file_has_metadata_and_axis2_sections():
