@@ -3,9 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from lib.schema import DatasetSchema
-
 N_TIMEPOINTS = 800
+CHANNEL_PREFIX = "ALL"
 
 
 def detect_array_columns(df: pd.DataFrame, sample_size: int = 5) -> list[str]:
@@ -20,12 +19,8 @@ def detect_array_columns(df: pd.DataFrame, sample_size: int = 5) -> list[str]:
     return array_columns
 
 
-def get_channel_columns(df: pd.DataFrame, schema: DatasetSchema | None = None) -> list[str]:
-    array_columns = detect_array_columns(df)
-    prefix = "ALL" if schema is None else schema.channel_prefix
-    if not prefix:
-        return list(array_columns)
-    return [column for column in array_columns if prefix in column]
+def get_channel_columns(df: pd.DataFrame) -> list[str]:
+    return [column for column in detect_array_columns(df) if CHANNEL_PREFIX in column]
 
 
 __all__ = [

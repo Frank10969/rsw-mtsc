@@ -125,30 +125,3 @@ def test_get_channel_columns_default_call_unchanged():
         "ALL_Position",
         "ALL_Voltage",
     ]
-
-
-def test_get_channel_columns_schema_without_prefix():
-    import numpy as np
-
-    from lib.data_loading import get_channel_columns
-    from lib.schema import DatasetSchema
-
-    rng = np.random.default_rng(42)
-    n, ts_len = 8, 100
-    df = pd.DataFrame(
-        {
-            "resistance": [rng.standard_normal(ts_len).astype(np.float32) for _ in range(n)],
-            "displacement": [rng.standard_normal(ts_len).astype(np.float32) for _ in range(n)],
-            "force": [rng.standard_normal(ts_len).astype(np.float32) for _ in range(n)],
-            "scalar_meta": rng.standard_normal(n).astype(np.float32),
-        }
-    )
-    schema = DatasetSchema(
-        name="3ch_main",
-        channels=("resistance", "displacement", "force"),
-        phases=(("MAIN", 125),),
-        channel_prefix="",
-        exclude_keywords=(),
-    )
-    cols = get_channel_columns(df, schema=schema)
-    assert sorted(cols) == ["displacement", "force", "resistance"]
