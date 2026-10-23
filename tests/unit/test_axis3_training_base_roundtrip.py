@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("resource")
 
-from axis3_fakes import write_training_base_tree
+from tests.unit.axis3_fakes import write_training_base_tree
 
 N_ROWS = 8
 TRAINING_BASE = "dhi"

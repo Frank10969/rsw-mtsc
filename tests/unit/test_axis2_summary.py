@@ -63,8 +63,8 @@ from axes.axis2_architecture_scaling.run_summary import (
     SUMMARY_LONG_CSV_FILE,
     summarize,
 )
-from axis2_fakes import write_cell, write_status
 from lib.visualization.paired_scaling import scaling_curve_frame
+from tests.unit.axis2_fakes import write_cell, write_status
 
 CLASS_NAMES = ["OK", "Surface Defect", "Burnt Spot", "Critical Error"]
 N_CLASSES = len(CLASS_NAMES)

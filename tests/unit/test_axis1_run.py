@@ -14,14 +14,14 @@ pytest.importorskip("resource")
 from axes.axis1_preprocessing import run_axis1
 from axes.axis1_preprocessing.core import pipelines, point_reference, seed_runs
 from axes.axis1_preprocessing.core.seed_runs import read_json
-from axis1_fakes import CLASS_NAMES, FEW_KERNELS, N_POINTS, small_estimator
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN
 from lib.splits import factory_data
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE
 from models.minirocket.estimator import MiniRocketEstimator
+from tests.unit.axis1_fakes import CLASS_NAMES, FEW_KERNELS, N_POINTS, small_estimator
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 N_CASES = 120
 TRAIN_SIZE = 40
 CHANNEL_LENGTH = 700

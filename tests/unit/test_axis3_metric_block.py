@@ -12,8 +12,8 @@ from axes.axis3_heterogeneity.core import training_base
 from axes.axis3_heterogeneity.core.artifact_layout import TRUE_COLUMN
 from axes.axis3_heterogeneity.core.evaluate import PREDICTED_COLUMN, class_indices, metrics_record
 from axes.axis3_heterogeneity.core.training_base_io import confusion_metrics
-from axis3_fakes import FakeTrainableClassifier
 from lib.splits.axis3 import CRITICAL_ERROR_LABEL, FOUR_CLASSES
+from tests.unit.axis3_fakes import FakeTrainableClassifier
 
 THREE_CLASSES = tuple(name for name in FOUR_CLASSES if name != CRITICAL_ERROR_LABEL)
 FOUR_TRUE = np.repeat([0, 1, 2, 3], [6, 5, 4, 5])

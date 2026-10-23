@@ -13,10 +13,10 @@ pytest.importorskip("resource")
 from axes.axis1_preprocessing import run_axis1
 from axes.axis1_preprocessing.core import pipelines, seed_runs
 from axes.axis1_preprocessing.core.seed_runs import read_json
-from axis1_fakes import CLASS_NAMES, make_split, small_estimator
 from lib.io import save_metrics_json
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE, save_subsample_npz
+from tests.unit.axis1_fakes import CLASS_NAMES, make_split, small_estimator
 
 N_TRAIN = 48
 N_TEST = 32

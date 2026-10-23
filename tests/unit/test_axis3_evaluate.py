@@ -22,7 +22,6 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
     RUN_MODEL_DELTA_TABLE,
 )
-from axis3_fakes import write_training_base_tree
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import aggregate_metrics_from_confusion_matrix
 from lib.evaluation.stats import InferenceSettings
@@ -36,6 +35,7 @@ from lib.splits.axis3 import (
     MATERIAL_GROUPS,
     THICKNESS_LABELS,
 )
+from tests.unit.axis3_fakes import write_training_base_tree
 
 N_CLASSES = len(FOUR_CLASSES)
 PARTITION_ROWS = 12
