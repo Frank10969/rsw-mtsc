@@ -49,9 +49,9 @@ DUAL_COLORBAR_WIDTH_RATIO = 0.05
 FAMILY_COLOR = {
     "kernel": "#0072B2",
     "interval": "#D55E00",
-    "deep (modern)": "#009E73",
-    "deep (vanilla)": "#CC79A7",
-    "in-context": "#E69F00",
+    "deep_modern": "#009E73",
+    "deep_vanilla": "#CC79A7",
+    "in_context": "#E69F00",
     "ensemble": "#56B4E9",
     "floor": "#999999",
     "unknown": "#000000",

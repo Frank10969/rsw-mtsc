@@ -14,9 +14,9 @@ DEFAULT_MECHANISM = "ccv_p2p"
 ARCHITECTURE_FAMILY = {
     "minirocket": "kernel",
     "quant": "interval",
-    "litemv": "deep (modern)",
-    "fcnn": "deep (vanilla)",
-    "tabpfn_icl": "in-context",
+    "litemv": "deep_modern",
+    "fcnn": "deep_vanilla",
+    "tabpfn_icl": "in_context",
     "hybrid": "ensemble",
     "baseline_majority": "floor",
     "baseline_point": "floor",

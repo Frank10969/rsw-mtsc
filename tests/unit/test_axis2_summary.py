@@ -934,6 +934,28 @@ def test_every_axis2_model_has_an_architecture_family():
     assert set(ARCHITECTURE_FAMILY) == set(AXIS2_MODELS)
 
 
+def test_architecture_families_are_identifiers():
+    assert ARCHITECTURE_FAMILY == {
+        "minirocket": "kernel",
+        "quant": "interval",
+        "litemv": "deep_modern",
+        "fcnn": "deep_vanilla",
+        "tabpfn_icl": "in_context",
+        "hybrid": "ensemble",
+        "baseline_majority": "floor",
+        "baseline_point": "floor",
+    }
+
+
+def test_family_colors_keep_their_colour_per_model():
+    assert family_colors(["litemv", "fcnn", "tabpfn_icl", "not_a_model"]) == [
+        "#009E73",
+        "#CC79A7",
+        "#E69F00",
+        "#000000",
+    ]
+
+
 def test_class_recall_panel_without_recalls_shows_not_available():
     table = pd.DataFrame([{"model": "a", "train_size": 10, "status": "ok"}])
 
