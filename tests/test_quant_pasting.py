@@ -22,14 +22,14 @@ QUANTILE_DIVISOR = 4
 
 
 def make_xy(class_counts: dict[int, int], seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    parts = [np.full(n, c, dtype=np.int64) for c, n in class_counts.items()]
+    parts = [np.full(n, label, dtype=np.int64) for label, n in class_counts.items()]
     y = np.concatenate(parts)
     rng = np.random.default_rng(seed)
     x = rng.normal(0.0, 1.0, (len(y), CHANNELS, TIMESTEPS)).astype(np.float32)
-    for c in class_counts:
-        x[y == c] += float(c)
-    idx = rng.permutation(len(y))
-    return x[idx], y[idx]
+    for label in class_counts:
+        x[y == label] += float(label)
+    order = rng.permutation(len(y))
+    return x[order], y[order]
 
 
 BALANCED_COUNTS = {0: 30, 1: 24, 2: 18, 3: 12}

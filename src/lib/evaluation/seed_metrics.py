@@ -52,7 +52,7 @@ def pipeline_metrics(
         "roc_auc_weighted": float(roc["roc_auc_weighted"]),
         "roc_auc_ovo": float(roc["roc_auc_ovo"]),
         "confusion_matrix": confusion_matrix(y_test, y_pred_test, labels=np.arange(n_classes)).tolist(),
-        "class_names": [str(c) for c in classes_raw],
+        "class_names": [str(raw_class) for raw_class in classes_raw],
     }
 
 

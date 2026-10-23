@@ -10,7 +10,7 @@ CLASS_COUNTS = {0: 80, 1: 30, 2: 8, 3: 2}
 
 
 def make_xy(n_channels: int = 3, timesteps: int = 60, seed: int = 0):
-    parts = [np.full(n, c, dtype=np.int64) for c, n in CLASS_COUNTS.items()]
+    parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
     rng = np.random.default_rng(seed)
     rng.shuffle(y)
@@ -24,8 +24,8 @@ class PriorDummy(BaseTSCEstimator):
         return True
 
     def fit_model(self, X, y, sample_weight):
-        w = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
-        prior = np.array([w[y == c].sum() for c in self.classes_], dtype=float)
+        weights = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+        prior = np.array([weights[y == label].sum() for label in self.classes_], dtype=float)
         self.prior_ = prior / prior.sum()
 
     def predict_proba(self, X):
@@ -35,7 +35,7 @@ class PriorDummy(BaseTSCEstimator):
 class WeightlessDummy(BaseTSCEstimator):
     def fit_model(self, X, y, sample_weight):
         self.received_weight_ = sample_weight
-        counts = np.array([(y == c).sum() for c in self.classes_], dtype=float)
+        counts = np.array([(y == label).sum() for label in self.classes_], dtype=float)
         self.prior_ = counts / counts.sum()
 
     def predict_proba(self, X):

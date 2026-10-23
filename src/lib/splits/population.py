@@ -53,8 +53,8 @@ def signal_surrogate(value: object) -> list[float] | None:
 def load_factory_metadata(parquet_path: str) -> pd.DataFrame:
     parquet_file = pq.ParquetFile(parquet_path)
     all_columns = [field.name for field in parquet_file.schema_arrow]
-    present_signals = [c for c in CHANNEL_COLUMNS if c in all_columns]
-    meta_columns = [c for c in all_columns if c not in present_signals]
+    present_signals = [column for column in CHANNEL_COLUMNS if column in all_columns]
+    meta_columns = [column for column in all_columns if column not in present_signals]
 
     frame = pd.concat(
         [batch.to_pandas() for batch in parquet_file.iter_batches(batch_size=BATCH_SIZE, columns=meta_columns)],
@@ -71,13 +71,13 @@ def load_factory_metadata(parquet_path: str) -> pd.DataFrame:
 
 def apply_parquet_filters(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     skipped = []
-    for col, op, val in REDUCED_PARQUET_FILTERS:
+    for column, op, val in REDUCED_PARQUET_FILTERS:
         if op != "==":
-            raise ValueError(f"Unsupported predicate in the load filter: {col} {op} {val}")
-        if col not in df.columns:
-            skipped.append(col)
+            raise ValueError(f"Unsupported predicate in the load filter: {column} {op} {val}")
+        if column not in df.columns:
+            skipped.append(column)
             continue
-        df = df[df[col] == val]
+        df = df[df[column] == val]
     return df, skipped
 
 
@@ -95,7 +95,7 @@ def build_population() -> pd.DataFrame:
     merged = pd.concat([f[common] for f in frames], axis=0, ignore_index=True)
 
     merged = merged.loc[~nan_timeseries_mask(merged, CHANNEL_COLUMNS)].reset_index(drop=True)
-    merged = merged.drop(columns=[c for c in CHANNEL_COLUMNS if c in merged.columns])
+    merged = merged.drop(columns=[column for column in CHANNEL_COLUMNS if column in merged.columns])
 
     verify_population(merged, "build")
     return merged

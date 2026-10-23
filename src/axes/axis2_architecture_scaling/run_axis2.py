@@ -210,8 +210,8 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
 
 def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRACE_S) -> None:
     try:
-        pgid = os.getpgid(process.pid)
-        os.killpg(pgid, signal.SIGTERM)
+        process_group = os.getpgid(process.pid)
+        os.killpg(process_group, signal.SIGTERM)
     except ProcessLookupError:
         return
     try:
@@ -220,7 +220,7 @@ def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRA
     except subprocess.TimeoutExpired:
         pass
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(pgid, signal.SIGKILL)
+        os.killpg(process_group, signal.SIGKILL)
     try:
         process.wait(timeout=grace_s)
     except subprocess.TimeoutExpired:

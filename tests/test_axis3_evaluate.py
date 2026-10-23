@@ -686,7 +686,9 @@ def test_missing_training_file_for_one_base_leaves_nan_and_test_columns_unchange
     assert pd.notna(dhi_all["train_balanced_accuracy"])
 
     non_train_model_columns = [
-        c for c in model.columns if c != "n_train" and not c.startswith(("train_", "generalization_gap_"))
+        column
+        for column in model.columns
+        if column != "n_train" and not column.startswith(("train_", "generalization_gap_"))
     ]
     with_train_model = model[non_train_model_columns]
     without_train_model = pd.read_parquet(artifact_root_no_train / POOLED_SUBDIR / f"{ev.MODEL_TABLE}.parquet")[
@@ -694,7 +696,9 @@ def test_missing_training_file_for_one_base_leaves_nan_and_test_columns_unchange
     ]
     pd.testing.assert_frame_equal(with_train_model, without_train_model)
 
-    non_train_level_columns = [c for c in level.columns if not c.startswith(("train_", "generalization_gap_"))]
+    non_train_level_columns = [
+        column for column in level.columns if not column.startswith(("train_", "generalization_gap_"))
+    ]
     with_train_level = level[non_train_level_columns]
     without_train_level = pd.read_parquet(artifact_root_no_train / POOLED_SUBDIR / f"{ev.LEVEL_TABLE}.parquet")[
         non_train_level_columns

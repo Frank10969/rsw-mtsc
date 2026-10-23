@@ -48,7 +48,7 @@ def test_fit_metadata_features_one_hot_encodes_categoricals() -> None:
     df = make_channel_dataframe()
     meta, _ = fit_metadata_features(df, target_column="defect_class", channel_columns=["ALL_Current", "ALL_Voltage"])
     assert "category_col" not in meta.columns
-    assert any(col.startswith("category_col_") for col in meta.columns)
+    assert any(column.startswith("category_col_") for column in meta.columns)
 
 
 def test_fit_metadata_features_excludes_keyword_columns() -> None:

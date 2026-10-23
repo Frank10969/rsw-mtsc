@@ -45,7 +45,7 @@ LOG_BATCH_INTERVAL = 5
 
 
 def consolidated_output_columns(base_cols: list[str]) -> list[str]:
-    return [CONV_LOW_CARBON_COL if col == MILD_COL else col for col in base_cols if col != IF_COL]
+    return [CONV_LOW_CARBON_COL if column == MILD_COL else column for column in base_cols if column != IF_COL]
 
 
 def clean_batch(bdf: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
@@ -54,16 +54,16 @@ def clean_batch(bdf: pd.DataFrame, group_map: dict[str, str], excluded_groups: s
 
 def pad_and_cast_timeseries(bdf: pd.DataFrame) -> pd.DataFrame:
     bdf = factory_data.pad_timeseries(bdf)
-    for col in TS_COLS:
-        if col in bdf.columns and col not in TIMESERIES_PADDING:
-            bdf[col] = [np.asarray(r, dtype=np.float32) for r in bdf[col].values]
+    for column in TS_COLS:
+        if column in bdf.columns and column not in TIMESERIES_PADDING:
+            bdf[column] = [np.asarray(r, dtype=np.float32) for r in bdf[column].values]
     return bdf
 
 
 def common_columns() -> list[str]:
     schemas = {factory: pq.ParquetFile(paths.factory_file(factory)).schema_arrow.names for factory, _, _ in FACTORIES}
     factory_b, factory_a = schemas["B"], set(schemas["A"])
-    cols = [c for c in factory_b if c in factory_a]
+    cols = [column for column in factory_b if column in factory_a]
     for needed in RAW_MATERIAL_COLS + TS_COLS + [THICKNESS_COL, DEFECT_GROUP_COL, DEFECT_CLASS_COL, POINT_COLUMN]:
         if needed not in cols:
             raise KeyError(f"Required column '{needed}' not present in both factories")
@@ -132,6 +132,6 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
                 logger.info("  %s: processed %d batches", factory, bi + 1)
 
     for writers in pool_writers.values():
-        for w in writers.values():
-            w.close()
+        for writer in writers.values():
+            writer.close()
     return n_kept

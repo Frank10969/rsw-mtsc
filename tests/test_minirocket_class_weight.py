@@ -14,11 +14,11 @@ def make_xy(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
 
 def test_default_class_weight_is_balanced():
     x, y = make_xy()
-    est = MiniRocketEstimator(n_kernels=200, random_state=0).fit(x, y)
-    assert est.classifier_.class_weight == "balanced"
+    estimator = MiniRocketEstimator(n_kernels=200, random_state=0).fit(x, y)
+    assert estimator.classifier_.class_weight == "balanced"
 
 
 def test_class_weight_none_is_threaded():
     x, y = make_xy()
-    est = MiniRocketEstimator(n_kernels=200, random_state=0, class_weight=None).fit(x, y)
-    assert est.classifier_.class_weight is None
+    estimator = MiniRocketEstimator(n_kernels=200, random_state=0, class_weight=None).fit(x, y)
+    assert estimator.classifier_.class_weight is None

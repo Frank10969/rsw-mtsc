@@ -65,19 +65,21 @@ def combine_features(catch22: np.ndarray, catch22_names: list[str], meta_rows: p
 
 
 def category_levels(features: pd.DataFrame) -> dict[str, list]:
-    return {col: list(series.cat.categories) for col, series in features.select_dtypes(include="category").items()}
+    return {
+        column: list(series.cat.categories) for column, series in features.select_dtypes(include="category").items()
+    }
 
 
 def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.DataFrame:
     out = features.copy()
-    for col, lv in levels.items():
-        codes = pd.Categorical(out[col], categories=lv).codes.astype("float32")
+    for column, categories in levels.items():
+        codes = pd.Categorical(out[column], categories=categories).codes.astype("float32")
         codes[codes == -1] = np.nan
-        out[col] = codes
-    for col in out.columns:
-        dtype = out[col].dtype
+        out[column] = codes
+    for column in out.columns:
+        dtype = out[column].dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype) and not isinstance(dtype, pd.CategoricalDtype):
-            out[col] = out[col].astype("float64")
+            out[column] = out[column].astype("float64")
     return out
 
 

@@ -16,7 +16,7 @@ CLASS_COUNTS = {0: 900, 1: 60, 2: 30, 3: 10}
 
 
 def make_imbalanced_y() -> np.ndarray:
-    parts = [np.full(n, c, dtype=np.int64) for c, n in CLASS_COUNTS.items()]
+    parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
     np.random.default_rng(0).shuffle(y)
     return y
@@ -40,14 +40,14 @@ def test_frozen_split_train_test_disjoint_and_complete():
 def test_frozen_split_stratified_all_classes_present():
     y = make_imbalanced_y()
     train_idx, test_idx, _ = make_frozen_split(y, test_size=TEST_SIZE, random_state=RANDOM_STATE)
-    for c in CLASS_COUNTS:
-        assert c in y[train_idx]
-        assert c in y[test_idx]
+    for label in CLASS_COUNTS:
+        assert label in y[train_idx]
+        assert label in y[test_idx]
 
 
 def test_frozen_split_prior_matched():
     y = make_imbalanced_y()
     _, _, meta = make_frozen_split(y, test_size=TEST_SIZE, random_state=RANDOM_STATE)
-    for c, p_global in meta["priors_global"].items():
-        assert abs(meta["priors_test"][c] - p_global) <= 0.02
+    for label, p_global in meta["priors_global"].items():
+        assert abs(meta["priors_test"][label] - p_global) <= 0.02
     assert meta["max_prior_deviation"] <= 0.02

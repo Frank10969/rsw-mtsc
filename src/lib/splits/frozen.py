@@ -17,11 +17,11 @@ SPLIT_INDEX_DTYPE = np.int64
 def compute_priors(y: NDArray[Any]) -> dict[int, float]:
     classes, counts = np.unique(np.asarray(y), return_counts=True)
     total = int(counts.sum())
-    return {int(c): float(n) / total for c, n in zip(classes, counts)}
+    return {int(label): float(n) / total for label, n in zip(classes, counts)}
 
 
 def max_prior_deviation(priors_global: dict[int, float], priors_test: dict[int, float]) -> float:
-    return max(abs(priors_test.get(c, 0.0) - p) for c, p in priors_global.items())
+    return max(abs(priors_test.get(label, 0.0) - p) for label, p in priors_global.items())
 
 
 def make_frozen_split_point_aware(
@@ -33,7 +33,7 @@ def make_frozen_split_point_aware(
 ) -> tuple[NDArray[Any], NDArray[Any], dict[str, Any]]:
     y = np.asarray(y)
     point = np.asarray(point)
-    composite = np.array([f"{p}|{c}" for p, c in zip(point, y)])
+    composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])
 
     unique_strata, counts = np.unique(composite, return_counts=True)
     multi_mask = np.isin(composite, unique_strata[counts >= 2])

@@ -95,8 +95,8 @@ def test_time_series_scaler_fit_transform_roundtrip() -> None:
     X_scaled = scaler.fit_transform(X)
 
     assert X_scaled.shape == X.shape
-    for c in range(X.shape[1]):
-        channel = X_scaled[:, c, :]
+    for channel_index in range(X.shape[1]):
+        channel = X_scaled[:, channel_index, :]
         assert channel.mean() == pytest.approx(0.0, abs=1e-5)
         assert channel.std() == pytest.approx(1.0, rel=1e-3)
 

@@ -428,7 +428,7 @@ def test_run_base_default_writes_no_training_side_artifact(tmp_path, monkeypatch
 def test_load_training_base_frames_routes_train_and_test_and_maps_the_fields(monkeypatch) -> None:
     calls = []
 
-    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kw):
+    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kwargs):
         calls.append((split, n_rows, restrict_ids))
         frame = pd.DataFrame({"f0": [1.0, 2.0]})
         meta = pd.DataFrame({SAMPLE_ID_COLUMN: [f"{split}0", f"{split}1"]})
@@ -436,8 +436,8 @@ def test_load_training_base_frames_routes_train_and_test_and_maps_the_fields(mon
 
     monkeypatch.setattr(training_base, "shared_encoding", lambda cut: ({}, []))
     monkeypatch.setattr(training_base, "load_base_split", fake_load_base_split)
-    monkeypatch.setattr(training_base, "assert_shared_feature_space", lambda *a, **kw: None)
-    monkeypatch.setattr(training_base, "assert_numeric_frame", lambda *a, **kw: None)
+    monkeypatch.setattr(training_base, "assert_shared_feature_space", lambda *a, **kwargs: None)
+    monkeypatch.setattr(training_base, "assert_numeric_frame", lambda *a, **kwargs: None)
     monkeypatch.setattr(training_base, "to_tabpfn_numeric", lambda features, levels: features)
 
     frames = training_base.load_training_base_frames(training_base.TrainingBase(LEVEL_DHI), FULL_CONTEXT, 7, {"t1"})
@@ -449,13 +449,13 @@ def test_load_training_base_frames_routes_train_and_test_and_maps_the_fields(mon
 
 
 def test_load_training_base_frames_rejects_diverging_feature_columns(monkeypatch) -> None:
-    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kw):
+    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kwargs):
         column = "f_train" if split == TRAIN_LABEL else "f_test"
         return pd.DataFrame({column: [1.0]}), np.array([0]), pd.DataFrame({SAMPLE_ID_COLUMN: ["a"]})
 
     monkeypatch.setattr(training_base, "shared_encoding", lambda cut: ({}, []))
     monkeypatch.setattr(training_base, "load_base_split", fake_load_base_split)
-    monkeypatch.setattr(training_base, "assert_shared_feature_space", lambda *a, **kw: None)
+    monkeypatch.setattr(training_base, "assert_shared_feature_space", lambda *a, **kwargs: None)
 
     with pytest.raises(AssertionError, match="feature spaces differ"):
         training_base.load_training_base_frames(training_base.TrainingBase(LEVEL_DHI), FULL_CONTEXT, None)
@@ -463,7 +463,7 @@ def test_load_training_base_frames_rejects_diverging_feature_columns(monkeypatch
 
 def test_load_training_base_frames_names_the_test_side_first_when_both_feature_spaces_are_broken(monkeypatch) -> None:
 
-    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kw):
+    def fake_load_base_split(base, split, ctx, n_rows, restrict_ids=None, **kwargs):
         return pd.DataFrame({"only_col": [1.0]}), np.array([0]), pd.DataFrame({SAMPLE_ID_COLUMN: ["a"]})
 
     monkeypatch.setattr(training_base, "shared_encoding", lambda cut: ({}, ["meta_0"]))

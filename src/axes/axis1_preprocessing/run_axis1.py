@@ -164,7 +164,7 @@ def run_pipeline(
 
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
-    class_names = [str(c) for c in inputs["classes_raw"]]
+    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
     plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
     stored = json.loads(json.dumps(serialize(record)))
@@ -188,7 +188,7 @@ def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> N
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
             predictions[pipeline_id] = archive["pred_test"][0]
-    class_names = [str(c) for c in inputs["classes_raw"]]
+    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
     plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
     run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
     sync_summary(run_dir)

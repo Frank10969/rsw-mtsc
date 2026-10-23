@@ -167,8 +167,8 @@ def test_metric_table_nan_for_failed_cells(tmp_path):
 def test_metric_table_has_runtime_and_memory_columns(tmp_path):
     root = build_fixture_tree(tmp_path)
     table = build_metric_table(discover_cell_records(root), root)
-    for col in ("predict_time_s", "peak_ram_mb", "peak_vram_mb"):
-        assert col in table.columns
+    for column in ("predict_time_s", "peak_ram_mb", "peak_vram_mb"):
+        assert column in table.columns
     ok_row = table[(table["model"] == "minirocket") & (table["train_size"] == 10_000)].iloc[0]
     assert ok_row["predict_time_s"] == pytest.approx(3.2)
     assert ok_row["peak_ram_mb"] == pytest.approx(2048.0)
@@ -354,8 +354,8 @@ def row_for(table: pd.DataFrame, model: str, train_size: int) -> pd.Series:
 def test_posthoc_columns_present_and_effective_derivation(tmp_path):
     root = build_posthoc_fixture_tree(tmp_path)
     table = build_metric_table(discover_cell_records(root), root)
-    for col in (*POSTHOC_METRIC_COLUMNS, "posthoc_error", "effective_balanced_accuracy", "effective_mechanism"):
-        assert col in table.columns
+    for column in (*POSTHOC_METRIC_COLUMNS, "posthoc_error", "effective_balanced_accuracy", "effective_mechanism"):
+        assert column in table.columns
 
     mr = row_for(table, "minirocket", 10_000)
     assert mr["posthoc_test_balanced_accuracy"] == pytest.approx(POSTHOC_TREE_MINIROCKET_EFFECTIVE)
@@ -379,8 +379,8 @@ def test_posthoc_columns_present_and_effective_derivation(tmp_path):
 
     kill = row_for(table, "minirocket", 100_000)
     assert kill["status"] == "oom"
-    for col in POSTHOC_METRIC_COLUMNS:
-        assert pd.isna(kill[col])
+    for column in POSTHOC_METRIC_COLUMNS:
+        assert pd.isna(kill[column])
     assert pd.isna(kill["effective_balanced_accuracy"])
     assert kill["effective_mechanism"] == "ccv_p2p"
 
@@ -693,7 +693,11 @@ def test_the_ensemble_gets_no_probability_metrics_at_all(tmp_path):
 
     row = build_metric_table(records, tmp_path).loc[0]
 
-    assert all(pd.isna(row[c]) for c in row.index if "roc_auc" in c or "classwise_ece" in c or "brier" in c)
+    assert all(
+        pd.isna(row[column])
+        for column in row.index
+        if "roc_auc" in column or "classwise_ece" in column or "brier" in column
+    )
 
 
 def test_a_cell_without_the_posthoc_states_still_reports_the_raw_ones(tmp_path):

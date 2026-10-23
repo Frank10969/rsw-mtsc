@@ -13,12 +13,12 @@ CLASS_COUNTS = {0: 20, 1: 12, 2: 8}
 
 
 def make_xy(seed: int = 0):
-    parts = [np.full(n, c, dtype=np.int64) for c, n in CLASS_COUNTS.items()]
+    parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
     rng = np.random.default_rng(seed)
     X = rng.normal(0.0, 1.0, (len(y), 3, 40)).astype(np.float32)
-    idx = rng.permutation(len(y))
-    return X[idx], y[idx]
+    order = rng.permutation(len(y))
+    return X[order], y[order]
 
 
 class ConstantStub(BaseTSCEstimator):
@@ -34,8 +34,8 @@ class ConstantStub(BaseTSCEstimator):
     def predict_proba(self, X):
         n = np.asarray(X).shape[0]
         proba = np.zeros((n, self.n_classes_))
-        col = int(np.where(self.classes_ == self.constant)[0][0]) if self.constant in self.classes_ else 0
-        proba[:, col] = 1.0
+        constant_index = int(np.where(self.classes_ == self.constant)[0][0]) if self.constant in self.classes_ else 0
+        proba[:, constant_index] = 1.0
         return proba
 
 
@@ -124,10 +124,10 @@ def test_named_native_category_column_stays_one_category_column():
     wide, _ = fit_metadata_features(df, "defect_group", [], None)
     narrow, state = fit_metadata_features(df, "defect_group", [], None, native_category_columns=["point"])
 
-    assert len([c for c in wide.columns if c.startswith("point")]) > 100
+    assert len([column for column in wide.columns if column.startswith("point")]) > 100
     assert list(narrow.columns).count("point") == 1
     assert str(narrow["point"].dtype) == "category"
-    assert [c for c in narrow.columns if c.startswith("gun_type")]
+    assert [column for column in narrow.columns if column.startswith("gun_type")]
 
     applied = transform_metadata_features(df, state)
     assert list(applied.columns) == list(narrow.columns)

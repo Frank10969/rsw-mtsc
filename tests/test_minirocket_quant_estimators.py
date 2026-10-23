@@ -9,14 +9,14 @@ CLASS_COUNTS = {0: 30, 1: 18, 2: 12}
 
 
 def make_xy(n_timepoints: int = 128, seed: int = 0):
-    parts = [np.full(n, c, dtype=np.int64) for c, n in CLASS_COUNTS.items()]
+    parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
     rng = np.random.default_rng(seed)
     X = rng.normal(0.0, 1.0, (len(y), 3, n_timepoints)).astype(np.float32)
-    for c in CLASS_COUNTS:
-        X[y == c] += float(c)
-    idx = rng.permutation(len(y))
-    return X[idx], y[idx]
+    for label in CLASS_COUNTS:
+        X[y == label] += float(label)
+    order = rng.permutation(len(y))
+    return X[order], y[order]
 
 
 def assert_conformance(model, X, y):

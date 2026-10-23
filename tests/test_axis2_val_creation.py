@@ -20,7 +20,7 @@ CLASSES_RAW = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 COUNTS = {0: 50, 1: 20, 2: 900, 3: 30}
 
 
-Y_TRAIN = np.concatenate([np.full(n, c) for c, n in COUNTS.items()])
+Y_TRAIN = np.concatenate([np.full(n, label) for label, n in COUNTS.items()])
 
 
 N_TRAIN = len(Y_TRAIN)
@@ -67,17 +67,17 @@ def make_val(tmp_path, val_size=VAL_SIZE_TEST):
 
 
 def read_val_local_indices(output_dir):
-    with np.load(output_dir / VAL_SUBDIR / VAL_FILE) as d:
-        return d["local_indices"]
+    with np.load(output_dir / VAL_SUBDIR / VAL_FILE) as archive:
+        return archive["local_indices"]
 
 
 def test_counts_sum_to_target_size(tmp_path):
     make_val(tmp_path)
-    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as d:
-        assert len(d["y"]) == VAL_SIZE_TEST
-        assert d["X"].shape[0] == VAL_SIZE_TEST
-        assert d["point"].shape[0] == VAL_SIZE_TEST
-        assert d["local_indices"].shape[0] == VAL_SIZE_TEST
+    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as archive:
+        assert len(archive["y"]) == VAL_SIZE_TEST
+        assert archive["X"].shape[0] == VAL_SIZE_TEST
+        assert archive["point"].shape[0] == VAL_SIZE_TEST
+        assert archive["local_indices"].shape[0] == VAL_SIZE_TEST
 
 
 def test_fractions_approx_source_prior(tmp_path):
@@ -112,8 +112,8 @@ def test_deterministic_across_runs(tmp_path):
 
 def test_npz_schema(tmp_path):
     make_val(tmp_path)
-    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as d:
-        assert set(d.keys()) == {"X", "y", "point", "local_indices"}
+    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as archive:
+        assert set(archive.keys()) == {"X", "y", "point", "local_indices"}
 
 
 def test_class_distribution_artifact_complete(tmp_path):

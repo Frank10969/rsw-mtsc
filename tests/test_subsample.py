@@ -10,7 +10,7 @@ from lib.splits.subsample import proportional_subsample
 COUNTS = {0: 700, 1: 150, 2: 100, 3: 50}
 
 
-Y = np.concatenate([np.full(n, c) for c, n in COUNTS.items()])
+Y = np.concatenate([np.full(n, label) for label, n in COUNTS.items()])
 
 
 TRAIN_IDX = np.arange(len(Y))

@@ -83,7 +83,7 @@ def draw_metric_grid(
                 ax.text(col_index, row_index, label, ha="center", va="center", fontsize=7, color="black")
             else:
                 rgba = image.cmap(image.norm(value))
-                luminance = sum(w * c for w, c in zip(LUMINANCE_WEIGHTS, rgba[:3]))
+                luminance = sum(weight * channel for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3]))
                 colour = "black" if luminance > HEATMAP_TEXT_LUMINANCE_SWITCH else "white"
                 mark = probe_suffix(model, size, probes)
                 ax.text(col_index, row_index, f"{value:.3f}{mark}", ha="center", va="center", fontsize=8, color=colour)
@@ -109,10 +109,10 @@ def plot_comparison(
         ax.set_xticks(x)
         ax.set_xticklabels(models, rotation=30, ha="right")
         ax.set_title(label, fontweight="bold")
-        for xi, value in zip(x, values):
+        for position, value in zip(x, values):
             text = "n/a" if pd.isna(value) else f"{value:.3f}"
             va = "top" if not pd.isna(value) and value < 0 else "bottom"
-            ax.text(xi, 0.0 if pd.isna(value) else value, text, ha="center", va=va, fontsize=8)
+            ax.text(position, 0.0 if pd.isna(value) else value, text, ha="center", va=va, fontsize=8)
     legend_colors: dict[str, str] = {}
     for model, color in zip(models, colors):
         legend_colors.setdefault(ARCHITECTURE_FAMILY.get(model, "unknown"), color)
@@ -173,7 +173,7 @@ def plot_dual_heatmap(metric_table: pd.DataFrame, save_path: str | Path | None =
 
 def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path | None = None) -> Figure:
     sizes = sorted(metric_table["train_size"].unique())
-    recall_columns = sorted(c for c in metric_table.columns if c.startswith("recall_"))
+    recall_columns = sorted(column for column in metric_table.columns if column.startswith("recall_"))
     models = list(dict.fromkeys(metric_table["model"]))
     fig, axes = plt.subplots(1, max(1, len(sizes)), figsize=(6 * max(1, len(sizes)), 5), squeeze=False, sharey=True)
     probes = probe_cells(metric_table)
@@ -187,7 +187,7 @@ def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path |
         image = ax.imshow(grid.values.astype(float), cmap="viridis", vmin=0.0, vmax=1.0, aspect="auto")
         ax.grid(False)
         ax.set_xticks(np.arange(len(recall_columns)))
-        ax.set_xticklabels([c.removeprefix("recall_") for c in recall_columns], rotation=30, ha="right")
+        ax.set_xticklabels([column.removeprefix("recall_") for column in recall_columns], rotation=30, ha="right")
         ax.set_yticks(np.arange(len(grid.index)), list(grid.index))
         write_cell_values(ax, grid, image, {model for model, probe_size in probes if probe_size == size})
         ax.set_title(f"n={size}", fontweight="bold")
@@ -200,16 +200,16 @@ def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path |
 def write_cell_values(ax: Axes, grid: pd.DataFrame, image, marked_rows: Iterable[str] = ()) -> None:
     marked = set(marked_rows)
     for row in range(grid.shape[0]):
-        for col in range(grid.shape[1]):
-            value = float(grid.iloc[row, col])
+        for column_index in range(grid.shape[1]):
+            value = float(grid.iloc[row, column_index])
             if pd.isna(value):
-                ax.text(col, row, "n/a", ha="center", va="center", fontsize=7, color="black")
+                ax.text(column_index, row, "n/a", ha="center", va="center", fontsize=7, color="black")
                 continue
             rgba = image.cmap(image.norm(value))
-            luminance = sum(w * c for w, c in zip(LUMINANCE_WEIGHTS, rgba[:3]))
+            luminance = sum(weight * channel for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3]))
             colour = "black" if luminance > HEATMAP_TEXT_LUMINANCE_SWITCH else "white"
             mark = PROBE_MARK if grid.index[row] in marked else ""
-            ax.text(col, row, f"{value:.3f}{mark}", ha="center", va="center", fontsize=7, color=colour)
+            ax.text(column_index, row, f"{value:.3f}{mark}", ha="center", va="center", fontsize=7, color=colour)
 
 
 def family_colors(models: list[str]) -> list[str]:

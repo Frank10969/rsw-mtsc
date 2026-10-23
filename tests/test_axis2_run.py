@@ -488,7 +488,7 @@ def docker_cmd_for(model="litemv", size=1000):
 
 def test_docker_launch_removes_a_stale_container_before_and_after(tmp_path, monkeypatch):
     removed: list[str] = []
-    monkeypatch.setattr(run_axis2, "docker_remove", lambda c: removed.append(c))
+    monkeypatch.setattr(run_axis2, "docker_remove", lambda container: removed.append(container))
     monkeypatch.setattr(run_axis2.subprocess, "Popen", lambda *a, **k: FakeProcess([0]))
 
     run_axis2.docker_launch(DOCKER_SPEC, docker_cmd_for(), tmp_path / "training.log", timeout_s=1)
@@ -498,7 +498,7 @@ def test_docker_launch_removes_a_stale_container_before_and_after(tmp_path, monk
 
 def test_docker_launch_removes_the_container_even_when_the_client_raises(tmp_path, monkeypatch):
     removed: list[str] = []
-    monkeypatch.setattr(run_axis2, "docker_remove", lambda c: removed.append(c))
+    monkeypatch.setattr(run_axis2, "docker_remove", lambda container: removed.append(container))
 
     def exploding_popen(*a, **k):
         raise OSError("no docker binary")
@@ -510,8 +510,8 @@ def test_docker_launch_removes_the_container_even_when_the_client_raises(tmp_pat
 
 
 def test_docker_launch_wait_after_kill_is_bounded(tmp_path, monkeypatch):
-    monkeypatch.setattr(run_axis2, "docker_remove", lambda c: None)
-    monkeypatch.setattr(run_axis2, "docker_kill", lambda c: None)
+    monkeypatch.setattr(run_axis2, "docker_remove", lambda container: None)
+    monkeypatch.setattr(run_axis2, "docker_kill", lambda container: None)
     process = FakeProcess([subprocess.TimeoutExpired, subprocess.TimeoutExpired, -9])
     monkeypatch.setattr(run_axis2.subprocess, "Popen", lambda *a, **k: process)
 
@@ -525,7 +525,7 @@ def test_docker_launch_wait_after_kill_is_bounded(tmp_path, monkeypatch):
 def test_terminate_process_group_survives_a_child_that_vanishes(monkeypatch):
     monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid)
 
-    def vanished_killpg(pgid, sig):
+    def vanished_killpg(process_group, sig):
         raise ProcessLookupError
 
     monkeypatch.setattr(run_axis2.os, "killpg", vanished_killpg)
@@ -534,7 +534,7 @@ def test_terminate_process_group_survives_a_child_that_vanishes(monkeypatch):
 
 def test_terminate_process_group_does_not_wait_forever_on_an_unkillable_child(monkeypatch, caplog):
     monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid)
-    monkeypatch.setattr(run_axis2.os, "killpg", lambda pgid, sig: None)
+    monkeypatch.setattr(run_axis2.os, "killpg", lambda process_group, sig: None)
     process = FakeProcess([subprocess.TimeoutExpired, subprocess.TimeoutExpired])
 
     run_axis2.terminate_process_group(process, grace_s=0.01)
@@ -544,7 +544,7 @@ def test_terminate_process_group_does_not_wait_forever_on_an_unkillable_child(mo
 
 def test_native_launch_terminates_the_group_when_the_wait_is_interrupted(tmp_path, monkeypatch):
     terminated: list = []
-    monkeypatch.setattr(run_axis2, "terminate_process_group", lambda process, **kw: terminated.append(process))
+    monkeypatch.setattr(run_axis2, "terminate_process_group", lambda process, **kwargs: terminated.append(process))
     monkeypatch.setattr(run_axis2.subprocess, "Popen", lambda *a, **k: FakeProcess([KeyboardInterrupt]))
 
     try:
@@ -559,7 +559,7 @@ def test_cli_sweeps_stale_containers_before_the_run(tmp_path, monkeypatch):
     swept: list[bool] = []
     monkeypatch.setattr(run_axis2, "sweep_stale_containers", lambda: swept.append(True))
     monkeypatch.setattr(run_axis2, "install_shutdown_handler", lambda: None)
-    monkeypatch.setattr(run_axis2, "run_scaling_experiment", lambda **kw: [])
+    monkeypatch.setattr(run_axis2, "run_scaling_experiment", lambda **kwargs: [])
 
     run_axis2.main(["--models", "minirocket", "--train-sizes", "1000", "--run-dir", str(tmp_path)])
 
@@ -739,8 +739,8 @@ def test_rerun_clears_the_stale_sentinel_before_starting(tmp_path):
 
 
 def test_docker_launch_reports_a_timeout_even_if_the_client_outlives_its_kill(tmp_path, monkeypatch):
-    monkeypatch.setattr(run_axis2, "docker_remove", lambda c: None)
-    monkeypatch.setattr(run_axis2, "docker_kill", lambda c: None)
+    monkeypatch.setattr(run_axis2, "docker_remove", lambda container: None)
+    monkeypatch.setattr(run_axis2, "docker_kill", lambda container: None)
     process = FakeProcess([subprocess.TimeoutExpired, subprocess.TimeoutExpired, subprocess.TimeoutExpired])
     monkeypatch.setattr(run_axis2.subprocess, "Popen", lambda *a, **k: process)
 
@@ -830,7 +830,7 @@ def test_housekeeping_commands_are_time_bounded(monkeypatch):
     assert run_axis2.free_vram_mb() is None
 
     assert seen
-    assert all(kw.get("timeout") == run_axis2.TOOL_TIMEOUT_S for kw in seen)
+    assert all(kwargs.get("timeout") == run_axis2.TOOL_TIMEOUT_S for kwargs in seen)
 
 
 @pytest.mark.parametrize("entry", [{}, None], ids=["empty-object", "null"])

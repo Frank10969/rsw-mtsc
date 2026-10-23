@@ -130,11 +130,11 @@ def test_full_cell_path_writes_all_artifacts_and_schema(tmp_path):
     assert metrics["n_test"] == 12
     assert record["test_f1_macro"] == metrics["test_f1_macro"]
 
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert set(d.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
-        assert d["y_proba_test"].shape == (12, N_CLASSES)
-        assert d["y_pred_test"].shape == (12,)
-        assert d["y_test"].shape == (12,)
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert set(probas.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
+        assert probas["y_proba_test"].shape == (12, N_CLASSES)
+        assert probas["y_pred_test"].shape == (12,)
+        assert probas["y_test"].shape == (12,)
 
 
 def test_runtime_and_memory_fields_present_and_sane(tmp_path, monkeypatch):
@@ -553,14 +553,14 @@ def val_failing_factory(model: str, seed: int, train_size: int) -> ValFailingStu
 
 def write_val(data_dir, val_size: int = 40) -> None:
     per_class = 50
-    y = np.concatenate([np.full(per_class, c) for c in range(N_CLASSES)])
+    y = np.concatenate([np.full(per_class, label) for label in range(N_CLASSES)])
     n = len(y)
     X = np.zeros((n, CHANNELS, SERIES_LENGTH), dtype=np.float32)
     point = np.array([f"v{i}" for i in range(n)])
     split_meta = {
         "dataset_name": "synthetic",
         "classes_raw": CLASSES_RAW,
-        "priors_global": {str(c): 1.0 / N_CLASSES for c in range(N_CLASSES)},
+        "priors_global": {str(label): 1.0 / N_CLASSES for label in range(N_CLASSES)},
         "n_samples": n,
     }
     create_axis2_val(X, y, point, split_meta, data_dir, val_size=val_size, seed=SEED, exclude_size=0)
@@ -613,8 +613,8 @@ def test_posthoc_stage_extends_probas_npz(tmp_path):
         seed=SEED,
         estimator_factory=calibratable_factory,
     )
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert set(d.keys()) == {
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert set(probas.keys()) == {
             "y_proba_test",
             "y_pred_test",
             "y_test",
@@ -625,12 +625,12 @@ def test_posthoc_stage_extends_probas_npz(tmp_path):
             "y_proba_test_posthoc",
             "y_pred_test_posthoc",
         }
-        n_val = len(d["y_val"])
-        assert d["y_proba_val"].shape == (n_val, N_CLASSES)
-        assert d["y_proba_val_ccv"].shape == (n_val, N_CLASSES)
-        assert d["y_proba_test_ccv"].shape == (12, N_CLASSES)
-        assert d["y_proba_test_posthoc"].shape == (12, N_CLASSES)
-        assert d["y_pred_test_posthoc"].shape == (12,)
+        n_val = len(probas["y_val"])
+        assert probas["y_proba_val"].shape == (n_val, N_CLASSES)
+        assert probas["y_proba_val_ccv"].shape == (n_val, N_CLASSES)
+        assert probas["y_proba_test_ccv"].shape == (12, N_CLASSES)
+        assert probas["y_proba_test_posthoc"].shape == (12, N_CLASSES)
+        assert probas["y_pred_test_posthoc"].shape == (12,)
 
 
 def test_posthoc_error_on_val_predict_leaves_raw_artifacts_and_no_raise(tmp_path):
@@ -652,8 +652,8 @@ def test_posthoc_error_on_val_predict_leaves_raw_artifacts_and_no_raise(tmp_path
     assert record["posthoc_error"] == metrics["posthoc_error"]
     for field in POSTHOC_SCALAR_FIELDS:
         assert field not in metrics
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert set(d.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert set(probas.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
 
 
 def test_posthoc_savez_failure_leaves_raw_npz_and_strips_posthoc_fields(tmp_path, monkeypatch):
@@ -687,9 +687,9 @@ def test_posthoc_savez_failure_leaves_raw_npz_and_strips_posthoc_fields(tmp_path
         assert field not in metrics
         assert field not in record
     assert not any(key.startswith("posthoc_") and key != "posthoc_error" for key in metrics)
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert set(d.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
-        assert d["y_proba_test"].shape == (12, N_CLASSES)
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert set(probas.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
+        assert probas["y_proba_test"].shape == (12, N_CLASSES)
 
 
 def test_posthoc_missing_val_records_error_and_cell_stays_ok(tmp_path):
@@ -720,9 +720,9 @@ def test_posthoc_skipped_for_excluded_model(tmp_path):
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert "posthoc_error" not in metrics
     assert not any(key.startswith("posthoc_") for key in metrics)
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert {"y_proba_test", "y_pred_test", "y_test"} <= set(d.keys())
-        assert not any(key.endswith("_ccv") or key.endswith("_posthoc") for key in d)
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert {"y_proba_test", "y_pred_test", "y_test"} <= set(probas.keys())
+        assert not any(key.endswith("_ccv") or key.endswith("_posthoc") for key in probas)
 
 
 def test_metrics_json_is_the_last_artifact_written(tmp_path, monkeypatch):
@@ -900,9 +900,9 @@ def test_excluded_model_stores_no_validation_probabilities(tmp_path):
     run_cell(
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
     )
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert "y_proba_val" not in d
-        assert "y_val" not in d
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert "y_proba_val" not in probas
+        assert "y_val" not in probas
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert not any(key.startswith("posthoc_") for key in metrics)
 
@@ -913,8 +913,8 @@ def test_missing_val_does_not_fail_an_excluded_model(tmp_path):
         "hybrid", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED, estimator_factory=calibratable_factory
     )
     assert record["test_f1_macro"] is not None
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert "y_proba_val" not in d
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert "y_proba_val" not in probas
 
 
 def test_extra_arrays_are_appended_after_the_raw_outputs_are_complete(tmp_path, monkeypatch):
@@ -992,8 +992,8 @@ def test_failed_posthoc_leaves_no_validation_probabilities(tmp_path, monkeypatch
 
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert "posthoc_error" in metrics
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert set(d.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert set(probas.keys()) == {"y_proba_test", "y_pred_test", "y_test"}
 
 
 class ExtraArraysStub(CalibratableStub):
@@ -1021,8 +1021,8 @@ def test_failing_extra_append_does_not_kill_a_finished_cell(tmp_path, monkeypatc
 
     assert calls["n"] == 1
     assert record["test_f1_macro"] is not None
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert {"y_proba_test", "y_pred_test", "y_test"} <= set(d.keys())
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert {"y_proba_test", "y_pred_test", "y_test"} <= set(probas.keys())
 
 
 def write_meta_tables(split_dir, n_train: int, n_test: int) -> None:
@@ -1059,8 +1059,8 @@ def test_majority_baseline_cell_predicts_one_class_only(tmp_path):
 
     run_cell("baseline_majority", 8, out_dir, data_dir=data_dir, split_dir=split_dir, seed=SEED)
 
-    with np.load(out_dir / PROBAS_FILE) as d:
-        assert len(np.unique(d["y_pred_test"])) == 1
+    with np.load(out_dir / PROBAS_FILE) as probas:
+        assert len(np.unique(probas["y_pred_test"])) == 1
 
 
 def zero_cases(n: int) -> np.ndarray:

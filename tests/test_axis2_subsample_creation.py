@@ -22,7 +22,7 @@ CLASSES_RAW = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 COUNTS = {0: 50, 1: 20, 2: 900, 3: 30}
 
 
-Y_TRAIN = np.concatenate([np.full(n, c) for c, n in COUNTS.items()])
+Y_TRAIN = np.concatenate([np.full(n, label) for label, n in COUNTS.items()])
 
 
 N_TRAIN = len(Y_TRAIN)
@@ -75,8 +75,8 @@ def make_subsamples(tmp_path, sizes=SIZES):
 
 
 def read_members(tmp_path, size):
-    with np.load(size_dir(axis2_subsample_dir(tmp_path), size) / SUBSAMPLE_FILE) as d:
-        return {k: d[k] for k in d}
+    with np.load(size_dir(axis2_subsample_dir(tmp_path), size) / SUBSAMPLE_FILE) as archive:
+        return {k: archive[k] for k in archive}
 
 
 def pool_critical_error_count():

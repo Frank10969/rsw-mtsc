@@ -185,9 +185,9 @@ def test_persist_icl_context_writes_features_and_labels(tmp_path):
     out_dir.mkdir()
     artifact_name = wrapper.persist_cell_model(out_dir)
 
-    with np.load(out_dir / artifact_name, allow_pickle=True) as d:
-        assert d["X"].shape[0] == 3
-        np.testing.assert_array_equal(d["y"], y_train)
+    with np.load(out_dir / artifact_name, allow_pickle=True) as artifact:
+        assert artifact["X"].shape[0] == 3
+        np.testing.assert_array_equal(artifact["y"], y_train)
 
 
 def test_build_train_features_combines_catch22_and_metadata_columns(tmp_path):
@@ -201,7 +201,7 @@ def test_build_train_features_combines_catch22_and_metadata_columns(tmp_path):
     X_train = np.zeros((3, CHANNELS, SERIES_LENGTH))
     features = build_train_features(X_train, context, extractor=stub_catch22(calls))
     assert len(features) == 3
-    assert any(col.endswith("_feat0") for col in features.columns)
+    assert any(column.endswith("_feat0") for column in features.columns)
 
 
 def test_to_tabpfn_numeric_makes_frame_float_castable_with_stable_codes():

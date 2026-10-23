@@ -130,7 +130,7 @@ def write_cell_inputs(data_dir, split_dir) -> None:
     split_meta = {
         "dataset_name": "synthetic",
         "classes_raw": CLASSES_RAW,
-        "priors_global": {str(c): 1.0 / N_CLASSES for c in range(N_CLASSES)},
+        "priors_global": {str(label): 1.0 / N_CLASSES for label in range(N_CLASSES)},
         "n_samples": N_VAL_POOL,
     }
     create_axis2_val(X_pool, y_pool, point_ids("v", N_VAL_POOL), split_meta, data_dir, VAL_SIZE, SEED, exclude_size=0)

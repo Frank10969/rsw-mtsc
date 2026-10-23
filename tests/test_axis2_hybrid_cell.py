@@ -38,8 +38,8 @@ class ConstantStub(BaseTSCEstimator):
     def predict_proba(self, X):
         n = len(np.asarray(X))
         proba = np.zeros((n, self.n_classes_))
-        col = int(np.where(self.classes_ == self.constant)[0][0]) if self.constant in self.classes_ else 0
-        proba[:, col] = 1.0
+        constant_index = int(np.where(self.classes_ == self.constant)[0][0]) if self.constant in self.classes_ else 0
+        proba[:, constant_index] = 1.0
         return proba
 
 
@@ -79,9 +79,9 @@ def test_channels_to_dataframe_has_named_array_columns():
     X = make_curve_tensor(3)
     df = channels_to_dataframe(X)
     assert list(df.columns) == ["displacement", "force", "resistance"]
-    for ch, col in enumerate(df.columns):
+    for ch, column in enumerate(df.columns):
         for i in range(3):
-            np.testing.assert_array_equal(df[col].iloc[i], X[i, ch, :])
+            np.testing.assert_array_equal(df[column].iloc[i], X[i, ch, :])
 
 
 def test_build_view_row_aligns_cases_and_metadata():
@@ -112,9 +112,9 @@ def test_build_train_view_selects_exact_local_indices_rows_aligned_to_cases(tmp_
 
     assert list(view["row_id"]) == ["row4", "row0", "row2"]
     assert list(view["point"]) == ["p4", "p0", "p2"]
-    for ch, col in enumerate(["displacement", "force", "resistance"]):
-        np.testing.assert_array_equal(view[col].iloc[0], X[0, ch, :])
-        np.testing.assert_array_equal(view[col].iloc[2], X[2, ch, :])
+    for ch, column in enumerate(["displacement", "force", "resistance"]):
+        np.testing.assert_array_equal(view[column].iloc[0], X[0, ch, :])
+        np.testing.assert_array_equal(view[column].iloc[2], X[2, ch, :])
 
 
 def test_build_train_view_missing_train_meta_raises_clear_error(tmp_path):

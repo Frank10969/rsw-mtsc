@@ -34,9 +34,9 @@ def pool_stats(sub_df: pd.DataFrame) -> dict[str, int | float | bool]:
         "critical_error_pct": round(ce / n * 100, 3) if n else 0.0,
     }
     for cls in FOUR_CLASSES:
-        c = int(vc.get(cls, 0))
-        stat[f"n_{cls}"] = c
-        stat[f"pct_{cls}"] = round(c / n * 100, 3) if n else 0.0
+        class_count = int(vc.get(cls, 0))
+        stat[f"n_{cls}"] = class_count
+        stat[f"pct_{cls}"] = round(class_count / n * 100, 3) if n else 0.0
     return stat
 
 

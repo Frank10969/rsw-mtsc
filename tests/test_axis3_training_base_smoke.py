@@ -120,7 +120,7 @@ def level_frame(split: str, rng: np.random.Generator) -> pd.DataFrame:
     frame = pd.DataFrame(
         {
             SAMPLE_ID_COLUMN: [f"{split}{i}" for i in range(n)],
-            DEFECT_GROUP_COL: [FOUR_CLASSES[c] for c in codes],
+            DEFECT_GROUP_COL: [FOUR_CLASSES[code] for code in codes],
             MATERIAL_GROUP_COL: "steel",
             **dict.fromkeys(CUTS.values(), "bin0"),
             "total_thickness": THICKNESS_BASE + THICKNESS_STEP * codes,

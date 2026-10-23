@@ -59,8 +59,8 @@ def convert_to_3d_array(df: pd.DataFrame, feature_columns: list[str], norm_type:
 
     X = np.zeros((n_samples, n_channels, n_timepoints), dtype=np.float32)
 
-    for i, col in enumerate(feature_columns):
-        for j, series in enumerate(df[col].values):
+    for i, column in enumerate(feature_columns):
+        for j, series in enumerate(df[column].values):
             series = normalize_series(series, norm_type)
             X[j, i, :] = pad_or_truncate(series, n_timepoints)
 
@@ -102,8 +102,8 @@ class TimeSeriesScaler:
         self.n_channels = X.shape[1]
         self.scalers = []
 
-        for c in range(self.n_channels):
-            channel_data = X[:, c, :].flatten().reshape(-1, 1)
+        for channel in range(self.n_channels):
+            channel_data = X[:, channel, :].flatten().reshape(-1, 1)
             scaler = StandardScaler()
             scaler.fit(channel_data)
             self.scalers.append(scaler)
@@ -116,11 +116,11 @@ class TimeSeriesScaler:
 
         X_scaled = np.zeros_like(X, dtype=np.float32)
 
-        for c in range(self.n_channels):
-            original_shape = X[:, c, :].shape
-            channel_data = X[:, c, :].flatten().reshape(-1, 1)
-            channel_scaled = self.scalers[c].transform(channel_data)
-            X_scaled[:, c, :] = channel_scaled.reshape(original_shape)
+        for channel in range(self.n_channels):
+            original_shape = X[:, channel, :].shape
+            channel_data = X[:, channel, :].flatten().reshape(-1, 1)
+            channel_scaled = self.scalers[channel].transform(channel_data)
+            X_scaled[:, channel, :] = channel_scaled.reshape(original_shape)
 
         return X_scaled
 

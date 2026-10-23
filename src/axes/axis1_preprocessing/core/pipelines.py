@@ -144,7 +144,7 @@ def norm_main_effects(
         effect = float(np.mean([mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in pairs]))
         effects[norm] = {
             "effect": effect,
-            "noise": rms_noise(std_by_pipeline, [c for pair in pairs for c in pair]),
+            "noise": rms_noise(std_by_pipeline, [pipeline for pair in pairs for pipeline in pair]),
         }
     return effects
 

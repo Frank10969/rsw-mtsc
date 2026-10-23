@@ -83,20 +83,20 @@ def load_parquet_chunked(
         chunk_df = batch.to_pandas()
 
         if filters:
-            for col, op, val in filters:
-                if col in chunk_df.columns:
+            for column, op, val in filters:
+                if column in chunk_df.columns:
                     if op == "==":
-                        chunk_df = chunk_df[chunk_df[col] == val]
+                        chunk_df = chunk_df[chunk_df[column] == val]
                     elif op == "!=":
-                        chunk_df = chunk_df[chunk_df[col] != val]
+                        chunk_df = chunk_df[chunk_df[column] != val]
                     elif op == ">":
-                        chunk_df = chunk_df[chunk_df[col] > val]
+                        chunk_df = chunk_df[chunk_df[column] > val]
                     elif op == "<":
-                        chunk_df = chunk_df[chunk_df[col] < val]
+                        chunk_df = chunk_df[chunk_df[column] < val]
                     elif op == ">=":
-                        chunk_df = chunk_df[chunk_df[col] >= val]
+                        chunk_df = chunk_df[chunk_df[column] >= val]
                     elif op == "<=":
-                        chunk_df = chunk_df[chunk_df[col] <= val]
+                        chunk_df = chunk_df[chunk_df[column] <= val]
 
         if len(chunk_df) > 0:
             chunks.append(chunk_df)
@@ -120,23 +120,23 @@ def is_timeseries_column(series: pd.Series) -> bool:
 
 
 def optimize_dataframe_memory(df: pd.DataFrame, skip_timeseries: bool = True) -> pd.DataFrame:
-    for col in df.columns:
-        col_type = df[col].dtype
+    for column in df.columns:
+        col_type = df[column].dtype
 
         if col_type == "object":
             if skip_timeseries:
                 continue
-            if not is_timeseries_column(df[col]):
+            if not is_timeseries_column(df[column]):
                 try:
-                    num_unique = df[col].nunique()
-                    num_total = len(df[col])
+                    num_unique = df[column].nunique()
+                    num_total = len(df[column])
                     if num_unique / num_total < 0.5:
-                        df[col] = df[col].astype("category")
+                        df[column] = df[column].astype("category")
                 except (TypeError, ValueError):
                     continue
         elif col_type == "float64":
-            df[col] = pd.to_numeric(df[col], downcast="float")
+            df[column] = pd.to_numeric(df[column], downcast="float")
         elif col_type == "int64":
-            df[col] = pd.to_numeric(df[col], downcast="integer")
+            df[column] = pd.to_numeric(df[column], downcast="integer")
 
     return df

@@ -13,19 +13,19 @@ logger = get_logger(__name__)
 
 
 def is_metadata_column(
-    col: str,
+    column: str,
     df: pd.DataFrame,
     exclude_columns: set[str],
     exclude_keywords: list[str],
 ) -> bool:
-    if col in exclude_columns:
+    if column in exclude_columns:
         return False
-    col_upper = col.upper()
-    if any(kw.upper() in col_upper for kw in exclude_keywords):
+    col_upper = column.upper()
+    if any(keyword.upper() in col_upper for keyword in exclude_keywords):
         return False
-    if isinstance(df[col].iloc[0], (list, np.ndarray)):
+    if isinstance(df[column].iloc[0], (list, np.ndarray)):
         return False
-    return not (pd.api.types.is_datetime64_any_dtype(df[col]) or isinstance(df[col].iloc[0], pd.Timestamp))
+    return not (pd.api.types.is_datetime64_any_dtype(df[column]) or isinstance(df[column].iloc[0], pd.Timestamp))
 
 
 def fit_metadata_features(
@@ -51,19 +51,21 @@ def fit_metadata_features(
     exclude_columns.update(channel_columns)
 
     metadata_cols = [
-        col for col in df_train.columns if is_metadata_column(col, df_train, exclude_columns, exclude_keywords)
+        column
+        for column in df_train.columns
+        if is_metadata_column(column, df_train, exclude_columns, exclude_keywords)
     ]
 
     df_meta = df_train[metadata_cols].copy()
 
     all_cat_cols = list(df_meta.select_dtypes(include=["object", "category"]).columns)
-    native_cols = [col for col in all_cat_cols if col in (native_category_columns or [])]
-    cat_cols = [col for col in all_cat_cols if col not in native_cols]
+    native_cols = [column for column in all_cat_cols if column in (native_category_columns or [])]
+    cat_cols = [column for column in all_cat_cols if column not in native_cols]
     category_levels: dict[str, list[Any]] = {}
-    for col in native_cols:
-        levels = sorted(df_meta[col].dropna().unique().tolist())
-        category_levels[col] = levels
-        df_meta[col] = pd.Categorical(df_meta[col], categories=levels)
+    for column in native_cols:
+        levels = sorted(df_meta[column].dropna().unique().tolist())
+        category_levels[column] = levels
+        df_meta[column] = pd.Categorical(df_meta[column], categories=levels)
     if cat_cols:
         df_meta = pd.get_dummies(df_meta, columns=cat_cols, drop_first=True)
 
@@ -83,8 +85,8 @@ def fit_metadata_features(
 
 def transform_metadata_features(df_test: pd.DataFrame, fit_state: dict[str, Any]) -> pd.DataFrame:
     df_meta = df_test[fit_state["metadata_cols"]].copy()
-    for col, levels in fit_state.get("category_levels", {}).items():
-        df_meta[col] = pd.Categorical(df_meta[col], categories=levels)
+    for column, levels in fit_state.get("category_levels", {}).items():
+        df_meta[column] = pd.Categorical(df_meta[column], categories=levels)
     if fit_state["cat_cols"]:
         df_meta = pd.get_dummies(df_meta, columns=fit_state["cat_cols"], drop_first=True)
     df_meta = df_meta.reindex(columns=fit_state["out_columns"], fill_value=0)
