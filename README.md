@@ -56,6 +56,18 @@ src/
 └── models/        estimators
 ```
 
+## Tests
+
+```bash
+uv run --extra cpu pytest                            # installation check, no data and no .env needed
+uv run --extra cu128 pytest tests/setup --run-setup  # readiness before real runs
+```
+
+- `tests/unit/`: data-free tests with fakes.
+- `tests/integration/`: smoke runs on synthetic data across several modules.
+- `tests/setup/`: `.env` variables set, files and directories present, GPU visible, Docker image built; skipped
+  without `--run-setup`.
+
 ## Citation
 
 See [CITATION.cff](CITATION.cff).
