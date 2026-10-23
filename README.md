@@ -20,16 +20,16 @@ installed torch build.
 - `FACTORY_A_FILE`
 - `FACTORY_B_FILE`
 - `DATA_DIR`
-- `RESULTS_DIR`
+- `RESULTS_DIR` (optional, default `src/results`)
 - `METADATA_EXCLUSIONS_FILE`
 
 ## Run order
 
 Each step is a module run with `python -m`; `--help` lists its options.
 
-1. `axes.axis1_preprocessing.run_axis1`: axis 1 run over the trim x norm pipelines; creates the frozen train/test
-   split if it is missing.
-2. `axes.axis1_preprocessing.run_main_effects_plot`: main-effect plot of an axis 1 run.
+1. `axes.axis1_preprocessing.run_axis1 --run-dir <run_dir> --train-size 100000`: axis 1 run over the trim x norm
+   pipelines; creates the frozen train/test split if it is missing.
+2. `axes.axis1_preprocessing.run_main_effects_plot <run_dir>`: main-effect plot of an axis 1 run.
 3. `axes.run_reference_baselines`: majority and point-majority baselines on the frozen test split.
 4. `lib.splits.axis2.val_creation`: external validation set of axis 2.
 5. `lib.splits.axis2.subsample_creation`: nested training subsamples of axis 2.
@@ -41,8 +41,12 @@ Each step is a module run with `python -m`; `--help` lists its options.
 11. `axes.axis3_heterogeneity.run_axis3`: axis 3 training bases.
 12. `axes.axis3_heterogeneity.run_evaluation`: pooled axis 3 evaluation.
 
-`run_summary` reads only the current result names (`tabpfn_icl`, `generalization_gap_*`, `base_learner_*`); rename
-older result trees before summarizing them.
+`run_summary` reads only the current result names. Rename older result trees before summarizing them:
+
+- `tabpfn3_icl` → `tabpfn_icl`
+- `gap_*` → `generalization_gap_*`, `effective_gap_*` → `effective_generalization_gap_*`
+- `base_pred_*` → `base_learner_pred_*`
+- `hybrid_base_*.joblib` → `hybrid_base_learner_*.joblib`
 
 ## Layout
 
