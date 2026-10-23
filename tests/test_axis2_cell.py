@@ -15,7 +15,6 @@ from axes.axis2_architecture_scaling.core.cell import (
     MODEL_BUILDERS,
     build_estimator,
     keras_persist,
-    peak_vram_mb,
     persist_model,
     run_cell,
 )
@@ -155,21 +154,6 @@ def test_runtime_and_memory_fields_present_and_sane(tmp_path, monkeypatch):
     assert metrics["predict_time_s"] > 0
     assert metrics["peak_ram_mb"] > 0
     assert metrics["peak_vram_mb"] is None
-
-
-def test_peak_vram_mb_reads_torch_counter_when_loaded(monkeypatch):
-    class FakeCuda:
-        @staticmethod
-        def is_available():
-            return True
-
-        @staticmethod
-        def max_memory_allocated():
-            return 256 * 1024 * 1024
-
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=FakeCuda()))
-    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
-    assert peak_vram_mb() == pytest.approx(256.0)
 
 
 def test_missing_class_in_pred_is_nan_safe(tmp_path):
@@ -851,58 +835,6 @@ def test_peak_memory_survives_a_cell_whose_posthoc_never_ran(tmp_path, monkeypat
     assert record["peak_ram_mb"] == 42.0
 
 
-def test_vram_reports_allocated_and_reserved(monkeypatch):
-    class FakeCuda:
-        @staticmethod
-        def is_available():
-            return True
-
-        @staticmethod
-        def max_memory_allocated():
-            return 256 * 1024 * 1024
-
-        @staticmethod
-        def max_memory_reserved():
-            return 512 * 1024 * 1024
-
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=FakeCuda()))
-    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
-    assert cell_module.peak_vram_mb() == pytest.approx(256.0)
-    assert cell_module.peak_vram_reserved_mb() == pytest.approx(512.0)
-
-
-def test_vram_is_empty_not_zero_for_a_cell_that_never_touched_the_gpu(monkeypatch):
-
-    class IdleCuda:
-        @staticmethod
-        def is_available():
-            return True
-
-        @staticmethod
-        def max_memory_allocated():
-            return 0
-
-        @staticmethod
-        def max_memory_reserved():
-            return 0
-
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=IdleCuda()))
-    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
-    assert cell_module.peak_vram_mb() is None
-    assert cell_module.peak_vram_reserved_mb() is None
-
-
-def test_container_cell_still_reads_the_tensorflow_counter(monkeypatch):
-    monkeypatch.delitem(sys.modules, "torch", raising=False)
-    fake_tf = types.SimpleNamespace(
-        config=types.SimpleNamespace(
-            experimental=types.SimpleNamespace(get_memory_info=lambda _: {"peak": 128 * 1024 * 1024})
-        )
-    )
-    monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
-    assert cell_module.peak_vram_mb() == pytest.approx(128.0)
-
-
 def test_train_confusion_matrix_is_recorded(tmp_path):
     data_dir, split_dir, out_dir = prepare(tmp_path)
     record = run_cell(
@@ -1017,15 +949,6 @@ def test_excluded_model_memory_covers_the_extra_stage(tmp_path, monkeypatch):
     assert record["peak_ram_mb"] == 900.0
     metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
     assert metrics["peak_ram_mb"] == 900.0
-
-
-def test_tensorflow_zero_peak_is_empty_not_zero(monkeypatch):
-    monkeypatch.delitem(sys.modules, "torch", raising=False)
-    fake_tf = types.SimpleNamespace(
-        config=types.SimpleNamespace(experimental=types.SimpleNamespace(get_memory_info=lambda _: {"peak": 0}))
-    )
-    monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
-    assert cell_module.peak_vram_mb() is None
 
 
 def test_non_serialisable_field_does_not_fail_a_finished_cell(tmp_path, monkeypatch):

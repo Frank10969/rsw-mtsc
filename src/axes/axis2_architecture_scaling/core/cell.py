@@ -5,7 +5,6 @@ import inspect
 import json
 import os
 import platform
-import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -27,7 +26,6 @@ from axes.axis1_preprocessing.core.pipelines import make_estimator
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.cell_layout import (
     MANIFEST_FILE,
-    METRICS_FILE,
     MODEL_FILE,
     MODEL_KERAS_FILE,
     PROBAS_FILE,
@@ -37,12 +35,19 @@ from axes.axis2_architecture_scaling.core.hybrid_cell import build_hybrid
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.point_majority_cell import PointMajorityCellEstimator
 from axes.axis2_architecture_scaling.core.tabpfn_cell import build_tabpfn_icl
-from axes.system_info import git_revision, package_versions, peak_ram_mb
+from axes.system_info import (
+    MANIFEST_PACKAGES,
+    git_revision,
+    package_versions,
+    peak_ram_mb,
+    peak_vram_mb,
+    peak_vram_reserved_mb,
+)
 from lib import paths
-from lib.constants import BYTES_PER_MB, RANDOM_STATE
+from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import pipeline_metrics
 from lib.imbalance import apply_ccv_p2p, fit_ccv_p2p
-from lib.io import write_text_atomic
+from lib.io import write_metrics, write_text_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.axis2.subsample_creation import (
     axis2_output_dir,
@@ -54,18 +59,6 @@ from models.litemv.models import build_litemv
 from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS as QUANT_PASTING_BATCH_ROWS
 
 logger = get_logger(__name__)
-
-MANIFEST_PACKAGES = (
-    "numpy",
-    "scikit-learn",
-    "aeon",
-    "tabpfn",
-    "torch",
-    "xgboost",
-    "tensorflow",
-    "keras",
-    "joblib",
-)
 
 POSTHOC_ERROR_MAXLEN = 500
 
@@ -170,32 +163,6 @@ def persist_model(model: str, estimator: Any, out_dir: Path) -> str | list[str]:
     return persist_fn(estimator, out_dir)
 
 
-def torch_cuda_peak(counter: str) -> float | None:
-    torch = sys.modules.get("torch")
-    if torch is None or not torch.cuda.is_available():
-        return None
-    value = getattr(torch.cuda, counter)()
-    return value / BYTES_PER_MB if value else None
-
-
-def peak_vram_mb() -> float | None:
-    allocated = torch_cuda_peak("max_memory_allocated")
-    if allocated is not None:
-        return allocated
-    tensorflow = sys.modules.get("tensorflow")
-    if tensorflow is not None:
-        try:
-            peak = tensorflow.config.experimental.get_memory_info("GPU:0")["peak"] / BYTES_PER_MB
-        except Exception:
-            return None
-        return peak or None
-    return None
-
-
-def peak_vram_reserved_mb() -> float | None:
-    return torch_cuda_peak("max_memory_reserved")
-
-
 def calibration_temperature(calibrator: Any) -> float | None:
     try:
         return float(calibrator.calibrated_classifiers_[0].calibrators[0].beta_)
@@ -284,10 +251,6 @@ def record_peak_memory(record: dict[str, Any]) -> None:
     for key, value in readings.items():
         previous = record.get(key)
         record[key] = value if previous is None or (value is not None and value > previous) else previous
-
-
-def write_metrics(out_dir: Path, record: dict[str, Any]) -> None:
-    write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=2))
 
 
 def stopped_epochs(estimator: Any) -> list[int] | None:

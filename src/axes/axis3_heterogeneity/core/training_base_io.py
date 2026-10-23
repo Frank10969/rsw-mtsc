@@ -13,7 +13,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 from sklearn.metrics import confusion_matrix
 
-from axes.axis2_architecture_scaling.core.cell import MANIFEST_PACKAGES, write_metrics
 from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE
 from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
@@ -24,10 +23,10 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     proba_column,
 )
 from axes.axis3_heterogeneity.core.base_features import manifest_positions, positions_for_ids, subsample_positions
-from axes.system_info import git_revision, package_versions
+from axes.system_info import MANIFEST_PACKAGES, git_revision, package_versions
 from lib import paths
 from lib.constants import SAMPLE_ID_COLUMN
-from lib.io import write_text_atomic
+from lib.io import write_metrics, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
     FOUR_CLASSES,

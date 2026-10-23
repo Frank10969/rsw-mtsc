@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lib.io import save_metrics_json, serialize
+from lib.io import save_metrics_json, serialize, write_metrics
 
 
 def test_serialize_passes_through_plain_python() -> None:
@@ -57,3 +57,11 @@ def test_save_metrics_json_creates_missing_parent_dirs(tmp_path: Path) -> None:
     out_path = save_metrics_json({"k": 1}, nested)
     assert out_path == nested / "metrics.json"
     assert nested.is_dir()
+
+
+def test_write_metrics_writes_indented_json_to_metrics_json(tmp_path: Path) -> None:
+    write_metrics(tmp_path / "cell", {"test_f1_macro": 0.5, "status": "ok"})
+
+    written = (tmp_path / "cell" / "metrics.json").read_text(encoding="utf-8")
+    assert written == '{\n  "test_f1_macro": 0.5,\n  "status": "ok"\n}'
+    assert list((tmp_path / "cell").glob("*.tmp")) == []

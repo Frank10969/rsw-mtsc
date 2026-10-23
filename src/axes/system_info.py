@@ -2,17 +2,30 @@ from __future__ import annotations
 
 import resource
 import subprocess
+import sys
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from lib.constants import KB_PER_MB
+from lib.constants import BYTES_PER_MB, KB_PER_MB
 from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
 GIT_TIMEOUT_S = 10
+
+MANIFEST_PACKAGES = (
+    "numpy",
+    "scikit-learn",
+    "aeon",
+    "tabpfn",
+    "torch",
+    "xgboost",
+    "tensorflow",
+    "keras",
+    "joblib",
+)
 
 
 def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
@@ -73,3 +86,29 @@ def peak_ram_mb() -> float:
 
 def process_peak_ram_mb() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / KB_PER_MB
+
+
+def torch_cuda_peak(counter: str) -> float | None:
+    torch = sys.modules.get("torch")
+    if torch is None or not torch.cuda.is_available():
+        return None
+    value = getattr(torch.cuda, counter)()
+    return value / BYTES_PER_MB if value else None
+
+
+def peak_vram_mb() -> float | None:
+    allocated = torch_cuda_peak("max_memory_allocated")
+    if allocated is not None:
+        return allocated
+    tensorflow = sys.modules.get("tensorflow")
+    if tensorflow is not None:
+        try:
+            peak = tensorflow.config.experimental.get_memory_info("GPU:0")["peak"] / BYTES_PER_MB
+        except Exception:
+            return None
+        return peak or None
+    return None
+
+
+def peak_vram_reserved_mb() -> float | None:
+    return torch_cuda_peak("max_memory_reserved")

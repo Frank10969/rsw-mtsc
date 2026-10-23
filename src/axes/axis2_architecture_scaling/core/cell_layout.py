@@ -6,10 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from lib import paths
+from lib.io import METRICS_FILE as METRICS_FILE
 from lib.io import load_npz_members, read_json
 from lib.splits.split_bundle import POOLED_DATASET, SPLIT_META_FILE, SPLIT_TEST_FILE
 
-METRICS_FILE = "metrics.json"
 PROBAS_FILE = "probas.npz"
 MODEL_FILE = "model.joblib"
 MODEL_KERAS_FILE = "model.keras"

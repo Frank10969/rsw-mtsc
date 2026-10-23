@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from importlib.metadata import version
 from types import SimpleNamespace
 
@@ -80,3 +81,81 @@ def test_process_peak_ram_mb_reads_only_rusage_self_and_never_reaps(monkeypatch)
     monkeypatch.setattr(system_info.resource, "getrusage", lambda who: SimpleNamespace(ru_maxrss=readings[who]))
 
     assert system_info.process_peak_ram_mb() == 512 / KB_PER_MB
+
+
+def test_manifest_packages_name_the_libraries_of_both_gpu_axes():
+    assert system_info.MANIFEST_PACKAGES == AXIS2_MANIFEST_PACKAGES
+
+
+def test_peak_vram_mb_reads_torch_counter_when_loaded(monkeypatch):
+    class FakeCuda:
+        @staticmethod
+        def is_available():
+            return True
+
+        @staticmethod
+        def max_memory_allocated():
+            return 256 * 1024 * 1024
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=FakeCuda()))
+    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
+    assert system_info.peak_vram_mb() == pytest.approx(256.0)
+
+
+def test_vram_reports_allocated_and_reserved(monkeypatch):
+    class FakeCuda:
+        @staticmethod
+        def is_available():
+            return True
+
+        @staticmethod
+        def max_memory_allocated():
+            return 256 * 1024 * 1024
+
+        @staticmethod
+        def max_memory_reserved():
+            return 512 * 1024 * 1024
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=FakeCuda()))
+    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
+    assert system_info.peak_vram_mb() == pytest.approx(256.0)
+    assert system_info.peak_vram_reserved_mb() == pytest.approx(512.0)
+
+
+def test_vram_is_empty_not_zero_for_a_cell_that_never_touched_the_gpu(monkeypatch):
+
+    class IdleCuda:
+        @staticmethod
+        def is_available():
+            return True
+
+        @staticmethod
+        def max_memory_allocated():
+            return 0
+
+        @staticmethod
+        def max_memory_reserved():
+            return 0
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=IdleCuda()))
+    monkeypatch.delitem(sys.modules, "tensorflow", raising=False)
+    assert system_info.peak_vram_mb() is None
+    assert system_info.peak_vram_reserved_mb() is None
+
+
+def test_container_cell_still_reads_the_tensorflow_counter(monkeypatch):
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    fake_tf = SimpleNamespace(
+        config=SimpleNamespace(experimental=SimpleNamespace(get_memory_info=lambda _: {"peak": 128 * 1024 * 1024}))
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
+    assert system_info.peak_vram_mb() == pytest.approx(128.0)
+
+
+def test_tensorflow_zero_peak_is_empty_not_zero(monkeypatch):
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    fake_tf = SimpleNamespace(
+        config=SimpleNamespace(experimental=SimpleNamespace(get_memory_info=lambda _: {"peak": 0}))
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake_tf)
+    assert system_info.peak_vram_mb() is None
