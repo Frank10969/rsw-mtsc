@@ -255,10 +255,12 @@ def test_probe_writes_pipeline_files_only_and_predicts_from_disk(
     spill_root.mkdir()
     monkeypatch.setenv("TMPDIR", str(spill_root))
     predict_inputs: list[type] = []
+    spill_dirs: list[str] = []
 
     class SpyEstimator(MiniRocketEstimator):
         def predict_proba(self, X: Any) -> Any:
             predict_inputs.append(type(X))
+            spill_dirs.append(Path(X.filename).parent.name)
             return super().predict_proba(X)
 
     probe = fresh.parent / "n40_probe"
@@ -285,4 +287,5 @@ def test_probe_writes_pipeline_files_only_and_predicts_from_disk(
     assert seed_entry["runtime_s"] >= seed_entry["fit_s"] >= 0
     assert seed_entry["peak_rss_mb"] > 0
     assert predict_inputs == [np.memmap]
+    assert spill_dirs[0].startswith("axis1_run_")
     assert not list(spill_root.iterdir())

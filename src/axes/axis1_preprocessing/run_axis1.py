@@ -250,7 +250,7 @@ def run(
     heal_interrupted_pipelines(run_dir, manifest)
     try:
         ensure_subsample(run_dir, train_size)
-        with tempfile.TemporaryDirectory(prefix="axis1_driver_", dir=spill_root()) as spill_name:
+        with tempfile.TemporaryDirectory(prefix="axis1_run_", dir=spill_root()) as spill_name:
             spill_dir = Path(spill_name)
             inputs = load_inputs(run_dir, spill_dir)
             for pipeline_id in run_pipelines:
