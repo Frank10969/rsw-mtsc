@@ -1,3 +1,5 @@
+"""Run summary and factorial-effects files of an axis 1 run."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,6 +11,23 @@ from lib.io import save_metrics_json
 def write_run_files(
     results: list[dict], train_size: int, dataset: str, size_dir: Path, model: str, class_names: list[str]
 ) -> None:
+    """Write the run summary and the factorial effects as JSON.
+
+    Parameters
+    ----------
+    results : list of dict
+        One metric record per pipeline; the first supplies ``"n_train"`` and ``"n_test"``.
+    train_size : int
+        Requested train subsample size.
+    dataset : str
+        Dataset name.
+    size_dir : Path
+        Output directory.
+    model : str
+        Model name.
+    class_names : list of str
+        Class names in label-code order.
+    """
     summary = {
         "dataset": dataset,
         "model": model,

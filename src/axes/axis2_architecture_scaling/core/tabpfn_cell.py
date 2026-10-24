@@ -1,3 +1,5 @@
+"""TabPFN in-context cell on Catch22 features and metadata."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -30,10 +32,12 @@ CatchExtractor = Callable[..., tuple[np.ndarray, list[str]]]
 
 
 def catch22_train_cache_path(data_dir: str | Path, train_size: int) -> Path:
+    """Return the Catch22 cache path of a training subsample."""
     return catch22_cache_dir(data_dir) / CATCH22_TRAIN_CACHE_TEMPLATE.format(size=train_size)
 
 
 def catch22_test_cache_path(data_dir: str | Path) -> Path:
+    """Return the Catch22 cache path of the test split."""
     return catch22_cache_dir(data_dir) / CATCH22_TEST_CACHE_FILE
 
 
@@ -44,6 +48,28 @@ def get_or_extract_catch22(
     progress_desc: str = "Catch22",
     extractor: CatchExtractor = extract_catch22,
 ) -> tuple[np.ndarray, list[str]]:
+    """Load Catch22 features from the cache, or extract and cache them.
+
+    Parameters
+    ----------
+    X : ndarray of shape (n_cases, n_channels, n_timepoints)
+        Cases.
+    cache_path : str or Path
+        Cache archive; a cache whose row count differs from ``len(X)`` is rebuilt.
+    channel_names : list of str
+        Channel names used in the feature names.
+    progress_desc : str, default="Catch22"
+        Progress bar label.
+    extractor : callable, default=extract_catch22
+        Returns ``(features, feature_names)``.
+
+    Returns
+    -------
+    features : ndarray of shape (n_cases, n_features)
+        Catch22 features.
+    names : list of str
+        Feature names.
+    """
     cache_path = Path(cache_path)
     if cache_path.exists():
         with np.load(cache_path, allow_pickle=True) as cached:
@@ -60,20 +86,27 @@ def get_or_extract_catch22(
 
 
 def combine_features(catch22: np.ndarray, catch22_names: list[str], meta_rows: pd.DataFrame) -> pd.DataFrame:
+    """Append the TabPFN metadata features to the Catch22 columns."""
     meta = get_metadata_features_for_tabpfn(meta_rows, TARGET_COLUMN, CHANNEL_COLUMNS, metadata_exclusions(axis2=True))
     return pd.concat([pd.DataFrame(catch22, columns=catch22_names), meta.reset_index(drop=True)], axis=1)
 
 
 def category_levels(features: pd.DataFrame) -> dict[str, list]:
+    """Return the category levels of each categorical column."""
     return {
         column: list(series.cat.categories) for column, series in features.select_dtypes(include="category").items()
     }
 
 
 def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.DataFrame:
+    """Encode categoricals as float codes and nullable dtypes as float64.
+
+    ``levels`` come from training; levels unseen there become NaN.
+    """
     out = features.copy()
     for column, categories in levels.items():
         codes = pd.Categorical(out[column], categories=categories).codes.astype("float32")
+        # Levels unseen in training map to NaN.
         codes[codes == -1] = np.nan
         out[column] = codes
     for column in out.columns:
@@ -86,6 +119,7 @@ def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.Dat
 def build_train_features(
     X: np.ndarray, context: CellContext, extractor: CatchExtractor = extract_catch22
 ) -> pd.DataFrame:
+    """Build Catch22 and metadata features of the training subsample."""
     cache_path = catch22_train_cache_path(context.data_dir, context.train_size)
     catch22, names = get_or_extract_catch22(X, cache_path, CHANNEL_COLUMNS, "Catch22 train", extractor)
     meta_rows = load_train_meta_rows(context.split_dir, context.local_indices)
@@ -95,6 +129,7 @@ def build_train_features(
 def build_test_features(
     X: np.ndarray, context: CellContext, extractor: CatchExtractor = extract_catch22
 ) -> pd.DataFrame:
+    """Build Catch22 and metadata features of the test split."""
     cache_path = catch22_test_cache_path(context.data_dir)
     catch22, names = get_or_extract_catch22(X, cache_path, CHANNEL_COLUMNS, "Catch22 test", extractor)
     meta_rows = load_test_meta_rows(context.split_dir)
@@ -102,6 +137,27 @@ def build_test_features(
 
 
 class TabPFNCellEstimator:
+    """TabPFN classifier that takes case tensors and builds its own features.
+
+    Parameters
+    ----------
+    inner : object
+        TabPFN classifier.
+    context : CellContext
+        Supplies the cache root and the metadata.
+    extractor : callable, default=extract_catch22
+        Catch22 feature extractor.
+
+    Attributes
+    ----------
+    category_levels_ : dict of str to list
+        Category levels learned in ``fit``.
+    n_features_in_ : int
+        Number of training features.
+    feature_names_in_ : ndarray of shape (n_features_in_,)
+        Training feature names.
+    """
+
     def __init__(self, inner: Any, context: CellContext, extractor: CatchExtractor = extract_catch22) -> None:
         self.inner = inner
         self.context = context
@@ -111,6 +167,7 @@ class TabPFNCellEstimator:
         self.fit_y: np.ndarray | None = None
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> TabPFNCellEstimator:
+        """Build the training features and fit them as the in-context set."""
         features = build_train_features(X, self.context, self.extractor)
         self.category_levels_ = category_levels(features)
         features = to_tabpfn_numeric(features, self.category_levels_)
@@ -123,17 +180,24 @@ class TabPFNCellEstimator:
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
+        """Predict labels for ``X``."""
         return self.inner.predict(self.features_for(X))
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        """Return class probabilities for ``X``."""
         return self.inner.predict_proba(self.features_for(X))
 
     def features_for(self, X: np.ndarray) -> pd.DataFrame:
+        """Return the features of ``X``.
+
+        The training tensor itself returns the cached training features; any other ``X`` must be the test split.
+        """
         if X is self.fit_X:
             return self.fit_features
         return to_tabpfn_numeric(build_test_features(X, self.context, self.extractor), self.category_levels_)
 
     def persist_cell_model(self, out_dir: str | Path) -> str:
+        """Save the in-context training set and return the file name."""
         out_dir = Path(out_dir)
         if self.fit_features is None:
             raise RuntimeError("tabpfn_icl: not fitted")
@@ -148,6 +212,7 @@ class TabPFNCellEstimator:
 
 
 def build_tabpfn_icl(seed: int, train_size: int, context: CellContext) -> TabPFNCellEstimator:
+    """Build the class-balanced TabPFN cell estimator."""
     from models.tabpfn.models import build_tabpfn_classifier
 
     inner = build_tabpfn_classifier(random_state=seed, balance_probabilities=True)

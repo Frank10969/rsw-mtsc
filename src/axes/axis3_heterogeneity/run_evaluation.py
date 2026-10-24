@@ -1,3 +1,5 @@
+"""Pooled evaluation tables and optional run comparison of an axis 3 run."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,6 +14,7 @@ from lib.logging_setup import configure_root
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Parse arguments and run the pooled evaluation."""
     parser = argparse.ArgumentParser(description="Axis 3 pooled evaluation of the training base outputs.")
     parser.add_argument(
         "--run-dir",

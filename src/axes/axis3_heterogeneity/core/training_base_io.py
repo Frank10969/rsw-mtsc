@@ -1,3 +1,5 @@
+"""Training base identity, row selection, metrics and output writing."""
+
 from __future__ import annotations
 
 import hashlib
@@ -57,12 +59,28 @@ DIGEST_LENGTH = 8
 
 
 class TrainingBase(NamedTuple):
+    """One training base of the heterogeneity hierarchy.
+
+    Attributes
+    ----------
+    level : {"D-HI", "D-M", "D-LO"}
+        Heterogeneity level.
+    material : str or None
+        Material group; None for D-HI.
+    thickness_bin : str or None
+        Thickness bin; set only for D-LO.
+    """
+
     level: str
     material: str | None = None
     thickness_bin: str | None = None
 
 
 def training_base_id(base: TrainingBase) -> str:
+    """Return the training base id.
+
+    Ids are ``dhi``, ``dm_<material>`` and ``dlo_<material>_<bin>``.
+    """
     if base.level == LEVEL_DHI:
         return DHI_ID
     if base.level == LEVEL_DM:
@@ -71,6 +89,10 @@ def training_base_id(base: TrainingBase) -> str:
 
 
 def base_split_path(base: TrainingBase, split: str, cut: str) -> Path:
+    """Return the parquet file holding the given split side of a training base.
+
+    D-LO bases read both sides from one pool file; the manifest selects the rows.
+    """
     if base.level == LEVEL_DHI:
         return cut_dir(cut, DHI_KIND) / f"{split}.parquet"
     if base.level == LEVEL_DM:
@@ -79,6 +101,7 @@ def base_split_path(base: TrainingBase, split: str, cut: str) -> Path:
 
 
 def base_manifest_path(base: TrainingBase, split: str, cut: str) -> Path:
+    """Return the manifest file listing the sample ids of a split side."""
     stem = {
         LEVEL_DHI: f"manifest_{DHI_ID}",
         LEVEL_DM: f"manifest_{DM_PREFIX}_{base.material}",
@@ -88,11 +111,19 @@ def base_manifest_path(base: TrainingBase, split: str, cut: str) -> Path:
 
 
 def sample_ids_digest(sample_ids: Iterable[str]) -> str:
+    """Return a short order-independent SHA-256 digest of sample ids."""
     joined = "\n".join(sorted(sample_ids)).encode()
     return hashlib.sha256(joined).hexdigest()[:DIGEST_LENGTH]
 
 
 def manifest_side_positions(base: TrainingBase, split: str, cut: str) -> np.ndarray | None:
+    """Return manifest row positions for D-LO, None for D-HI and D-M.
+
+    Raises
+    ------
+    ValueError
+        If a D-HI or D-M split file and its manifest differ in row count.
+    """
     path = base_split_path(base, split, cut)
     manifest_path = base_manifest_path(base, split, cut)
     if base.level == LEVEL_DLO:
@@ -105,6 +136,22 @@ def manifest_side_positions(base: TrainingBase, split: str, cut: str) -> np.ndar
 
 
 class SideRows(NamedTuple):
+    """Rows selected from one split side.
+
+    Attributes
+    ----------
+    path : Path
+        Source parquet file.
+    keep : ndarray of int or None
+        Selected row positions; None selects all rows.
+    n_total : int
+        Row count of the source file.
+    subsampled : bool
+        Whether the selection is a subsample or a sample id restriction.
+    ids_digest : str or None
+        Digest of the restricting sample ids; None without restriction.
+    """
+
     path: Path
     keep: np.ndarray | None
     n_total: int
@@ -115,6 +162,27 @@ class SideRows(NamedTuple):
 def select_side_rows(
     base: TrainingBase, split: str, cut: str, n_rows: int | None, seed: int, restrict_ids: set[str] | None
 ) -> SideRows:
+    """Select the rows of one split side of a training base.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base.
+    split : {"train", "test"}
+        Split side.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    n_rows : int or None
+        Size of a random subsample; None keeps all manifest rows.
+    seed : int
+        Seed of the subsample.
+    restrict_ids : set of str or None
+        Keep exactly these sample ids, ignoring the manifest and ``n_rows``.
+
+    Returns
+    -------
+    SideRows
+    """
     path = base_split_path(base, split, cut)
     n_total = pq.ParquetFile(path).metadata.num_rows
     if restrict_ids is not None:
@@ -126,12 +194,31 @@ def select_side_rows(
 
 
 def class_counts(codes: np.ndarray) -> dict[str, int]:
+    """Count integer class codes per name in ``FOUR_CLASSES``."""
     return {name: int((codes == index).sum()) for index, name in enumerate(FOUR_CLASSES)}
 
 
 def confusion_metrics(
     y_test: np.ndarray, y_pred: np.ndarray, classes: Sequence[str] = tuple(FOUR_CLASSES)
 ) -> dict[str, Any]:
+    """Return the confusion matrix and test metrics over the given classes.
+
+    Parameters
+    ----------
+    y_test : ndarray of shape (n_test,)
+        True class codes.
+    y_pred : ndarray of shape (n_test,)
+        Predicted class codes.
+    classes : sequence of str, default=FOUR_CLASSES
+        Classes of the run; aggregate metrics use only these rows and columns.
+
+    Returns
+    -------
+    dict
+        4x4 confusion matrix, test class counts, recall and F1 per class over all four classes,
+        and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
+    """
+    # Local import avoids a circular import, evaluate imports this module
     from axes.axis3_heterogeneity.core.evaluate import CLASS_INDICES, class_indices, metrics_record
 
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
@@ -150,6 +237,7 @@ def confusion_metrics(
 def predictions_frame(
     sample_ids: np.ndarray, y_true: np.ndarray, y_pred: np.ndarray, proba: np.ndarray
 ) -> pd.DataFrame:
+    """Build the table of true, predicted and per-class probability columns."""
     return pd.DataFrame(
         {
             SAMPLE_ID_COLUMN: sample_ids,
@@ -170,6 +258,10 @@ def build_training_base_manifest(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     estimator: str = TABPFN_ESTIMATOR,
 ) -> dict:
+    """Return the manifest of one training base run.
+
+    Paths are relative to the data folder. TabPFN runs record ``fit_mode``, baselines record ``estimator``.
+    """
     return {
         "training_base": training_base_id(base),
         "level": base.level,
@@ -198,6 +290,25 @@ def write_training_base_artifacts(
     predictions_train: pd.DataFrame | None = None,
     context_file: str = TABPFN_ICL_ARTIFACT_FILE,
 ) -> None:
+    """Write predictions, train context, manifest and metrics of one base.
+
+    Parameters
+    ----------
+    out_dir : Path
+        Output folder; created if missing.
+    predictions : DataFrame
+        Test predictions.
+    manifest : dict
+        Manifest written as JSON.
+    metrics : dict
+        Metrics written to the metrics file.
+    context : tuple of (DataFrame, ndarray), default=None
+        Train features and labels saved as a compressed npz; None skips the file.
+    predictions_train : DataFrame, default=None
+        Train side predictions; None skips the file.
+    context_file : str, default=TABPFN_ICL_ARTIFACT_FILE
+        File name of the train context.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     predictions.to_parquet(out_dir / PREDICTIONS_FILE, index=False)
     if predictions_train is not None:
