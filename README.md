@@ -158,8 +158,8 @@ tests/
 
 ## Citation
 
-See [CITATION.cff](CITATION.cff).
+[CITATION.cff](CITATION.cff)
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT [LICENSE](LICENSE).
