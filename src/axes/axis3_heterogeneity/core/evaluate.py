@@ -153,10 +153,13 @@ def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> 
     positions = {int(index): position for position, index in enumerate(indices)}
     for index, tag in enumerate(CLASS_TAGS):
         position = positions.get(index)
-        record[f"recall_{tag}"] = float(recall[position]) if position is not None else None
-        record[f"precision_{tag}"] = float(precision[position]) if position is not None else None
-        record[f"f1_{tag}"] = float(f1[position]) if position is not None else None
-        record[f"support_{tag}"] = int(support[position]) if position is not None else None
+        if position is None:
+            record.update(dict.fromkeys((f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")))
+            continue
+        record[f"recall_{tag}"] = float(recall[position])
+        record[f"precision_{tag}"] = float(precision[position])
+        record[f"f1_{tag}"] = float(f1[position])
+        record[f"support_{tag}"] = int(support[position])
     return record
 
 
@@ -262,6 +265,11 @@ def paired_record(
     }
 
 
+def read_sorted_predictions(path: Path) -> pd.DataFrame:
+    """Read a prediction table sorted by sample id."""
+    return pd.read_parquet(path).sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+
+
 def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
     """Load test predictions of all training bases with complete outputs.
 
@@ -274,11 +282,11 @@ def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
     for base in all_bases():
         name = training_base_id(base)
         training_base_dir = run_dir / name
-        if not (training_base_dir / METRICS_FILE).exists() or not (training_base_dir / PREDICTIONS_FILE).exists():
+        metrics_path, predictions_path = training_base_dir / METRICS_FILE, training_base_dir / PREDICTIONS_FILE
+        if not metrics_path.exists() or not predictions_path.exists():
             logger.info("%s: incomplete outputs in %s, skip", name, training_base_dir)
             continue
-        frame = pd.read_parquet(training_base_dir / PREDICTIONS_FILE)
-        frames[name] = frame.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+        frames[name] = read_sorted_predictions(predictions_path)
     if not frames:
         raise FileNotFoundError(f"no complete training base outputs in {run_dir}")
     logger.info("predictions loaded: %d training bases (%s)", len(frames), ", ".join(frames))
@@ -293,10 +301,14 @@ def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> di
         if not path.exists():
             logger.warning("%s: no %s, train side empty", name, PREDICTIONS_TRAIN_FILE)
             continue
-        frame = pd.read_parquet(path)
-        frames_train[name] = frame.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+        frames_train[name] = read_sorted_predictions(path)
     logger.info("train predictions loaded: %d of %d training bases", len(frames_train), len(frames))
     return frames_train
+
+
+def names_at_level(frames: dict[str, pd.DataFrame], level: str) -> list[str]:
+    """Return the training base ids of ``frames`` at ``level``, in input order."""
+    return [name for name in frames if parse_training_base_id(name).level == level]
 
 
 def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
@@ -309,8 +321,8 @@ def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
     ValueError
         If the sample id sets differ.
     """
-    dlo_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DLO]
-    dhi_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DHI]
+    dlo_names = names_at_level(frames_train, LEVEL_DLO)
+    dhi_names = names_at_level(frames_train, LEVEL_DHI)
     expected_dlo = sum(1 for base in all_bases() if base.level == LEVEL_DLO)
     if not dhi_names or len(dlo_names) < expected_dlo:
         return
@@ -332,13 +344,11 @@ def material_by_sample(frames: dict[str, pd.DataFrame]) -> pd.Series:
     ValueError
         If a sample id appears under several material groups.
     """
-    pairs = [
-        pd.DataFrame(
-            {SAMPLE_ID_COLUMN: frame[SAMPLE_ID_COLUMN], MATERIAL_GROUP_COL: parse_training_base_id(name).material}
-        )
-        for name, frame in frames.items()
-        if parse_training_base_id(name).material is not None
-    ]
+    pairs = []
+    for name, frame in frames.items():
+        base = parse_training_base_id(name)
+        if base.material is not None:
+            pairs.append(pd.DataFrame({SAMPLE_ID_COLUMN: frame[SAMPLE_ID_COLUMN], MATERIAL_GROUP_COL: base.material}))
     if not pairs:
         logger.info("no D-M/D-LO outputs: no material rows")
         return pd.Series(dtype=object, name=MATERIAL_GROUP_COL)
@@ -450,6 +460,10 @@ def model_table(
         base = parse_training_base_id(name)
         test_record = metrics_record(confusions[name], indices)
         frame_train = frames_train.get(name)
+        if frame_train is None:
+            n_train, confusion_train = float("nan"), None
+        else:
+            n_train, confusion_train = float(len(frame_train)), confusion_from_predictions(frame_train)
         record = {
             "training_base": name,
             "level": base.level,
@@ -457,12 +471,8 @@ def model_table(
             "thickness_bin": base.thickness_bin,
             **test_record,
             **calibration_record(frame),
-            "n_train": float("nan") if frame_train is None else float(len(frame_train)),
-            **train_generalization_gap_record(
-                test_record,
-                None if frame_train is None else confusion_from_predictions(frame_train),
-                indices,
-            ),
+            "n_train": n_train,
+            **train_generalization_gap_record(test_record, confusion_train, indices),
         }
         if frame_train is not None and record["n_train"] != record["train_n_test"]:
             raise ValueError(
@@ -624,16 +634,9 @@ def paired_runs(frame_a: pd.DataFrame, frame_b: pd.DataFrame, label: str) -> pd.
     ids_a, ids_b = set(frame_a[SAMPLE_ID_COLUMN]), set(frame_b[SAMPLE_ID_COLUMN])
     assert_matching_sample_ids(ids_a, ids_b, len(frame_a), len(frame_b), label)
     columns = [SAMPLE_ID_COLUMN, TRUE_COLUMN, PREDICTED_COLUMN]
-    merged = (
-        frame_a[columns]
-        .rename(columns={PREDICTED_COLUMN: PREDICTED_A})
-        .merge(
-            frame_b[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_B}),
-            on=[SAMPLE_ID_COLUMN, TRUE_COLUMN],
-            how="inner",
-            validate="one_to_one",
-        )
-    )
+    side_a = frame_a[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_A})
+    side_b = frame_b[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_B})
+    merged = side_a.merge(side_b, on=[SAMPLE_ID_COLUMN, TRUE_COLUMN], how="inner", validate="one_to_one")
     if len(merged) != len(ids_a):
         raise ValueError(f"{label}: paired {len(merged)} of {len(ids_a)} test rows: true labels differ between runs")
     return merged.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
