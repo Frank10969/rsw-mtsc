@@ -43,14 +43,6 @@ Each step is a module run with `python -m`; `--help` lists its options.
 12. `axes.axis3_heterogeneity.run_axis3`: axis 3 training bases.
 13. `axes.axis3_heterogeneity.run_evaluation`: pooled axis 3 evaluation.
 
-`run_summary` reads only the current result names. Rename older result trees before summarizing them:
-
-- `tabpfn3_icl` → `tabpfn_icl`
-- `gap_*` → `generalization_gap_*`
-- `base_pred_*` → `base_learner_pred_*`
-- `hybrid_base_*.joblib` → `hybrid_base_learner_*.joblib`
-- `comparison_f1_mcc_generalization_gap_effective_n*` → `comparison_f1_mcc_effective_n*`
-
 ## Layout
 
 ```text
