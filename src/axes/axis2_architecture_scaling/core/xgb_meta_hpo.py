@@ -71,13 +71,11 @@ def run_hpo(
     axis2_dir: Path,
     out_dir: Path,
     seed: int,
-    train_size: int = HPO_TRAIN_SIZE,
     grid: dict[str, list[Any]] = PARAM_GRID,
 ) -> dict[str, Any]:
-    train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, train_size)
+    train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, HPO_TRAIN_SIZE)
     scores = score_grid(train_meta, y_train, val_meta, y_val, grid, seed)
     best = scores.loc[[scores[SCORE_COLUMN].idxmax()], list(grid)].to_dict("records")[0]
-    out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     scores.to_csv(out_dir / GRID_SCORES_FILE, index=False)
     (out_dir / BEST_PARAMS_FILE).write_text(json.dumps(best, indent=2), encoding="utf-8")
