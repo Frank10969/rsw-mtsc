@@ -250,7 +250,6 @@ def has_oom_marker(log_tail: str) -> bool:
 
 
 def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, str | None]:
-    # Metrics are written before the post-hoc stage, so a late timeout keeps them.
     """Map the exit state of a cell to status and error type.
 
     Parameters
@@ -269,6 +268,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
     error_type : str or None
         Failure detail. None for a clean run.
     """
+    # Metrics are written before the post-hoc stage, so a late timeout keeps them.
     if result.timed_out:
         if (out_dir / METRICS_FILE).exists():
             return "ok", "posthoc_timeout"

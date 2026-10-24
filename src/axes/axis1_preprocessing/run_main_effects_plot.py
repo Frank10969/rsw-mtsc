@@ -93,7 +93,6 @@ def plot_factorial_effects(effects: dict, save_path: Path) -> None:
         offset = VALUE_LABEL_OFFSET if value >= 0 else -VALUE_LABEL_OFFSET
         alignment = "left" if value >= 0 else "right"
         text = f"{value:+.4f}"
-        # Place the label beyond the end of the error bar.
         ax.text(
             value + noise * np.sign(value) + offset,
             position,

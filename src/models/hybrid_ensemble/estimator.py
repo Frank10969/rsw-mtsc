@@ -115,7 +115,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         return np.vstack([estimator.predict(X) for _, estimator in self.base_learners_])
 
     def predict(self, X: pd.DataFrame | NDArray[Any]) -> NDArray[Any]:
-        """Return the majority label per sample, with ties settled by the tie-break learner."""
+        """Return the majority label per sample, ties going to the tie-break learner."""
         return hard_vote(self.base_learner_predictions(X), self.tie_break_index_)
 
     def predict_proba(self, X: pd.DataFrame | NDArray[Any]) -> NDArray[Any]:

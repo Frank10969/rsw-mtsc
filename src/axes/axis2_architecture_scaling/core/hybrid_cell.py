@@ -208,11 +208,11 @@ class HybridCellEstimator:
         return np.vstack([self.inner.predict_proba(view) for view in self.view_chunks(X)])
 
     def view_chunks(self, X: np.ndarray):
-        # Identity check: the training tensor reuses its view, other input is the test split.
         """Yield views of ``X`` in chunks of ``HYBRID_PREDICT_CHUNK_ROWS`` rows.
 
-        The training tensor itself reuses the training view. Any other ``X`` must be the full test split in
-        test metadata order.
+        The estimator gets no split label, so ``X is self.fit_X`` tells the sides apart: only the array
+        object passed to ``fit`` reuses the training view, without comparing values element by element.
+        Any other ``X`` must be the full test split in test metadata order.
         """
         if X is self.fit_X and self.fit_view is not None:
             for start in range(0, len(self.fit_view), HYBRID_PREDICT_CHUNK_ROWS):

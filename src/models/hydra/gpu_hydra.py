@@ -77,7 +77,8 @@ def hydra_forward_on_device(
             min_values, min_indices = conv_out.min(2)
             count_min = torch.zeros(n_examples, hydra.h, hydra.k, device=device)
 
-            # Soft count for arg-max, hard count for arg-min kernels (Dempster et al., 2023).
+            # Hydra features per group: for each kernel, the sum of its responses where it is the largest
+            # and the number of time points where it is the smallest (Dempster et al., 2023).
             count_max.scatter_add_(-1, max_indices, max_values)
             count_min.scatter_add_(-1, min_indices, torch.ones_like(min_values))
 
@@ -91,7 +92,7 @@ class HydraTransformerGPU(HydraTransformer):  # type: ignore[misc]
     """aeon Hydra transform that runs the forward pass on a torch device."""
 
     def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> Any:
-        """Transform X in row batches on the device into the type set by ``output_type``."""
+        """Transform X in row batches on the device into ``output_type``."""
         import torch
 
         device = cast("torch_types.device", pick_torch_device())

@@ -89,7 +89,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
         return isinstance(X, pd.DataFrame) and not X.select_dtypes(include=["category"]).columns.empty
 
     def prepare_features(self, X: NDArray[Any]) -> Any:
-        """Keep DataFrames with category columns and convert other input to an ndarray."""
+        """Keep DataFrames with category columns and convert other input to ndarray."""
         return X if self.has_categoricals(X) else np.asarray(X)
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:

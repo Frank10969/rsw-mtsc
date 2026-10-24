@@ -36,7 +36,7 @@ def axis2_subsample_dir(output_dir: Path) -> Path:
 
 
 def subsample_npz_path(train_size: int, output_dir: Path | None = None) -> Path:
-    """Return the subsample npz file of one size under ``output_dir`` or the default."""
+    """Return the subsample npz of one size under ``output_dir`` or the default."""
     root = axis2_output_dir() if output_dir is None else Path(output_dir)
     return size_dir(axis2_subsample_dir(root), train_size) / SUBSAMPLE_FILE
 

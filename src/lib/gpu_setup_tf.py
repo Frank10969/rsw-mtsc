@@ -60,7 +60,7 @@ def patch_tfkeras_randint() -> None:
 
 
 def patch_aeon_seed_cast() -> None:
-    """Patch ``tf.keras.utils.set_random_seed`` once so that it casts seeds to int."""
+    """Patch ``tf.keras.utils.set_random_seed`` once to cast seeds to int."""
     import tensorflow as tf
 
     if getattr(tf.keras.utils.set_random_seed, "rsw_int_cast", False):
@@ -140,7 +140,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
             for gpu in gpus:
                 details = tf.config.experimental.get_device_details(gpu)
                 cc = details.get("compute_capability", (0, 0))
-                # Compute capability 12 (Blackwell): some cast kernels fail on the GPU
+                # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
                 if cc[0] >= 12:
                     patch_cast_for_blackwell()
                     logger.info(f"Blackwell GPU detected (CC {cc[0]}.{cc[1]}). Cast CPU-fallback enabled.")

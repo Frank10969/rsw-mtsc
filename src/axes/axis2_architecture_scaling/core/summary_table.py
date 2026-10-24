@@ -210,7 +210,7 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
 
 
 def cell_fields(run_dir: Path, record: dict) -> tuple[dict | None, dict]:
-    """Return metrics and flat fields of a cell, or ``(None, {})`` unless it is ok."""
+    """Return metrics and flat fields of a cell, or ``(None, {})`` unless ok."""
     if record["status"] != "ok":
         return None, {}
     model, train_size = record["model"], int(record["train_size"])

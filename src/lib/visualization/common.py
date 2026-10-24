@@ -21,7 +21,6 @@ def save_figure(fig: Figure, save_path: str | Path) -> None:
     """Save ``fig`` at ``save_path`` and as an SVG copy next to it."""
     path = Path(save_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Type 42 embeds TrueType fonts in PDF output.
     with plt.rc_context({"pdf.fonttype": PDF_FONTTYPE}):
         fig.savefig(path, dpi=DEFAULT_DPI, bbox_inches="tight")
     fig.savefig(path.with_suffix(VECTOR_SUFFIX), dpi=DEFAULT_DPI, bbox_inches="tight")
