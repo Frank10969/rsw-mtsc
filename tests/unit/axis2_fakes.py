@@ -46,3 +46,43 @@ def write_status(tree_root: Path, cells: Iterable[tuple]) -> None:
             STATUS_DURATION_S,
         )
         upsert_run_status(Path(tree_root) / RUN_STATUS_FILE, record)
+
+
+HPO_FRAME_ROWS = 60
+HPO_TRAIN_ROWS = 40
+HPO_N_CLASSES = 3
+HPO_CHANNELS = 3
+HPO_SERIES_LENGTH = 4
+HPO_LABEL_COLUMN = "label_copy"
+
+
+def write_hpo_inputs(root: Path, train_size: int) -> tuple[Path, Path]:
+    import pandas as pd
+
+    from lib.splits.axis2.subsample_creation import subsample_npz_path
+    from lib.splits.axis2.val_creation import VAL_FILE, val_dir
+    from lib.splits.split_bundle import SPLIT_TRAIN_META_FILE
+    from lib.splits.subsample import save_subsample_npz
+
+    rng = np.random.default_rng(0)
+    y = np.arange(HPO_FRAME_ROWS) % HPO_N_CLASSES
+    split_dir = root / "split"
+    split_dir.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            HPO_LABEL_COLUMN: y,
+            "noise": rng.normal(size=HPO_FRAME_ROWS),
+            "point": [f"p{i % HPO_N_CLASSES}" for i in range(HPO_FRAME_ROWS)],
+        }
+    ).to_parquet(split_dir / SPLIT_TRAIN_META_FILE)
+    axis2_dir = root / "axis2"
+    train_indices = np.arange(HPO_TRAIN_ROWS)
+    val_indices = np.arange(HPO_TRAIN_ROWS, HPO_FRAME_ROWS)
+    for indices, path in (
+        (train_indices, subsample_npz_path(train_size, axis2_dir)),
+        (val_indices, val_dir(axis2_dir) / VAL_FILE),
+    ):
+        X = np.zeros((len(indices), HPO_CHANNELS, HPO_SERIES_LENGTH), dtype=np.float32)
+        point = np.array([f"p{i}" for i in indices])
+        save_subsample_npz(X, y[indices], point, indices, path)
+    return split_dir, axis2_dir
