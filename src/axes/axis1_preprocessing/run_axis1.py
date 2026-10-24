@@ -285,12 +285,22 @@ def run_scope(pipelines: list[str] | None, seeds: list[int] | None) -> tuple[lis
     return run_pipelines, run_seeds
 
 
-def pipeline_resumable(pipeline_dir: Path, earlier: list[dict], seeds: list[int]) -> bool:
+def pipeline_resumable(pipeline_dir: Path, seeds: list[int]) -> bool:
     """Return whether a pipeline with metrics can be continued with ``seeds``.
 
-    It needs an earlier run in the manifest, stored predictions and rerun metrics, and the same seeds.
+    Parameters
+    ----------
+    pipeline_dir : Path
+        Output directory of one pipeline that holds a metrics file.
+    seeds : list of int
+        Seeds of the current run.
+
+    Returns
+    -------
+    bool
+        True if the pipeline has stored predictions and rerun metrics and its metrics list the same seeds.
     """
-    if not earlier or not pipeline_done(pipeline_dir):
+    if not pipeline_done(pipeline_dir):
         return False
     return read_json(pipeline_dir / METRICS_FILE)["seeds"] == seeds
 
@@ -309,7 +319,9 @@ def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
     if any(entry["train_size"] != train_size for entry in earlier):
         raise FileExistsError(f"{run_dir} belongs to a run with another train size")
     taken = [pipeline_id for pipeline_id in PIPELINE_IDS if (run_dir / pipeline_id / METRICS_FILE).exists()]
-    blocked = [pipeline_id for pipeline_id in taken if not pipeline_resumable(run_dir / pipeline_id, earlier, seeds)]
+    blocked = [
+        pipeline_id for pipeline_id in taken if not earlier or not pipeline_resumable(run_dir / pipeline_id, seeds)
+    ]
     if blocked:
         raise FileExistsError(
             f"{run_dir} holds results for {blocked} that this run cannot continue (another run or other seeds)"
