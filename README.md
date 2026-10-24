@@ -44,7 +44,7 @@ Each step is a module run with `python -m`; `--help` lists its options.
 `run_summary` reads only the current result names. Rename older result trees before summarizing them:
 
 - `tabpfn3_icl` → `tabpfn_icl`
-- `gap_*` → `generalization_gap_*`, `effective_gap_*` → `effective_generalization_gap_*`
+- `gap_*` → `generalization_gap_*`
 - `base_pred_*` → `base_learner_pred_*`
 - `hybrid_base_*.joblib` → `hybrid_base_learner_*.joblib`
 
