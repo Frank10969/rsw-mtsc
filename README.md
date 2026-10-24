@@ -33,13 +33,15 @@ Each step is a module run with `python -m`; `--help` lists its options.
 3. `axes.run_reference_baselines`: majority and point-majority baselines on the frozen test split.
 4. `lib.splits.axis2.val_creation`: external validation set of axis 2.
 5. `lib.splits.axis2.subsample_creation`: nested training subsamples of axis 2.
-6. `./build_docker.sh`: container image `rsw-mtsc:tf-25.02` for the TensorFlow models of axis 2.
-7. `axes.axis2_architecture_scaling.run_axis2`: axis 2 cells, one subprocess per model and train size.
-8. `axes.axis2_architecture_scaling.run_summary`: axis 2 tables and figures.
-9. `lib.splits.axis3.create_pools`: axis 3 pools, splits and levels from the factory files.
-10. `lib.splits.axis3.rebuild_splits`: rebuilds the axis 3 splits and levels on existing pools.
-11. `axes.axis3_heterogeneity.run_axis3`: axis 3 training bases.
-12. `axes.axis3_heterogeneity.run_evaluation`: pooled axis 3 evaluation.
+6. `axes.axis2_architecture_scaling.run_xgb_meta_hpo`: grid search of the hybrid XGBoost metadata learner on the
+   axis 2 validation set; `best_params.json` holds the values of `XGB_META_TUNED_PARAMS`.
+7. `./build_docker.sh`: container image `rsw-mtsc:tf-25.02` for the TensorFlow models of axis 2.
+8. `axes.axis2_architecture_scaling.run_axis2`: axis 2 cells, one subprocess per model and train size.
+9. `axes.axis2_architecture_scaling.run_summary`: axis 2 tables and figures.
+10. `lib.splits.axis3.create_pools`: axis 3 pools, splits and levels from the factory files.
+11. `lib.splits.axis3.rebuild_splits`: rebuilds the axis 3 splits and levels on existing pools.
+12. `axes.axis3_heterogeneity.run_axis3`: axis 3 training bases.
+13. `axes.axis3_heterogeneity.run_evaluation`: pooled axis 3 evaluation.
 
 `run_summary` reads only the current result names. Rename older result trees before summarizing them:
 
