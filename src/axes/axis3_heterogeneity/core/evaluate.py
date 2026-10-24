@@ -265,6 +265,11 @@ def paired_record(
     }
 
 
+def read_sorted_predictions(path: Path) -> pd.DataFrame:
+    """Read a prediction table sorted by sample id."""
+    return pd.read_parquet(path).sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+
+
 def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
     """Load test predictions of all training bases with complete outputs.
 
@@ -277,11 +282,11 @@ def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
     for base in all_bases():
         name = training_base_id(base)
         training_base_dir = run_dir / name
-        if not (training_base_dir / METRICS_FILE).exists() or not (training_base_dir / PREDICTIONS_FILE).exists():
+        metrics_path, predictions_path = training_base_dir / METRICS_FILE, training_base_dir / PREDICTIONS_FILE
+        if not metrics_path.exists() or not predictions_path.exists():
             logger.info("%s: incomplete outputs in %s, skip", name, training_base_dir)
             continue
-        frame = pd.read_parquet(training_base_dir / PREDICTIONS_FILE)
-        frames[name] = frame.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+        frames[name] = read_sorted_predictions(predictions_path)
     if not frames:
         raise FileNotFoundError(f"no complete training base outputs in {run_dir}")
     logger.info("predictions loaded: %d training bases (%s)", len(frames), ", ".join(frames))
@@ -296,8 +301,7 @@ def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> di
         if not path.exists():
             logger.warning("%s: no %s, train side empty", name, PREDICTIONS_TRAIN_FILE)
             continue
-        frame = pd.read_parquet(path)
-        frames_train[name] = frame.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
+        frames_train[name] = read_sorted_predictions(path)
     logger.info("train predictions loaded: %d of %d training bases", len(frames_train), len(frames))
     return frames_train
 
