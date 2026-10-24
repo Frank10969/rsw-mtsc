@@ -85,11 +85,10 @@ def parse_training_base_id(text: str) -> TrainingBase:
     if text == DHI_ID:
         return TrainingBase(LEVEL_DHI)
     parts = text.split("_")
-    dm_material, dlo_material, thickness_bin = "_".join(parts[1:]), "_".join(parts[1:-1]), parts[-1]
-    if parts[0] == DM_PREFIX and dm_material in MATERIAL_GROUPS:
-        return TrainingBase(LEVEL_DM, dm_material)
-    if parts[0] == DLO_PREFIX and dlo_material in MATERIAL_GROUPS and thickness_bin in THICKNESS_LABELS:
-        return TrainingBase(LEVEL_DLO, dlo_material, thickness_bin)
+    if parts[0] == DM_PREFIX and "_".join(parts[1:]) in MATERIAL_GROUPS:
+        return TrainingBase(LEVEL_DM, "_".join(parts[1:]))
+    if parts[0] == DLO_PREFIX and "_".join(parts[1:-1]) in MATERIAL_GROUPS and parts[-1] in THICKNESS_LABELS:
+        return TrainingBase(LEVEL_DLO, "_".join(parts[1:-1]), parts[-1])
     raise ValueError(f"unknown training base {text!r}: {[training_base_id(b) for b in all_bases()]}")
 
 
