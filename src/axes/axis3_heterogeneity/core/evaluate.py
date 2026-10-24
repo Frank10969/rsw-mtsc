@@ -266,7 +266,18 @@ def paired_record(
 
 
 def read_sorted_predictions(path: Path) -> pd.DataFrame:
-    """Read a prediction table sorted by sample id."""
+    """Read a prediction table sorted by sample id.
+
+    Parameters
+    ----------
+    path : Path
+        Parquet file with one prediction row per sample.
+
+    Returns
+    -------
+    DataFrame
+        Predictions sorted by sample id with a fresh index.
+    """
     return pd.read_parquet(path).sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
 
 
@@ -307,7 +318,20 @@ def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> di
 
 
 def names_at_level(frames: dict[str, pd.DataFrame], level: str) -> list[str]:
-    """Return the training base ids of ``frames`` at ``level``, in input order."""
+    """Return the training base ids of ``frames`` at ``level``, in input order.
+
+    Parameters
+    ----------
+    frames : dict of str to DataFrame
+        Predictions keyed by training base id.
+    level : {"D-HI", "D-M", "D-LO"}
+        Heterogeneity level to select.
+
+    Returns
+    -------
+    list of str
+        Training base ids at ``level``.
+    """
     return [name for name in frames if parse_training_base_id(name).level == level]
 
 

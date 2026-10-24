@@ -379,7 +379,17 @@ def sweep_stale_containers() -> None:
 def stop_docker_client(process: subprocess.Popen, container: str) -> int:
     """Kill the container, then the docker client, and return the exit code.
 
-    Returns ``-SIGKILL`` if the client outlives both kills.
+    Parameters
+    ----------
+    process : subprocess.Popen
+        Running ``docker run`` client of the cell.
+    container : str
+        Name of the cell container.
+
+    Returns
+    -------
+    int
+        Exit code of the client, or ``-SIGKILL`` if the client outlives both kills.
     """
     docker_kill(container)
     try:
