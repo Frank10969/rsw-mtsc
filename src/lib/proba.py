@@ -28,7 +28,7 @@ def softmax(scores: NDArray[Any]) -> NDArray[Any]:
 def scores_to_proba(classifier: Any, X: NDArray[Any]) -> NDArray[Any] | None:
     """Return ``predict_proba`` output, else the softmax of ``decision_function``.
 
-    Each failing method triggers a warning; None means neither method worked.
+    Each failing method triggers a warning. None means neither method worked.
     """
     if hasattr(classifier, "predict_proba"):
         try:

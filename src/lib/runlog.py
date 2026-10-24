@@ -28,7 +28,7 @@ def log_rss(label: str) -> None:
 
 
 def malloc_trim() -> None:
-    """Return freed heap memory to the OS via glibc; no-op without glibc."""
+    """Return freed heap memory to the OS via glibc, a no-op without glibc."""
     try:
         import ctypes
 

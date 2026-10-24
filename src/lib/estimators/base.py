@@ -39,7 +39,7 @@ class BaseTSCEstimator(ClassifierMixin, BaseEstimator, ABC):  # type: ignore[mis
 
     @property
     def supports_sample_weight(self) -> bool:
-        """True if ``fit_model`` uses ``sample_weight``; False by default."""
+        """Return True if ``fit_model`` uses ``sample_weight``, False by default."""
         return False
 
     def prepare_features(self, X: NDArray[Any]) -> Any:
@@ -56,11 +56,11 @@ class BaseTSCEstimator(ClassifierMixin, BaseEstimator, ABC):  # type: ignore[mis
         ----------
         X : array-like
             Training input, of shape (n_samples, n_channels, n_timepoints) for time
-            series models; passed through ``prepare_features``.
+            series models. Passed through ``prepare_features``.
         y : ndarray of shape (n_samples,)
             Class labels.
         sample_weight : ndarray of shape (n_samples,), default=None
-            Per-sample weights; ignored with a warning if unsupported.
+            Per-sample weights. Ignored with a warning if unsupported.
 
         Returns
         -------

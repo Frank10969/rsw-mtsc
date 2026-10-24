@@ -35,7 +35,7 @@ def get_catch22_feature_names(
     Parameters
     ----------
     channel_names : list of str, default=None
-        Channel prefixes; None uses ``ch0``, ``ch1``, ... for ``n_channels``.
+        Channel prefixes. None uses ``ch0``, ``ch1``, ... for ``n_channels``.
     n_channels : int, default=1
         Used only when ``channel_names`` is None.
     """
@@ -51,7 +51,7 @@ def get_catch22_feature_names(
 def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> tuple[int, NDArray[Any]]:
     """Return the catch22 features of one sample.
 
-    Non-finite inputs and outputs are replaced by 0; a channel whose extraction
+    Non-finite inputs and outputs are replaced by 0. A channel whose extraction
     fails keeps all-zero features.
 
     Parameters
@@ -95,11 +95,11 @@ def extract_catch22(
     Parameters
     ----------
     X : ndarray of shape (n_samples, n_channels, n_timepoints)
-        Series; a 2-D array of shape (n_samples, n_timepoints) is one channel.
+        Series. A 2-D array of shape (n_samples, n_timepoints) is one channel.
     channel_names : list of str, default=None
-        Feature name prefixes; None uses ``ch0``, ``ch1``, ...
+        Feature name prefixes. None uses ``ch0``, ``ch1``, ...
     n_jobs : int, default=-1
-        Joblib workers; -1 uses all cores.
+        Joblib workers. -1 uses all cores.
     progress_desc : str, default="Catch22"
         Progress bar label.
 

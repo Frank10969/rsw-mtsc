@@ -124,7 +124,7 @@ def classes_after_drop(dropped: Sequence[str] | None) -> tuple[str, ...]:
 
 
 def run_dir_tag(classes: Sequence[str]) -> str:
-    """Return the run folder tag of the dropped classes; empty if none."""
+    """Return the run folder tag of the dropped classes, or "" if none."""
     dropped = [name for name in FOUR_CLASSES if name not in classes]
     if not dropped:
         return ""
@@ -210,9 +210,9 @@ def load_base_split(
     ctx : LoadContext
         Cut, seed, catch22 jobs and feature space.
     n_rows : int or None
-        Size of a random subsample; None keeps all manifest rows.
+        Size of a random subsample. None keeps all manifest rows.
     restrict_ids : set of str, default=None
-        Keep exactly these sample ids, ignoring ``n_rows``; None applies no restriction.
+        Keep exactly these sample ids, ignoring ``n_rows``. None applies no restriction.
     classes : sequence of str, default=FOUR_CLASSES
         Rows of other classes are removed after loading.
     rows_removed_by_class : dict, default=None
@@ -318,7 +318,7 @@ def predict_train_side(
     Returns
     -------
     train_block : dict
-        Train metrics, row count and prediction time; class counts under ``class_counts``.
+        Train metrics, row count and prediction time. Class counts under ``class_counts``.
     predictions : DataFrame
         Train predictions.
     """
@@ -380,7 +380,7 @@ def fit_predict(
     fit_mode : str
         TabPFN fit mode.
     train_sample_ids : ndarray of shape (n_train,), default=None
-        Sample ids of the train rows; None skips the train side prediction.
+        Sample ids of the train rows. None skips the train side prediction.
     classes : sequence of str, default=FOUR_CLASSES
         Classes scored by the aggregate metrics.
 
@@ -507,9 +507,9 @@ def load_training_base_frames(
     ctx : LoadContext
         Cut, seed, catch22 jobs and feature space.
     n_train_rows : int or None
-        Size of a random train subsample; None keeps all train rows.
+        Size of a random train subsample. None keeps all train rows.
     train_restrict_ids : set of str, default=None
-        Keep exactly these train sample ids, ignoring ``n_train_rows``; None applies no restriction.
+        Keep exactly these train sample ids, ignoring ``n_train_rows``. None applies no restriction.
     classes : sequence of str, default=FOUR_CLASSES
         Rows of other classes are removed from both sides.
 
@@ -591,19 +591,19 @@ def run_base(
     out_dir : Path
         Output folder of this training base.
     n_train_rows : int or None
-        Size of a random train subsample; None keeps all train rows.
+        Size of a random train subsample. None keeps all train rows.
     n_jobs : int
         Joblib workers of the catch22 extraction.
     fit_mode : str
         TabPFN fit mode.
     feature_space : {"full", "catch22"}
-        Feature space; baselines ignore it.
+        Feature space. Baselines ignore it.
     train_restrict_ids : set of str, default=None
-        Keep exactly these train sample ids, ignoring ``n_train_rows``; None applies no restriction.
+        Keep exactly these train sample ids, ignoring ``n_train_rows``. None applies no restriction.
     predict_train : bool, default=False
-        Also predict the train side; TabPFN only.
+        Also predict the train side. TabPFN only.
     classes : sequence of str, default=FOUR_CLASSES
-        Classes kept in train and test; baselines need all classes.
+        Classes kept in train and test. Baselines need all classes.
     estimator : str, default=TABPFN_ESTIMATOR
         ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
 

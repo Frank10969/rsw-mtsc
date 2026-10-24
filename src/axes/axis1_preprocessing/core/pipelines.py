@@ -75,19 +75,19 @@ def transform_train_test(
     X_test : ndarray of shape (n_test, n_channels, n_timepoints)
         Test series.
     point_train : ndarray of shape (n_train,)
-        Welding point id per train weld; read only by the point-wise pipelines.
+        Welding point id per train weld. Read only by the point-wise pipelines.
     point_test : ndarray of shape (n_test,)
-        Welding point id per test weld; read only by the point-wise pipelines.
+        Welding point id per test weld. Read only by the point-wise pipelines.
 
     Returns
     -------
     X_train_t : ndarray of shape (n_train, n_channels, n_timepoints_out)
-        Transformed train series; the ``main_*`` pipelines shorten the time axis.
+        Transformed train series. The ``main_*`` pipelines shorten the time axis.
     X_test_t : ndarray of shape (n_test, n_channels, n_timepoints_out)
         Transformed test series.
     aux : dict
         For the point-wise pipelines, count and fraction of test welds whose point has no train
-        statistics; empty otherwise.
+        statistics. Empty otherwise.
 
     Raises
     ------
@@ -99,7 +99,7 @@ def transform_train_test(
         raise ValueError(f"Unknown pipeline {pipeline_id!r}")
     transformer = factory()
     if pipeline_id in POINT_PIPELINES:
-        # Statistics come from train points only; unseen test points fall back to the global scaler.
+        # Statistics come from train points only. Unseen test points fall back to the global scaler.
         transformer.fit(X_train, point_train)
         return (
             transformer.transform(X_train, point_train),
@@ -123,9 +123,9 @@ def make_estimator(model: str, seed: int, use_gpu: bool = True, pasting_batch_ro
     seed : int
         Random state of the estimator.
     use_gpu : bool, default=True
-        Fit QUANT on the GPU; ignored for MiniRocket.
+        Fit QUANT on the GPU. Ignored for MiniRocket.
     pasting_batch_rows : int, default=None
-        Rows per pasting batch for QUANT; None fits one classifier on all rows. Ignored for MiniRocket.
+        Rows per pasting batch for QUANT. None fits one classifier on all rows. Ignored for MiniRocket.
 
     Returns
     -------
@@ -176,7 +176,7 @@ def collect_pipeline_stats(
     mean_by_pipeline : dict of (str, str) to float
         Metric value per (trim level, norm level).
     std_by_pipeline : dict of (str, str) to float
-        Seed std per cell; 0.0 where the record has none.
+        Seed std per cell. 0.0 where the record has none.
     """
     mean_by_pipeline: dict[tuple[str, str], float] = {}
     std_by_pipeline: dict[tuple[str, str], float] = {}
@@ -203,7 +203,7 @@ def trim_main_effect(
 ) -> dict[str, float]:
     """Return the MAIN-minus-pad trim effect averaged over norm levels.
 
-    The result has keys ``"effect"`` and ``"noise"``; the noise is the RMS seed std of all cells involved.
+    The result has keys ``"effect"`` and ``"noise"``. The noise is the RMS seed std of all cells involved.
     """
     trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]
     effect = float(np.mean([mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in trim_pairs]))

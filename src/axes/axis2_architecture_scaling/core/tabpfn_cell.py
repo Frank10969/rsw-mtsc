@@ -55,7 +55,7 @@ def get_or_extract_catch22(
     X : ndarray of shape (n_cases, n_channels, n_timepoints)
         Cases.
     cache_path : str or Path
-        Cache archive; a cache whose row count differs from ``len(X)`` is rebuilt.
+        Cache archive. A cache whose row count differs from ``len(X)`` is rebuilt.
     channel_names : list of str
         Channel names used in the feature names.
     progress_desc : str, default="Catch22"
@@ -101,7 +101,7 @@ def category_levels(features: pd.DataFrame) -> dict[str, list]:
 def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.DataFrame:
     """Encode categoricals as float codes and nullable dtypes as float64.
 
-    ``levels`` come from training; levels unseen there become NaN.
+    ``levels`` come from training. Levels unseen there become NaN.
     """
     out = features.copy()
     for column, categories in levels.items():
@@ -190,7 +190,7 @@ class TabPFNCellEstimator:
     def features_for(self, X: np.ndarray) -> pd.DataFrame:
         """Return the features of ``X``.
 
-        The training tensor itself returns the cached training features; any other ``X`` must be the test split.
+        The training tensor itself returns the cached training features. Any other ``X`` must be the test split.
         """
         if X is self.fit_X:
             return self.fit_features

@@ -68,7 +68,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         return result.reshape(result.shape[0], result.shape[1] * result.shape[2])
 
     def find_quantiles_gpu(self, X: torch_types.Tensor) -> torch_types.Tensor:
-        """Return interval quantiles; every second one has the interval mean removed."""
+        """Return interval quantiles, every second one minus its interval mean."""
         import torch
 
         n = X.shape[-1]

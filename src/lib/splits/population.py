@@ -131,7 +131,7 @@ def load_population(path: Path | None = None, refresh: bool = False) -> pd.DataF
     Parameters
     ----------
     path : Path, default=None
-        Cache file; None uses ``cache_path()``.
+        Cache file. None uses ``cache_path()``.
     refresh : bool, default=False
         Rebuild even if the cache exists.
 

@@ -85,7 +85,7 @@ def effective_feature_space(estimator: str, feature_space: str) -> str:
 
 
 def restore_prior_record(entry: object) -> TrainingBaseRecord | None:
-    """Rebuild a record from a run status entry; None if the entry is unusable."""
+    """Rebuild a record from a run status entry, or None if it is unusable."""
     if not isinstance(entry, dict):
         return None
     try:
@@ -126,7 +126,7 @@ def resolve_training_base_action(
     should_run : bool
         True if the base has no metrics, ``force`` is set, or its recorded status is not ok.
     prior : TrainingBaseRecord or None
-        Record to keep for a skipped base; None if the base runs.
+        Record to keep for a skipped base. None if the base runs.
     """
     metrics_path = out_dir / METRICS_FILE
     if force or not metrics_path.exists():
@@ -222,23 +222,23 @@ def run_experiment(
     cut : str, default=GLOBAL_CUT
         Thickness cut, a key of ``CUTS``.
     feature_space : {"full", "catch22"}, default="full"
-        Feature space; baselines use none.
+        Feature space. Baselines use none.
     seed : int, default=RANDOM_STATE
         Seed of TabPFN and subsampling.
     run_dir : str or Path, default=None
-        Run folder; None uses the dated default folder of the estimator.
+        Run folder. None uses the dated default folder of the estimator.
     force : bool, default=False
         Rerun bases already marked ok.
     fit_mode : str, default=TABPFN_ICL_FIT_MODE
         TabPFN fit mode.
     n_jobs : int, default=-1
-        Joblib workers of the catch22 extraction; -1 uses all cores.
+        Joblib workers of the catch22 extraction. -1 uses all cores.
     predict_train : bool, default=False
         Also predict the train side.
     estimator : str, default=TABPFN_ESTIMATOR
         ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
     run_base_fn : callable, default=run_base
-        Fits one training base; takes the arguments of ``run_base``.
+        Fits one training base. Takes the arguments of ``run_base``.
 
     Returns
     -------

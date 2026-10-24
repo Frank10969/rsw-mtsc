@@ -31,7 +31,7 @@ def scaling_curve_frame(metric_table: pd.DataFrame, metric: str) -> pd.DataFrame
     metric_table : DataFrame
         Long table with ``model`` and ``train_size`` columns.
     metric : str
-        Column to pivot; a missing column yields NaN values.
+        Column to pivot. A missing column yields NaN values.
 
     Returns
     -------

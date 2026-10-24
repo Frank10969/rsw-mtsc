@@ -66,9 +66,9 @@ class TrainingBase(NamedTuple):
     level : {"D-HI", "D-M", "D-LO"}
         Heterogeneity level.
     material : str, default=None
-        Material group; None for D-HI.
+        Material group. None for D-HI.
     thickness_bin : str, default=None
-        Thickness bin; None except for D-LO.
+        Thickness bin. None except for D-LO.
     """
 
     level: str
@@ -91,7 +91,7 @@ def training_base_id(base: TrainingBase) -> str:
 def base_split_path(base: TrainingBase, split: str, cut: str) -> Path:
     """Return the parquet file holding the given split side of a training base.
 
-    D-LO bases read both sides from one pool file; the manifest selects the rows.
+    D-LO bases read both sides from one pool file. The manifest selects the rows.
     """
     if base.level == LEVEL_DHI:
         return cut_dir(cut, DHI_KIND) / f"{split}.parquet"
@@ -143,13 +143,13 @@ class SideRows(NamedTuple):
     path : Path
         Source parquet file.
     keep : ndarray of int or None
-        Selected row positions; None selects all rows.
+        Selected row positions. None selects all rows.
     n_total : int
         Row count of the source file.
     subsampled : bool
         Whether the selection is a subsample or a sample id restriction.
     ids_digest : str or None
-        Digest of the restricting sample ids; None without restriction.
+        Digest of the restricting sample ids. None without restriction.
     """
 
     path: Path
@@ -173,11 +173,11 @@ def select_side_rows(
     cut : str
         Thickness cut, a key of ``CUTS``.
     n_rows : int or None
-        Size of a random subsample; None keeps all manifest rows.
+        Size of a random subsample. None keeps all manifest rows.
     seed : int
         Seed of the subsample.
     restrict_ids : set of str or None
-        Keep exactly these sample ids, ignoring the manifest and ``n_rows``; None applies no restriction.
+        Keep exactly these sample ids, ignoring the manifest and ``n_rows``. None applies no restriction.
 
     Returns
     -------
@@ -210,7 +210,7 @@ def confusion_metrics(
     y_pred : ndarray of shape (n_test,)
         Predicted class codes.
     classes : sequence of str, default=FOUR_CLASSES
-        Classes of the run; aggregate metrics use only these rows and columns.
+        Classes of the run. Aggregate metrics use only these rows and columns.
 
     Returns
     -------
@@ -295,7 +295,7 @@ def write_training_base_artifacts(
     Parameters
     ----------
     out_dir : Path
-        Output folder; created if missing.
+        Output folder. Created if missing.
     predictions : DataFrame
         Test predictions.
     manifest : dict
@@ -303,9 +303,9 @@ def write_training_base_artifacts(
     metrics : dict
         Metrics written to the metrics file.
     context : tuple of (DataFrame, ndarray), default=None
-        Train features and labels saved as a compressed npz; None skips the file.
+        Train features and labels saved as a compressed npz. None skips the file.
     predictions_train : DataFrame, default=None
-        Train side predictions; None skips the file.
+        Train side predictions. None skips the file.
     context_file : str, default=TABPFN_ICL_ARTIFACT_FILE
         File name of the train context.
     """

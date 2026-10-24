@@ -47,7 +47,7 @@ def pipeline_metrics(
     y_proba_test : ndarray of shape (n_test, n_classes)
         Test class probabilities for ROC AUC.
     classes_raw : ndarray of shape (n_classes,)
-        Class names; labels are integer codes into this array.
+        Class names. Labels are integer codes into this array.
 
     Returns
     -------
@@ -84,7 +84,7 @@ def aggregate_seed_metrics(per_seed: list[dict[str, Any]], seeds: tuple[int, ...
 
     Non-metric fields come from the first record. Each key in ``SEED_AGG_KEYS``
     holds the mean over seeds and gets ``_mean`` and ``_std`` (population std)
-    companions; ``per_seed`` keeps the individual values.
+    companions. ``per_seed`` keeps the individual values.
 
     Parameters
     ----------

@@ -85,7 +85,7 @@ def create_axis2_val(
     """Draw the external validation set from the frozen training split.
 
     A class-proportional block of ``exclude_size`` positions is reserved for
-    training; validation is drawn class-proportionally from the rest. An existing
+    training. Validation is drawn class-proportionally from the rest. An existing
     validation file is reused, while ``CLASS_DISTRIBUTION_FILE`` is rewritten.
 
     Parameters

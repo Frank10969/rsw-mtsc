@@ -40,7 +40,7 @@ class PointMajorityCellEstimator:
         # Identity check: other input than the training tensor is the test split.
         """Return the point of each case in ``X``.
 
-        The training tensor itself reads training metadata; any other ``X`` must be the test split.
+        The training tensor itself reads training metadata. Any other ``X`` must be the test split.
         """
         train_side = X is self.fit_X
         meta = (

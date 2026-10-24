@@ -36,7 +36,7 @@ def axis2_subsample_dir(output_dir: Path) -> Path:
 
 
 def subsample_npz_path(train_size: int, output_dir: Path | None = None) -> Path:
-    """Return the npz file of one subsample size; None uses the default root."""
+    """Return the subsample npz file of one size under ``output_dir`` or the default."""
     root = axis2_output_dir() if output_dir is None else Path(output_dir)
     return size_dir(axis2_subsample_dir(root), train_size) / SUBSAMPLE_FILE
 
@@ -155,7 +155,7 @@ def create_axis2_subsamples(
     """Draw nested subsamples from the training pool and write them to disk.
 
     The pool is the frozen training split without the validation positions. The
-    largest size keeps all Critical Error samples of the pool; each smaller size
+    largest size keeps all Critical Error samples of the pool. Each smaller size
     is a class-proportional subsample of the next larger one. Existing npz files
     are not overwritten, while ``CLASS_DISTRIBUTION_FILE`` is rewritten.
 

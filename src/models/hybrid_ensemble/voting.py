@@ -47,7 +47,7 @@ def votes_to_proba(predictions: np.ndarray, classes: np.ndarray) -> np.ndarray:
     Returns
     -------
     ndarray of shape (n_samples, n_classes)
-        Vote fractions; rows sum to one if every label is in ``classes``.
+        Vote fractions. Rows sum to one if every label is in ``classes``.
     """
     predictions = np.asarray(predictions)
     classes = np.asarray(classes)

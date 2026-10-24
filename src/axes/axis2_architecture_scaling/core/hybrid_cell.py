@@ -169,7 +169,7 @@ class HybridCellEstimator:
     context : CellContext
         Supplies the training and test metadata.
     known_tensors : KnownTensorViews, default=None
-        Map shared with the channel learners; None creates an empty one.
+        Map shared with the channel learners. None creates an empty one.
 
     Attributes
     ----------

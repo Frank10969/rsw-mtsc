@@ -48,7 +48,7 @@ def proportional_subsample(train_idx: NDArray[Any], y: NDArray[Any], size: int, 
     y : ndarray
         Labels, indexed by ``train_idx``.
     size : int
-        Target size; ``size >= len(train_idx)`` returns ``train_idx`` unchanged.
+        Target size. ``size >= len(train_idx)`` returns ``train_idx`` unchanged.
     seed : int
         Seed of the random draw within each class.
 

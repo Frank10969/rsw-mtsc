@@ -62,7 +62,7 @@ class AdditiveWriteError(RuntimeError):
 def check_extends(old: Any, new: Any, where: str) -> None:
     """Raise unless ``new`` contains ``old`` unchanged.
 
-    Dicts in ``new`` may add keys; lists must keep their length; leaves must be equal.
+    Dicts in ``new`` may add keys. Lists must keep their length. Leaves must be equal.
 
     Parameters
     ----------
@@ -175,7 +175,7 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
     Parameters
     ----------
     metric : {"f1_macro", "balanced_accuracy", "mcc"}
-        Metric name; any other value also yields MCC.
+        Metric name. Any other value also yields MCC.
     y_true : ndarray of shape (n_samples,)
         True label codes.
     y_pred : ndarray of shape (n_samples,)
@@ -184,7 +184,7 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
     Returns
     -------
     score : float
-        Metric value; macro F1 counts undefined class scores as 0.
+        Metric value. Macro F1 counts undefined class scores as 0.
     """
     if metric == "f1_macro":
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
@@ -209,7 +209,7 @@ def seed_record(
     pred_test : ndarray of shape (n_test,)
         Predicted test label codes.
     n_classes : int
-        Number of classes; sets the confusion matrix size.
+        Number of classes. Sets the confusion matrix size.
 
     Returns
     -------
@@ -236,7 +236,7 @@ def extend_record(record: dict[str, Any], reruns: list[dict[str, Any]]) -> dict[
     Parameters
     ----------
     record : dict
-        Stored pipeline record with a ``"per_seed"`` list; left unchanged.
+        Stored pipeline record with a ``"per_seed"`` list. Left unchanged.
     reruns : list of dict
         Output of ``seed_record`` per seed, in the order of ``record["per_seed"]``.
 
@@ -310,7 +310,7 @@ class Manifest:
     Parameters
     ----------
     path : Path
-        Manifest file; loaded if it exists.
+        Manifest file. Loaded if it exists.
 
     Attributes
     ----------
@@ -350,7 +350,7 @@ def prepare_pipeline(
     aux : dict
         Pipeline diagnostics, see ``transform_train_test``.
     pipeline_spill : Path
-        Spill file of ``X_test_t``; absent if the transform already returned a memmap. The caller deletes it.
+        Spill file of ``X_test_t``. Absent if the transform already returned a memmap. The caller deletes it.
     """
     X_train_t, X_test_t, aux = transform_train_test(
         pipeline_id, inputs["X_train"], inputs["X_test"], inputs["point_train"], inputs["point_test"]

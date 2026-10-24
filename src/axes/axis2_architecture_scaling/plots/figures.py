@@ -76,7 +76,7 @@ def draw_metric_grid(
     title : str
         Panel title.
     limits : tuple of (float, float), default=None
-        Color range ``(vmin, vmax)``; None scales to the data.
+        Color range ``(vmin, vmax)``. None scales to the data.
 
     Returns
     -------
@@ -129,7 +129,7 @@ def plot_comparison(
     train_size : int
         Train size shown in the title.
     save_path : str or Path, default=None
-        Output file; None does not save.
+        Output file. None does not save.
     panels : tuple of (str, str), default=COMPARISON_PANELS
         ``(column, title)`` per panel.
     basis : str, default=""
@@ -171,7 +171,7 @@ class FigureSpec:
     Parameters
     ----------
     name : str
-        File stem; contains ``{size}`` when ``per_size`` is set.
+        File stem. Contains ``{size}`` when ``per_size`` is set.
     draw : callable
         Takes the metric table and save path, returns the figure.
     per_size : bool, default=False
@@ -275,7 +275,7 @@ def family_colors(models: list[str]) -> list[str]:
 
 
 def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path) -> None:
-    """Draw all registered figures into the run's plot folder; log failures."""
+    """Draw all registered figures into the run's plot folder and log failures."""
     plots_dir = run_dir / PLOTS_DIR
     plots_dir.mkdir(parents=True, exist_ok=True)
     for spec in figure_registry():

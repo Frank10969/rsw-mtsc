@@ -61,7 +61,7 @@ def default_run_dir() -> Path:
 
 
 def load_run_status(status_path: Path) -> dict:
-    """Load the run status file; empty dict if missing or not a mapping."""
+    """Load the run status file, or an empty dict if missing or not a mapping."""
     data = read_json(status_path, default={})
     return data if isinstance(data, dict) else {}
 

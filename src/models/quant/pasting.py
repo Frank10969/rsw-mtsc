@@ -47,7 +47,7 @@ def stratified_row_batches(y: NDArray[Any], batch_rows: int, random_state: int) 
     -------
     list of ndarray
         Row indices per batch. The batch count is capped by the smallest class size so that every
-        batch holds every class; a single batch holds all rows.
+        batch holds every class. A single batch holds all rows.
     """
     n = y.shape[0]
     if batch_rows >= n:
@@ -72,7 +72,7 @@ class PastingQuantClassifier:
     random_state : int
         Seed of the batch split and the trees.
     class_weight : str, dict or None
-        Any string means balanced weights computed on all rows; None means no weights.
+        Any string means balanced weights computed on all rows. None means no weights.
     use_gpu : bool
         Compute the QUANT transform on a torch device.
     batch_rows : int
@@ -163,7 +163,7 @@ class PastingQuantClassifier:
             self.random_state,
         )
 
-        # warm_start keeps earlier trees; each fit adds k trees grown on this batch only.
+        # warm_start keeps earlier trees. Each fit adds k trees grown on this batch only.
         batches = stratified_row_batches(y, self.batch_rows, self.random_state)
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)

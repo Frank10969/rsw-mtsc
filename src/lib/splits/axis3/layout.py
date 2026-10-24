@@ -57,7 +57,7 @@ def require_factory_files() -> None:
 def cut_dir(cut: str, kind: str) -> Path:
     """Return the directory of one cut and kind.
 
-    ``cut`` is a key of ``CUTS``; ``kind`` is ``"pools"``, ``"splits"``, ``"dm"``
+    ``cut`` is a key of ``CUTS``. ``kind`` is ``"pools"``, ``"splits"``, ``"dm"``
     or ``"dhi"``.
     """
     return axis3_dir() / cut / kind

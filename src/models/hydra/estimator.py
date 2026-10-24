@@ -26,7 +26,7 @@ class HydraEstimator(BaseTSCEstimator):
     n_jobs : int, default=1
         Parallel jobs of the transform.
     class_weight : {None, "balanced"}, default=None
-        Row weighting of the ridge head; other values raise ``ValueError`` in ``fit``.
+        Row weighting of the ridge head. Other values raise ``ValueError`` in ``fit``.
 
     Attributes
     ----------
@@ -55,7 +55,7 @@ class HydraEstimator(BaseTSCEstimator):
 
     @property
     def supports_sample_weight(self) -> bool:
-        """Return False; the ridge head uses class weights only."""
+        """Return False because the ridge head uses class weights only."""
         return False
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:

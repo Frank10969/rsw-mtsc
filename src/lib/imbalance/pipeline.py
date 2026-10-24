@@ -51,7 +51,7 @@ class CcvP2pApplied(NamedTuple):
 def fit_ccv_p2p(estimator: Any, X_val: NDArray[Any], y_val: NDArray[Any]) -> CcvP2pFitted:
     """Fit temperature calibration and reference priors on validation data.
 
-    The estimator stays frozen; only the temperature is fitted on ``X_val``.
+    The estimator stays frozen. Only the temperature is fitted on ``X_val``.
 
     Parameters
     ----------

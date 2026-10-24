@@ -16,7 +16,7 @@ def write_run_files(
     Parameters
     ----------
     results : list of dict
-        One metric record per pipeline; the first supplies ``"n_train"`` and ``"n_test"``.
+        One metric record per pipeline. The first supplies ``"n_train"`` and ``"n_test"``.
     train_size : int
         Requested train subsample size.
     dataset : str

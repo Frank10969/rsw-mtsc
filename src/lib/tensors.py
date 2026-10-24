@@ -18,7 +18,7 @@ logger = get_logger(__name__)
 def normalize_series(series: NDArray[Any], norm_type: str | None) -> NDArray[Any]:
     """Scale one series by ``norm_type``.
 
-    ``"z-norm"`` and ``"min-max"`` are supported; any other value returns
+    ``"z-norm"`` and ``"min-max"`` are supported. Any other value returns
     ``series`` unchanged.
     """
     if norm_type == "z-norm":
@@ -51,7 +51,7 @@ def build_tensor(
     Parameters
     ----------
     df : DataFrame
-        One row per sample; each channel cell holds a 1-D series.
+        One row per sample. Each channel cell holds a 1-D series.
     channel_columns : list of str
         Columns in channel order.
     target_len : int
@@ -85,7 +85,7 @@ def build_tensor(
 def convert_to_3d_array(df: pd.DataFrame, feature_columns: list[str], norm_type: str | None = None) -> NDArray[Any]:
     """Stack signal columns into a float32 3-D array with optional scaling.
 
-    The first series of ``feature_columns[0]`` sets the length; other series are
+    The first series of ``feature_columns[0]`` sets the length. Other series are
     zero-padded or truncated to it. ``norm_type`` is passed to
     ``normalize_series``.
     """
@@ -113,7 +113,7 @@ def validate_and_convert_series(series_data: NDArray[Any] | list[Any]) -> NDArra
 def apply_znorm_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any] | list[Any]:
     """Z-normalize one series.
 
-    Constant series become zeros; empty or non-array input is returned unchanged.
+    Constant series become zeros. Empty or non-array input is returned unchanged.
     """
     series_array = validate_and_convert_series(series_data)
     if series_array is None:
@@ -126,7 +126,7 @@ def apply_znorm_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any]
 def apply_minmax_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any] | list[Any]:
     """Scale one series to [0, 1].
 
-    Constant series become zeros; empty or non-array input is returned unchanged.
+    Constant series become zeros. Empty or non-array input is returned unchanged.
     """
     series_array = validate_and_convert_series(series_data)
     if series_array is None:
@@ -146,7 +146,7 @@ class TimeSeriesScaler:
     Attributes
     ----------
     scalers : list of StandardScaler or None
-        One scaler per channel; None before ``fit``.
+        One scaler per channel. None before ``fit``.
     n_channels : int or None
         Number of channels seen in ``fit``.
     """

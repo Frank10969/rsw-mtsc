@@ -796,9 +796,9 @@ def run_comparison(
     run_dir : str or Path
         Run folder, side b.
     reference_dir : str or Path
-        Reference run folder, side a; read only.
+        Reference run folder, side a. Read only.
     out_dir : str or Path, default=None
-        Pooled output folder; None uses the pooled subfolder of ``run_dir``.
+        Pooled output folder. None uses the pooled subfolder of ``run_dir``.
     inference : InferenceSettings, default=InferenceSettings()
         Alpha, bootstrap resamples and seed.
 
@@ -850,11 +850,11 @@ def run_evaluation(
     run_dir : str or Path
         Run folder with one subfolder per training base.
     out_dir : str or Path, default=None
-        Output folder; None uses the pooled subfolder of ``run_dir``.
+        Output folder. None uses the pooled subfolder of ``run_dir``.
     inference : InferenceSettings, default=InferenceSettings()
         Alpha, bootstrap resamples and seed.
     reference_dir : str or Path, default=None
-        Reference run for a paired run comparison; None skips it.
+        Reference run for a paired run comparison. None skips it.
 
     Returns
     -------

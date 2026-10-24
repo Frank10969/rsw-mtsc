@@ -31,7 +31,7 @@ def get_metadata_features_for_tabpfn(
         Time-series columns, excluded.
     config : dict, default=None
         Optional keys ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``. None loads the
-        default exclusions; an empty dict adds no exclusions.
+        default exclusions. An empty dict adds no exclusions.
 
     Returns
     -------

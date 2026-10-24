@@ -31,7 +31,7 @@ MANIFEST_PACKAGES = (
 
 
 def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
-    """Return the installed version per package; None if it is not installed."""
+    """Return the installed version per package, or None if not installed."""
     versions: dict[str, str | None] = {}
     for package in packages:
         try:
@@ -42,7 +42,7 @@ def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
 
 
 def git_revision() -> dict[str, Any]:
-    """Return HEAD commit and clean flag of the work tree; None if git fails."""
+    """Return HEAD commit and clean flag of the work tree, or None if git fails."""
     repo_dir = Path(__file__).resolve().parent
     try:
         sha = subprocess.run(
@@ -74,7 +74,7 @@ def loky_executor() -> Any:
 
 
 def reap_parallel_workers() -> None:
-    """Shut down the loky workers; a failure is only logged."""
+    """Shut down the loky workers and only log a failure."""
     try:
         loky_executor().shutdown(wait=True, kill_workers=True)
     except Exception as exc:
@@ -112,7 +112,7 @@ def torch_cuda_peak(counter: str) -> float | None:
     Returns
     -------
     value : float or None
-        Counter in MB; None if torch is not imported, CUDA is unavailable or the counter is zero.
+        Counter in MB. None if torch is not imported, CUDA is unavailable or the counter is zero.
     """
     torch = sys.modules.get("torch")
     if torch is None or not torch.cuda.is_available():
@@ -124,7 +124,7 @@ def torch_cuda_peak(counter: str) -> float | None:
 def peak_vram_mb() -> float | None:
     """Return the peak GPU memory in MB from torch, else TensorFlow, else None.
 
-    Only frameworks that are already imported are read; TensorFlow reports device ``GPU:0``.
+    Only frameworks that are already imported are read. TensorFlow reports device ``GPU:0``.
     """
     allocated = torch_cuda_peak("max_memory_allocated")
     if allocated is not None:

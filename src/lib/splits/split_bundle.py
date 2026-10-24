@@ -72,7 +72,7 @@ class SplitBundle:
     classes_raw : ndarray of shape (n_classes,)
         Class names.
     meta_train, meta_test : DataFrame, default=None
-        Per-sample metadata; None if not stored.
+        Per-sample metadata. None if not stored.
     """
 
     dataset_name: str
@@ -117,18 +117,18 @@ def materialize_channels(
     """Write signal columns into a float32 memmap, one column at a time.
 
     Each column is popped from ``df`` after use to keep peak memory low. A series
-    starts after ``pre_pad_per_col[column]`` zeros; the rest of the row stays 0.
+    starts after ``pre_pad_per_col[column]`` zeros. The rest of the row stays 0.
 
     Parameters
     ----------
     df : DataFrame
-        Rows to convert; the channel columns are removed in place.
+        Rows to convert. The channel columns are removed in place.
     channel_columns : list of str
         Columns in channel order.
     target_length : int
         Output length per channel.
     pre_pad_per_col : dict of str to int
-        Leading zeros per column; absent columns get none.
+        Leading zeros per column. Absent columns get none.
     memmap_path : Path
         File backing the memmap.
 
@@ -184,7 +184,7 @@ def save_split_bundle(split_dir: Path, bundle: SplitBundle, split_meta: dict[str
     """Write the bundle as train and test npz files plus metadata.
 
     ``split_meta`` is stored as JSON with the dataset name, class names and
-    ``BUNDLE_SCHEMA_VERSION``; metadata frames go to parquet if present.
+    ``BUNDLE_SCHEMA_VERSION``. Metadata frames go to parquet if present.
     """
     split_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(

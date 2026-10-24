@@ -32,7 +32,7 @@ def plot_confusion_matrix(
     title_suffix : str, default=""
         Appended to both panel titles.
     save_path : str, default=None
-        Output file; None shows the figure instead.
+        Output file. None shows the figure instead.
     """
     cm = confusion_matrix(y_test, y_pred)
 

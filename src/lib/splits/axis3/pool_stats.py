@@ -72,7 +72,7 @@ def build_report_from_frame(df: pd.DataFrame, thickness_bin_col: str) -> pd.Data
 
 
 def gini_simpson(counts: list[int]) -> float:
-    """Return the Gini-Simpson index ``1 - sum(p**2)`` of counts; 0 if empty."""
+    """Return the Gini-Simpson index ``1 - sum(p**2)`` of counts, or 0 if empty."""
     total = float(sum(counts))
     if total <= 0:
         return 0.0

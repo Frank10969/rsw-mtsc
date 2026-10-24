@@ -186,7 +186,7 @@ def joblib_persist(estimator: Any, out_dir: Path) -> str | list[str]:
 def keras_persist(estimator: Any, out_dir: Path) -> str | list[str]:
     """Save the Keras network or networks and return the file name or names.
 
-    An estimator with ``classifiers_`` is an ensemble; each member is saved to its own file with an index suffix.
+    An estimator with ``classifiers_`` is an ensemble. Each member is saved to its own file with an index suffix.
     """
     members = getattr(estimator, "classifiers_", None)
     if members is None:
@@ -257,7 +257,7 @@ def compute_posthoc(
     Notes
     -----
     Temperature scaling of the frozen estimator is fitted on the validation set. The mean calibrated
-    validation probability is the reference prior; test probabilities are divided by it and renormalized.
+    validation probability is the reference prior. Test probabilities are divided by it and renormalized.
     """
     from lib.splits.axis2.val_creation import load_axis2_val
 
@@ -309,7 +309,7 @@ def estimator_feature_identity(estimator: Any) -> dict[str, Any]:
 
 
 def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict[str, np.ndarray]:
-    """Return the estimator's extra test arrays; empty without hook or on failure."""
+    """Return the estimator's extra test arrays, empty without hook or on failure."""
     extra: dict[str, np.ndarray] = {}
     hook = getattr(estimator, "cell_extra_arrays", None)
     if callable(hook):
@@ -485,7 +485,7 @@ def extend_outputs(
     Parameters
     ----------
     model : str
-        Model name; models in ``POSTHOC_EXCLUDED_MODELS`` skip the post-hoc stage.
+        Model name. Models in ``POSTHOC_EXCLUDED_MODELS`` skip the post-hoc stage.
     context : CellContext
         Context of the cell.
     estimator : object
@@ -556,9 +556,9 @@ def run_cell(
     out_dir : str or Path
         Cell output directory.
     data_dir : str or Path, default=None
-        Subsample root; None uses the default axis 2 data directory.
+        Subsample root. None uses the default axis 2 data directory.
     split_dir : str or Path, default=None
-        Frozen split bundle; None uses the default split directory.
+        Frozen split bundle. None uses the default split directory.
     seed : int, default=RANDOM_STATE
         Random seed.
     estimator_factory : callable, default=build_estimator

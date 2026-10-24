@@ -61,7 +61,7 @@ class MainTrimmer(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         self.n_trim_end = n_trim_end
 
     def fit(self, X: NDArray[Any], y: Any = None) -> MainTrimmer:
-        """Return self; nothing is learned."""
+        """Return self, since nothing is learned."""
         return self
 
     def transform(self, X: NDArray[Any]) -> NDArray[Any]:
@@ -75,7 +75,7 @@ class P1PadAligner(BaseEstimator, TransformerMixin):  # type: ignore[misc]
     Parameters
     ----------
     target_len : int, default=None
-        Output length; None takes the length seen in ``fit``.
+        Output length. None takes the length seen in ``fit``.
 
     Attributes
     ----------
@@ -142,7 +142,7 @@ class P2MainGlobalZ(BaseEstimator, TransformerMixin):  # type: ignore[misc]
 class P3MainLocalZ(BaseEstimator, TransformerMixin):  # type: ignore[misc]
     """Trim to the main phase and z-normalize each series on its own.
 
-    Each sample and channel uses its own mean and std over time; constant series
+    Each sample and channel uses its own mean and std over time. Constant series
     become 0. Nothing is learned in ``fit``.
 
     Parameters
@@ -158,7 +158,7 @@ class P3MainLocalZ(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         self.n_trim_end = n_trim_end
 
     def fit(self, X: NDArray[Any], y: Any = None) -> P3MainLocalZ:
-        """Return self; nothing is learned."""
+        """Return self, since nothing is learned."""
         return self
 
     def transform(self, X: NDArray[Any]) -> NDArray[Any]:

@@ -27,7 +27,7 @@ def material_present(df: pd.DataFrame, column: str) -> pd.Series:
 def assign_material_group(df: pd.DataFrame) -> pd.Series:
     """Assign ``phs``, ``ahss`` or ``conv_steel`` to each row.
 
-    Press hardening steel takes precedence over AHSS; rows with neither are
+    Press hardening steel takes precedence over AHSS. Rows with neither are
     conventional steel.
     """
     has_phs = material_present(df, PHS_COL)

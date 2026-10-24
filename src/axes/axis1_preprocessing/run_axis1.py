@@ -154,7 +154,7 @@ def run_pipeline(
     pipeline_id : str
         One of ``PIPELINE_IDS``.
     run_dir : Path
-        Run directory; results go to its ``pipeline_id`` subfolder.
+        Run directory. Results go to its ``pipeline_id`` subfolder.
     inputs : dict
         Output of ``load_inputs``.
     seeds : list of int
@@ -257,9 +257,9 @@ def run_scope(pipelines: list[str] | None, seeds: list[int] | None) -> tuple[lis
     Parameters
     ----------
     pipelines : list of str or None
-        Requested pipeline ids; None selects all ``PIPELINE_IDS``. Unknown ids are ignored.
+        Requested pipeline ids. None selects all ``PIPELINE_IDS``. Unknown ids are ignored.
     seeds : list of int or None
-        Requested seeds; None selects all ``MINIROCKET_SEEDS``.
+        Requested seeds. None selects all ``MINIROCKET_SEEDS``.
 
     Returns
     -------
@@ -326,9 +326,9 @@ def run(
     train_size : int
         Train subsample size.
     pipelines : list of str, default=None
-        Pipeline ids; None runs all.
+        Pipeline ids. None runs all.
     seeds : list of int, default=None
-        Seeds; None runs all ``MINIROCKET_SEEDS``.
+        Seeds. None runs all ``MINIROCKET_SEEDS``.
     estimator_factory : callable, default=default_estimator
         Maps a seed to an unfitted estimator.
     """

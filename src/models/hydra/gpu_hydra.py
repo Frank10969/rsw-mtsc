@@ -91,7 +91,7 @@ class HydraTransformerGPU(HydraTransformer):  # type: ignore[misc]
     """aeon Hydra transform that runs the forward pass on a torch device."""
 
     def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> Any:
-        """Transform X in row batches on the device; ``output_type`` sets the type."""
+        """Transform X in row batches on the device into the type set by ``output_type``."""
         import torch
 
         device = cast("torch_types.device", pick_torch_device())
@@ -151,7 +151,7 @@ class HydraFeatureTransform:
         Parameters
         ----------
         X : ndarray of shape (n_samples, n_channels, n_timepoints)
-            Training series; only the shape is used.
+            Training series. Only the shape is used.
         n_kernels : int or None
             Kernels per group. None keeps the aeon default.
         n_groups : int or None
@@ -172,7 +172,7 @@ class HydraFeatureTransform:
         if n_groups is not None:
             overrides["n_groups"] = n_groups
         transformer = HydraTransformerGPU(random_state=random_state, n_jobs=n_jobs, **overrides)
-        # Hydra kernels are random; fitting only reads the input shape, so a few rows suffice.
+        # Hydra kernels are random. Fitting only reads the input shape, so a few rows suffice.
         transformer.fit(np.asarray(X)[: cls.KERNEL_INIT_ROWS])
         return cls(transformer)
 

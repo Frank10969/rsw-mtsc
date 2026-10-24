@@ -16,7 +16,7 @@ DEFAULT_RESULTS_DIR = repo_root() / "src" / "results"
 
 @functools.cache
 def load_env() -> None:
-    """Load the dotenv file once; variables already set take precedence."""
+    """Load the dotenv file once without overriding variables already set."""
     load_dotenv(ENV_FILE)
 
 

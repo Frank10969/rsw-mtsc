@@ -64,7 +64,7 @@ def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]
     Returns
     -------
     tuple of str
-        Common class list; ``default`` if ``names`` is empty.
+        Common class list. ``default`` if ``names`` is empty.
 
     Raises
     ------

@@ -62,7 +62,7 @@ class MiniRocketEstimator(BaseTSCEstimator):
 
     @property
     def supports_sample_weight(self) -> bool:
-        """Return False; the ridge fit ignores sample weights."""
+        """Return False because the ridge fit ignores sample weights."""
         return False
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:

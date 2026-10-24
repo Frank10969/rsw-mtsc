@@ -200,7 +200,7 @@ def derived_class_metrics(metrics: dict) -> dict[str, float]:
 
 
 def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
-    """Return scalar metric fields; stored values override derived ones."""
+    """Return scalar metric fields, with stored values overriding derived ones."""
     scalars = {
         key: value
         for key, value in metrics.items()
@@ -210,7 +210,7 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
 
 
 def cell_fields(run_dir: Path, record: dict) -> tuple[dict | None, dict]:
-    """Return metrics and flat fields of a cell; ``(None, {})`` unless it is ok."""
+    """Return metrics and flat fields of a cell, or ``(None, {})`` unless it is ok."""
     if record["status"] != "ok":
         return None, {}
     model, train_size = record["model"], int(record["train_size"])
@@ -239,7 +239,7 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
     -------
     table : DataFrame
         Identity, status, metric and derived columns, any further scalar fields in sorted order, and a
-        ``<column>_text`` column per memory column; sorted by train size and model.
+        ``<column>_text`` column per memory column. Sorted by train size and model.
 
     Notes
     -----
@@ -286,7 +286,7 @@ def confusion_entries(metrics: dict) -> dict[str, float]:
 def build_long_table(metric_table: pd.DataFrame, run_dir: Path) -> pd.DataFrame:
     """Build the long table with one row per cell and metric.
 
-    Numeric columns of ``metric_table`` and all confusion counts become rows; string columns are left out.
+    Numeric columns of ``metric_table`` and all confusion counts become rows. String columns are left out.
     """
     per_cell: list[tuple[dict[str, Any], dict[str, float]]] = []
     for _, table_row in metric_table.iterrows():
@@ -324,7 +324,7 @@ def status_counts(metric_table: pd.DataFrame) -> dict[str, int]:
 
 
 def best_model_per_size(metric_table: pd.DataFrame, metric: str = BEST_MODEL_METRIC) -> dict[int, str | None]:
-    """Return the best ok model per train size by a metric; None if unscored."""
+    """Return the best ok model per train size by a metric, or None if unscored."""
     best: dict[int, str | None] = {}
     for size, group in metric_table.groupby("train_size"):
         ok = group[group["status"] == "ok"]
@@ -336,7 +336,7 @@ def best_model_per_size(metric_table: pd.DataFrame, metric: str = BEST_MODEL_MET
 
 
 def format_memory(value: float | None) -> str | None:
-    """Format megabytes as an MB or GB string; None for missing values."""
+    """Format megabytes as an MB or GB string, or None for missing values."""
     if pd.isna(value):
         return None
     return f"{value / MB_PER_GB:.1f} GB" if value >= MB_PER_GB else f"{value:.0f} MB"

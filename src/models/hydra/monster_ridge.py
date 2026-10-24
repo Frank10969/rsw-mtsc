@@ -136,7 +136,7 @@ class StreamingScaler:
         self.count_ = new_count
 
     def fit(self, x_all: Any, weights: Any = None) -> None:
-        """Fit mean and spread on all rows at once; weights affect only the mean."""
+        """Fit mean and spread on all rows at once, with weights affecting only the mean."""
         if weights is None:
             self.mean_ = x_all.mean(0)
             self.weight_sum_ = float(x_all.shape[0])
@@ -222,7 +222,7 @@ class MonsterRidgeClassifier:
         return pick_torch_device() if self.device is None else self.device
 
     def row_weights(self, y_index: NDArray[Any], n_classes: int) -> NDArray[Any] | None:
-        """Return balanced row weights of shape (n_samples,); None without weights.
+        """Return balanced row weights of shape (n_samples,), or None without weights.
 
         Raises
         ------
@@ -370,7 +370,7 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
-        """Accumulate the Gram matrix in blocks; pick the penalty on a hold-out set."""
+        """Accumulate the Gram matrix in blocks and pick the penalty on a hold-out set."""
         import torch
 
         n_rows = len(X)

@@ -24,7 +24,7 @@ logger = get_logger(__name__)
 
 
 def main() -> None:
-    """Build pools, splits and levels for both cuts; exit 1 on a failed check."""
+    """Build pools, splits and levels for both cuts and exit 1 on a failed check."""
     require_factory_files()
     output_dir = axis3_dir()
     output_dir.mkdir(parents=True, exist_ok=True)

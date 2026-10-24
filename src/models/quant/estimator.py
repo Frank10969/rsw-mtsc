@@ -24,7 +24,7 @@ class QuantEstimator(BaseTSCEstimator):
     random_state : int, default=RANDOM_STATE
         Seed of the extra-trees head.
     n_jobs : int, default=1
-        Parallel jobs of the aeon classifier; unused with pasting.
+        Parallel jobs of the aeon classifier. Unused with pasting.
     use_gpu : bool, default=False
         Compute the QUANT transform on a torch device.
     class_weight : {"balanced"}, dict or None, default=None
@@ -63,7 +63,7 @@ class QuantEstimator(BaseTSCEstimator):
 
     @property
     def supports_sample_weight(self) -> bool:
-        """Return False; the extra-trees head uses class weights only."""
+        """Return False because the extra-trees head uses class weights only."""
         return False
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:

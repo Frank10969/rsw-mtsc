@@ -48,7 +48,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
 
     @property
     def supports_sample_weight(self) -> bool:
-        """Return False; base learners are fitted without sample weights."""
+        """Return False because base learners are fitted without sample weights."""
         return False
 
     def resolve_base_learners(self) -> list[tuple[str, Any]]:
@@ -70,14 +70,14 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         y : ndarray of shape (n_samples,)
             Class labels.
         sample_weight : ndarray of shape (n_samples,), default=None
-            Ignored; a non-None value logs a warning.
+            Ignored. A non-None value logs a warning.
 
         Returns
         -------
         self : HybridEnsembleEstimator
             Fitted ensemble.
         """
-        # Overrides the base fit to keep DataFrame input; each base learner selects its own view.
+        # Overrides the base fit to keep DataFrame input. Each base learner selects its own view.
         y = np.asarray(y)
         self.classes_ = np.unique(y)
         self.n_classes_ = len(self.classes_)
@@ -115,7 +115,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         return np.vstack([estimator.predict(X) for _, estimator in self.base_learners_])
 
     def predict(self, X: pd.DataFrame | NDArray[Any]) -> NDArray[Any]:
-        """Return the majority label per sample; the tie-break learner settles ties."""
+        """Return the majority label per sample, with ties settled by the tie-break learner."""
         return hard_vote(self.base_learner_predictions(X), self.tie_break_index_)
 
     def predict_proba(self, X: pd.DataFrame | NDArray[Any]) -> NDArray[Any]:

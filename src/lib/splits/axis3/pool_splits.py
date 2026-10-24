@@ -247,7 +247,7 @@ def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResul
 
 
 def log_invariant_results(results: list[InvariantResult], cut: str) -> bool:
-    """Log notes, passes and violations; return True if all checks pass."""
+    """Log notes, passes and violations and return True if all checks pass."""
     ok = True
     for result in results:
         for note in result.notes:

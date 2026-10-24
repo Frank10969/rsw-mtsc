@@ -57,7 +57,7 @@ def fit_metadata_features(
     channel_columns : list of str
         Signal columns, always excluded.
     config : dict or ModelConfig, default=None
-        Source of ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``;
+        Source of ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``.
         None reads them with ``metadata_exclusions()``.
     native_category_columns : list of str, default=None
         Categorical columns kept as categoricals for models with native support.

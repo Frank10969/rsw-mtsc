@@ -24,7 +24,7 @@ class InferenceSettings:
     Parameters
     ----------
     alpha : float, default=ALPHA_DEFAULT
-        Significance level; intervals have confidence level ``1 - alpha``.
+        Significance level. Intervals have confidence level ``1 - alpha``.
     n_resamples : int, default=BOOTSTRAP_RESAMPLES_DEFAULT
         Number of bootstrap resamples.
     seed : int, default=RANDOM_STATE
@@ -49,7 +49,7 @@ def paired_bootstrap_difference(
     Parameters
     ----------
     data : sequence of array-like
-        Paired samples of equal length; each resample draws the same indices from
+        Paired samples of equal length. Each resample draws the same indices from
         every sample.
     statistic : callable
         Called as ``statistic(*arrays)``, for example the difference of two scores.

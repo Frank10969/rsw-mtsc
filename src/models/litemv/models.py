@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 def apply_aeon_patches() -> None:
     """Patch aeon's LITETime for seeding, fit retries and probabilities.
 
-    The probability patch renormalises each row to sum to one; all-zero rows become uniform.
+    The probability patch renormalises each row to sum to one. All-zero rows become uniform.
     Each patch is applied at most once per process.
 
     Raises
@@ -65,7 +65,7 @@ def configure_gpu(config: LITEMVConfig) -> Any:
     ----------
     config : LITEMVConfig
         GPU and precision settings. ``MIXED_PRECISION=True`` or a "mixed_float16" policy emits a
-        ``RuntimeWarning`` and is switched off; a "mixed_bfloat16" policy stays.
+        ``RuntimeWarning`` and is switched off. A "mixed_bfloat16" policy stays.
     """
     policy = config.MIXED_PRECISION_POLICY
     if config.MIXED_PRECISION or policy == "mixed_float16":
@@ -97,7 +97,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
     -------
     LITETimeClassifier
         Unfitted classifier. Learning-rate reduction and early stopping monitor the training
-        loss; ``CHECKPOINT_EVERY_N_EPOCHS=0`` disables periodic checkpoints.
+        loss. ``CHECKPOINT_EVERY_N_EPOCHS=0`` disables periodic checkpoints.
     """
     import tensorflow as tf
     from aeon.classification.deep_learning import LITETimeClassifier

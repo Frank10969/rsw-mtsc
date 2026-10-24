@@ -120,7 +120,7 @@ def run_hpo(
 
     Notes
     -----
-    Training uses the subsample of size ``HPO_TRAIN_SIZE``; the test split is not read.
+    Training uses the subsample of size ``HPO_TRAIN_SIZE``. The test split is not read.
     """
     train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, HPO_TRAIN_SIZE)
     scores = score_grid(train_meta, y_train, val_meta, y_val, grid, seed)

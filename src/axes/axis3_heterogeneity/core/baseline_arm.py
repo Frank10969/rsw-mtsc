@@ -43,11 +43,11 @@ def build_baseline(estimator: str, y_train: np.ndarray, train_points: np.ndarray
     Parameters
     ----------
     estimator : str
-        ``MAJORITY_ESTIMATOR`` for the majority class; any other value fits ``PointLookupBaseline``.
+        ``MAJORITY_ESTIMATOR`` for the majority class. Any other value fits ``PointLookupBaseline``.
     y_train : ndarray of shape (n_train,)
         Integer class codes.
     train_points : ndarray of shape (n_train,)
-        Weld point id per training row; only the lookup baseline uses it.
+        Weld point id per training row. Only the lookup baseline uses it.
 
     Returns
     -------
@@ -103,11 +103,11 @@ def run_baseline_base(
     out_dir : Path
         Output folder of this training base.
     n_train_rows : int or None
-        Size of a random train subsample; None uses all train rows.
+        Size of a random train subsample. None uses all train rows.
     estimator : str
         Baseline name, one of ``BASELINE_MODELS``.
     train_restrict_ids : set of str, default=None
-        Use only these train sample ids, ignoring ``n_train_rows``; None applies no restriction.
+        Use only these train sample ids, ignoring ``n_train_rows``. None applies no restriction.
 
     Returns
     -------

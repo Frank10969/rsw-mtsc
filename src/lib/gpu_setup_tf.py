@@ -60,7 +60,7 @@ def patch_tfkeras_randint() -> None:
 
 
 def patch_aeon_seed_cast() -> None:
-    """Cast seeds to int in ``tf.keras.utils.set_random_seed``; idempotent."""
+    """Patch ``tf.keras.utils.set_random_seed`` once so that it casts seeds to int."""
     import tensorflow as tf
 
     if getattr(tf.keras.utils.set_random_seed, "rsw_int_cast", False):
@@ -75,7 +75,7 @@ def patch_aeon_seed_cast() -> None:
 
 
 def patch_aeon_fit_retry(classifier_cls: Any) -> None:
-    """Retry ``classifier_cls._fit`` once after an OSError; idempotent.
+    """Patch ``classifier_cls._fit`` so that it retries once after an OSError.
 
     Before the retry, the classifier's ``file_path`` directory is recreated.
     """
@@ -105,9 +105,9 @@ def configure_gpu(config: dict[str, Any]) -> None:
     Parameters
     ----------
     config : dict
-        ``USE_GPU`` (default True; False hides all GPUs), ``GPU_MEMORY_GROWTH``
+        ``USE_GPU`` (default True, False hides all GPUs), ``GPU_MEMORY_GROWTH``
         (default True), ``MIXED_PRECISION_POLICY`` (Keras policy name, applied if
-        set), ``MIXED_PRECISION`` (default False; True without a policy name
+        set), ``MIXED_PRECISION`` (default False, True without a policy name
         selects ``mixed_float16``) and ``USE_XLA`` (default False).
     """
     setup_blackwell_env()

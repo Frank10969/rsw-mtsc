@@ -27,11 +27,11 @@ def configure_root(
     Parameters
     ----------
     level : str or int, default=None
-        Log level; None reads ``LOG_LEVEL`` from the environment, else INFO.
+        Log level. None reads ``LOG_LEVEL`` from the environment, else INFO.
     fmt : str, default=None
-        Format string; None uses ``DEFAULT_FORMAT``.
+        Format string. None uses ``DEFAULT_FORMAT``.
     log_file : str or Path, default=None
-        Also log to this file; None logs to the stream only.
+        Also log to this file. None logs to the stream only.
     """
     if level is None:
         level = os.environ.get("LOG_LEVEL", "INFO")

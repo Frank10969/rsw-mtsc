@@ -66,11 +66,11 @@ def subsample_positions(keep: np.ndarray | None, n_total: int, n_rows: int | Non
     Parameters
     ----------
     keep : ndarray of int or None
-        Candidate positions; None means all ``n_total`` rows.
+        Candidate positions. None means all ``n_total`` rows.
     n_total : int
         Row count of the source file.
     n_rows : int or None
-        Subset size; None or a size at least the pool size returns ``keep`` unchanged.
+        Subset size. None or a size at least the pool size returns ``keep`` unchanged.
     seed : int
         Seed of the draw.
 
@@ -89,7 +89,7 @@ def subsample_positions(keep: np.ndarray | None, n_total: int, n_rows: int | Non
 
 
 def batch_selection(keep: np.ndarray | None, offset: int, n_batch: int) -> np.ndarray | None:
-    """Map global row positions to positions local to one batch; None keeps all."""
+    """Map global row positions to batch-local ones, passing None through."""
     if keep is None:
         return None
     return keep[(keep >= offset) & (keep < offset + n_batch)] - offset
@@ -126,7 +126,7 @@ def extract_catch22_streaming(
     path : Path
         Parquet file with one row per sample and the channel columns.
     keep : ndarray of int or None
-        Sorted row positions to extract; None extracts all rows.
+        Sorted row positions to extract. None extracts all rows.
     n_jobs : int
         Joblib workers of the catch22 extraction.
     progress_desc : str
@@ -194,9 +194,9 @@ def read_metadata_frame(path: Path, keep: np.ndarray | None, columns: list[str] 
     path : Path
         Parquet file of one split side.
     keep : ndarray of int or None
-        Row positions to keep; None keeps all rows.
+        Row positions to keep. None keeps all rows.
     columns : list of str, default=None
-        Columns to read; None reads all columns except the channel columns.
+        Columns to read. None reads all columns except the channel columns.
 
     Returns
     -------
@@ -250,7 +250,7 @@ def to_global_proba(proba: np.ndarray, classes: np.ndarray) -> np.ndarray:
     Returns
     -------
     ndarray of shape (n_samples, n_classes)
-        Probabilities in the order of ``FOUR_CLASSES``; unseen classes get zero.
+        Probabilities in the order of ``FOUR_CLASSES``. Unseen classes get zero.
     """
     out = np.zeros((len(proba), len(FOUR_CLASSES)), dtype=proba.dtype)
     out[:, np.asarray(classes, dtype=int)] = proba
@@ -306,7 +306,7 @@ def assert_shared_feature_space(
     features : DataFrame
         Feature frame of one split side.
     meta_columns : list of str
-        Expected trailing metadata columns; unused for the catch22 space.
+        Expected trailing metadata columns. Unused for the catch22 space.
     label : str
         Prefix of the error message.
     feature_space : {"full", "catch22"}

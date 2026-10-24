@@ -28,7 +28,7 @@ def load_parquet_data(
     parquet_path : str
         File with suffix ``.parquet`` or ``.pq``.
     columns : list of str, default=None
-        Columns to read; None reads all.
+        Columns to read. None reads all.
     use_chunked : bool, default=False
         Read record batches with ``load_parquet_chunked``.
     chunk_size : int

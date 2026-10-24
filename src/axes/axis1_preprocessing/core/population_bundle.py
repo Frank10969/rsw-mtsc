@@ -50,7 +50,7 @@ def load_pooled_population(
     target_length : int, default=N_TIMEPOINTS
         Length of every series after padding.
     memmap_dir : Path, default=None
-        Directory of the memmap file; None uses ``spill_root()``.
+        Directory of the memmap file. None uses ``spill_root()``.
 
     Returns
     -------
@@ -65,7 +65,7 @@ def load_pooled_population(
     dataset_name : str
         Name of the pooled dataset.
     memmap_path : Path
-        Backing file of ``X``; the caller deletes it.
+        Backing file of ``X``. The caller deletes it.
     meta_frame : DataFrame
         Remaining non-channel columns, one row per weld.
 
@@ -138,9 +138,9 @@ def merge_axis1_axis2_population(
     Parameters
     ----------
     dataset_config : dict
-        Config with key ``"name"``; only ``POOLED_DATASET`` is supported.
+        Config with key ``"name"``. Only ``POOLED_DATASET`` is supported.
     memmap_dir : Path, default=None
-        Directory of the memmap file; None uses ``spill_root()``.
+        Directory of the memmap file. None uses ``spill_root()``.
 
     Returns
     -------

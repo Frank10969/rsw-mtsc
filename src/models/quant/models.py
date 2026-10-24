@@ -20,7 +20,7 @@ def make_quant(
     random_state : int, default=RANDOM_STATE
         Seed of the extra-trees head.
     n_jobs : int, default=-1
-        Parallel jobs; dropped if the constructor does not accept it.
+        Parallel jobs. Dropped if the constructor does not accept it.
     use_gpu : bool, default=False
         Use ``QUANTClassifierGPU`` instead of the aeon classifier.
     **overrides

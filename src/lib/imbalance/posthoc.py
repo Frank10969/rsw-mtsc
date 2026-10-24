@@ -44,7 +44,7 @@ def prior_shift(proba: NDArray[Any], train_priors: NDArray[Any]) -> NDArray[Any]
 def p2p_priors(proba: NDArray[Any]) -> NDArray[Any]:
     """Return the mean predicted probability per class, normalized to sum to 1.
 
-    ``proba`` has shape (n_samples, n_classes); the result has shape (n_classes,).
+    ``proba`` has shape (n_samples, n_classes). The result has shape (n_classes,).
     """
     proba = np.asarray(proba, dtype=float)
     if proba.ndim != 2:

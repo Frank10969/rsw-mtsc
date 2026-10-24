@@ -21,16 +21,16 @@ def resolve_xgb_params(
     Parameters
     ----------
     xgb_params : dict
-        XGBoost parameters; not modified.
+        XGBoost parameters. Not modified.
     n_classes : int
-        Number of classes; above two selects the multiclass objective and metric.
+        Number of classes. Above two selects the multiclass objective and metric.
     random_state : int, default=RANDOM_STATE
         Seed used if ``xgb_params`` has no ``random_state``.
 
     Returns
     -------
     dict
-        Copy with missing keys added; ``num_class`` is always set for multiclass.
+        Copy with missing keys added. ``num_class`` is always set for multiclass.
     """
     params = dict(xgb_params)
     if "objective" not in params:
@@ -50,7 +50,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
     Parameters
     ----------
     xgb_params : dict
-        Arguments of ``XGBClassifier``; missing defaults come from ``resolve_xgb_params``.
+        Arguments of ``XGBClassifier``. Missing defaults come from ``resolve_xgb_params``.
     random_state : int, default=RANDOM_STATE
         Seed used if ``xgb_params`` has none.
     use_scaler : bool, default=True
@@ -78,7 +78,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
 
     @property
     def supports_sample_weight(self) -> bool:
-        """Return True; sample weights are passed to XGBoost."""
+        """Return True because sample weights are passed to XGBoost."""
         return True
 
     @staticmethod
@@ -89,7 +89,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
         return isinstance(X, pd.DataFrame) and not X.select_dtypes(include=["category"]).columns.empty
 
     def prepare_features(self, X: NDArray[Any]) -> Any:
-        """Keep DataFrames with category columns; convert other input to an ndarray."""
+        """Keep DataFrames with category columns and convert other input to an ndarray."""
         return X if self.has_categoricals(X) else np.asarray(X)
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:

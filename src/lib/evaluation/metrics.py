@@ -82,7 +82,7 @@ def calculate_metrics(
 def classwise_ece(y_true: NDArray[Any], y_proba: NDArray[Any], n_bins: int = CALIBRATION_ECE_BINS_DEFAULT) -> float:
     """Return the class-wise expected calibration error.
 
-    Each class is scored one-vs-rest with ``n_bins`` equal-width confidence bins;
+    Each class is scored one-vs-rest with ``n_bins`` equal-width confidence bins, and
     the result is the unweighted mean over classes.
 
     Parameters

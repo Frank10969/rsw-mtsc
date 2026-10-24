@@ -72,7 +72,7 @@ def point_majority_lookup(train: pd.DataFrame, classes: list[str]) -> tuple[pd.S
     train : DataFrame
         Training rows with columns ``GROUP_COL`` and ``POINT_COL``.
     classes : list of str
-        Class names; their order defines the label indices and settles ties.
+        Class names. Their order defines the label indices and settles ties.
 
     Returns
     -------

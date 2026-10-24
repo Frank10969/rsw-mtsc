@@ -100,7 +100,7 @@ class LaunchResult:
     Parameters
     ----------
     returncode : int
-        Exit code; negative for a signal.
+        Exit code. Negative for a signal.
     timed_out : bool
         Whether the launcher stopped the process after the timeout.
     """
@@ -122,7 +122,7 @@ class CellRecord:
     status : {"ok", "timeout", "oom", "error"}
         Outcome of the cell.
     error_type : str or None
-        Failure detail; None for a clean run.
+        Failure detail. None for a clean run.
     timestamp_start, timestamp_end : str
         ISO timestamps of the launch.
     duration_s : float
@@ -267,7 +267,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
     status : {"ok", "timeout", "oom", "error"}
         Outcome of the cell.
     error_type : str or None
-        Failure detail; None for a clean run.
+        Failure detail. None for a clean run.
     """
     if result.timed_out:
         if (out_dir / METRICS_FILE).exists():
@@ -331,7 +331,7 @@ def docker_kill(container: str) -> None:
 
 
 def run_tool_quietly(binary: str, args: list[str]) -> str:
-    """Run a tool and return its stdout; empty on timeout or missing binary."""
+    """Run a tool and return its stdout, or "" on timeout or missing binary."""
     try:
         completed = subprocess.run([binary, *args], capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
@@ -459,7 +459,7 @@ def wait_for_free_memory(
 
 
 def restore_prior_record(entry: object) -> CellRecord | None:
-    """Rebuild a CellRecord from a status entry; None if malformed."""
+    """Rebuild a CellRecord from a status entry, or None if malformed."""
     if not isinstance(entry, dict):
         return None
     try:
@@ -497,7 +497,7 @@ def persist(run_dir: Path, record: CellRecord) -> None:
 
 
 def summarize_after_size_row(root: Path, train_size: int) -> None:
-    """Write an interim summary; log and continue on failure."""
+    """Write an interim summary and continue after logging a failure."""
     try:
         summarize(root)
         logger.info("interim summary n=%d", train_size)
@@ -521,13 +521,13 @@ def run_scaling_experiment(
     models : sequence of str, default=AXIS2_MODELS
         Models to run.
     train_sizes : sequence of int, default=DEFAULT_TRAIN_SIZES
-        Train sizes; run in ascending order.
+        Train sizes. Run in ascending order.
     run_dir : str or Path, default=None
-        Run directory; None uses the default run directory.
+        Run directory. None uses the default run directory.
     seed : int, default=RANDOM_STATE
         Random seed of every cell.
     timeout_s : float, default=CELL_TIMEOUT_S
-        Per-cell timeout in seconds; the launcher adds ``POSTHOC_GRACE_S``.
+        Per-cell timeout in seconds. The launcher adds ``POSTHOC_GRACE_S``.
     launch : callable, default=default_launch
         Called as ``(spec, cmd, log_path, timeout_s)``, returns a LaunchResult.
     launch_specs : dict of str to LaunchSpec, default=LAUNCH_SPECS
@@ -540,8 +540,8 @@ def run_scaling_experiment(
 
     Notes
     -----
-    Resume rules: a cell with a metrics file and status ok is skipped; a metrics file without a status entry
-    is recorded as ok; any other status or an unusable entry reruns the cell. An interim summary is written
+    Resume rules: a cell with a metrics file and status ok is skipped. A metrics file without a status entry
+    is recorded as ok. Any other status or an unusable entry reruns the cell. An interim summary is written
     after each train size.
     """
     root = default_run_dir() if run_dir is None else Path(run_dir)
