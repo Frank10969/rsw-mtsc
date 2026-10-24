@@ -25,6 +25,8 @@ def test_env_variable_is_set(name):
 
 @pytest.mark.parametrize("name", REQUIRED_NAMES)
 def test_path_behind_env_variable_exists(name):
+    if not is_set(name):
+        pytest.skip(f"{name} is not set")
     if not target_exists(name):
         pytest.fail(f"path behind {name} does not exist")
 
@@ -35,6 +37,8 @@ def test_results_dir_exists_or_can_be_created():
 
 
 def test_exclusions_file_has_metadata_and_axis2_sections():
+    if not is_set("METADATA_EXCLUSIONS_FILE"):
+        pytest.skip("METADATA_EXCLUSIONS_FILE is not set")
     try:
         missing = missing_exclusion_sections(paths.metadata_exclusions_file())
     except OSError:
@@ -48,4 +52,8 @@ def test_cuda_is_available():
 
 
 def test_docker_image_is_present():
-    assert docker_image_exists(DOCKER_IMAGE), f"docker image {DOCKER_IMAGE} is missing"
+    try:
+        present = docker_image_exists(DOCKER_IMAGE)
+    except RuntimeError as error:
+        pytest.fail(str(error))
+    assert present, f"docker image {DOCKER_IMAGE} is missing"
