@@ -631,16 +631,9 @@ def paired_runs(frame_a: pd.DataFrame, frame_b: pd.DataFrame, label: str) -> pd.
     ids_a, ids_b = set(frame_a[SAMPLE_ID_COLUMN]), set(frame_b[SAMPLE_ID_COLUMN])
     assert_matching_sample_ids(ids_a, ids_b, len(frame_a), len(frame_b), label)
     columns = [SAMPLE_ID_COLUMN, TRUE_COLUMN, PREDICTED_COLUMN]
-    merged = (
-        frame_a[columns]
-        .rename(columns={PREDICTED_COLUMN: PREDICTED_A})
-        .merge(
-            frame_b[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_B}),
-            on=[SAMPLE_ID_COLUMN, TRUE_COLUMN],
-            how="inner",
-            validate="one_to_one",
-        )
-    )
+    side_a = frame_a[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_A})
+    side_b = frame_b[columns].rename(columns={PREDICTED_COLUMN: PREDICTED_B})
+    merged = side_a.merge(side_b, on=[SAMPLE_ID_COLUMN, TRUE_COLUMN], how="inner", validate="one_to_one")
     if len(merged) != len(ids_a):
         raise ValueError(f"{label}: paired {len(merged)} of {len(ids_a)} test rows: true labels differ between runs")
     return merged.sort_values(SAMPLE_ID_COLUMN, ignore_index=True)
