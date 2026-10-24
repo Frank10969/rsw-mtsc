@@ -4,6 +4,7 @@ import contextlib
 import csv
 import inspect
 import json
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -176,6 +177,38 @@ def test_docker_launch_timeout_kills_named_container_not_client(tmp_path, monkey
     result = run_axis2.docker_launch(DOCKER_SPEC, cmd, tmp_path / "training.log", timeout_s=1)
 
     assert result.timed_out is True
+    assert killed == ["axis2_litemv_1000"]
+
+
+class StubbornClient:
+    def __init__(self, exits_on_wait: int | None) -> None:
+        self.exits_on_wait = exits_on_wait
+        self.waits = 0
+        self.killed = False
+
+    def wait(self, timeout=None):
+        self.waits += 1
+        if self.exits_on_wait is None or self.waits < self.exits_on_wait:
+            raise subprocess.TimeoutExpired(cmd="docker", timeout=timeout)
+        return -9
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+@pytest.mark.parametrize(
+    ("exits_on_wait", "expected_code", "expected_kill"),
+    [(1, -9, False), (2, -9, True), (None, -signal.SIGKILL, True)],
+)
+def test_stop_docker_client_escalates_until_the_client_exits(monkeypatch, exits_on_wait, expected_code, expected_kill):
+    killed: list[str] = []
+    monkeypatch.setattr(run_axis2, "docker_kill", lambda container: killed.append(container))
+    client = StubbornClient(exits_on_wait)
+
+    code = run_axis2.stop_docker_client(client, "axis2_litemv_1000")
+
+    assert code == expected_code
+    assert client.killed is expected_kill
     assert killed == ["axis2_litemv_1000"]
 
 

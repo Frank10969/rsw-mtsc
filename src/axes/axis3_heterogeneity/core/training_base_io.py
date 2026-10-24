@@ -231,13 +231,14 @@ def confusion_metrics(
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
     per_class = metrics_record(matrix, indices=CLASS_INDICES)
     tree = metrics_record(matrix, indices=class_indices(classes))
+    aggregate = {key: value for key, value in tree.items() if key != "n_test" and not key.endswith(tuple(CLASS_TAGS))}
     return {
         "class_order": list(FOUR_CLASSES),
         "confusion_matrix": matrix.tolist(),
         "test_class_counts": class_counts(y_test),
         "recall_per_class": {name: per_class[f"recall_{tag}"] for name, tag in zip(FOUR_CLASSES, CLASS_TAGS)},
         "f1_per_class": {name: per_class[f"f1_{tag}"] for name, tag in zip(FOUR_CLASSES, CLASS_TAGS)},
-        **{key: value for key, value in tree.items() if key != "n_test" and not key.endswith(tuple(CLASS_TAGS))},
+        **aggregate,
     }
 
 
@@ -269,6 +270,12 @@ def build_training_base_manifest(
 
     Paths are relative to the data folder. TabPFN runs record ``fit_mode``, baselines record ``estimator``.
     """
+    data_dir = paths.data_dir()
+
+    def relative(path: Path) -> str:
+        return os.path.relpath(path, data_dir)
+
+    run_detail = {"fit_mode": fit_mode} if estimator == TABPFN_ESTIMATOR else {"estimator": estimator}
     return {
         "training_base": training_base_id(base),
         "level": base.level,
@@ -276,12 +283,12 @@ def build_training_base_manifest(
         "feature_space": feature_space,
         "classes": list(classes),
         "seed": int(seed),
-        **({"fit_mode": fit_mode} if estimator == TABPFN_ESTIMATOR else {"estimator": estimator}),
+        **run_detail,
         "config": config,
-        "train_path": os.path.relpath(base_split_path(base, TRAIN_LABEL, cut), paths.data_dir()),
-        "test_path": os.path.relpath(base_split_path(base, TEST_LABEL, cut), paths.data_dir()),
-        "train_manifest": os.path.relpath(base_manifest_path(base, TRAIN_LABEL, cut), paths.data_dir()),
-        "test_manifest": os.path.relpath(base_manifest_path(base, TEST_LABEL, cut), paths.data_dir()),
+        "train_path": relative(base_split_path(base, TRAIN_LABEL, cut)),
+        "test_path": relative(base_split_path(base, TEST_LABEL, cut)),
+        "train_manifest": relative(base_manifest_path(base, TRAIN_LABEL, cut)),
+        "test_manifest": relative(base_manifest_path(base, TEST_LABEL, cut)),
         "packages": package_versions(MANIFEST_PACKAGES),
         **git_revision(),
         "timestamp": datetime.now(UTC).isoformat(),

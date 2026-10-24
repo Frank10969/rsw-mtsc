@@ -340,15 +340,18 @@ def record_peak_memory(record: dict[str, Any]) -> None:
     }
     for key, value in readings.items():
         previous = record.get(key)
-        record[key] = value if previous is None or (value is not None and value > previous) else previous
+        if previous is None or (value is not None and value > previous):
+            record[key] = value
 
 
 def stopped_epochs(estimator: Any) -> list[int] | None:
     """Return trained epochs per network, or None without a loss history."""
     members = getattr(estimator, "classifiers_", None)
+    networks = members if members is not None else [estimator]
     counts = []
-    for member in members if members is not None else [estimator]:
-        history = getattr(getattr(member, "history", None), "history", None)
+    for network in networks:
+        keras_history = getattr(network, "history", None)
+        history = getattr(keras_history, "history", None)
         losses = history.get("loss") if isinstance(history, dict) else None
         if not losses:
             return None

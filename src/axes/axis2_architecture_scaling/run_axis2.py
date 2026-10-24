@@ -159,21 +159,33 @@ def build_plan(
     return [(model, size) for size in sorted(train_sizes) for model in models]
 
 
+def cell_arguments(model: str, train_size: int, out_dir: str, seed: int) -> list[str]:
+    """Return the command line arguments of the cell module for one cell.
+
+    Parameters
+    ----------
+    model : str
+        Model name, passed as ``--model``.
+    train_size : int
+        Number of training samples, passed as ``--train-size``.
+    out_dir : str
+        Output directory of the cell, passed as ``--out-dir``.
+    seed : int
+        Random seed, passed as ``--seed``.
+
+    Returns
+    -------
+    list of str
+        The ``--model``, ``--train-size``, ``--out-dir`` and ``--seed`` options with their values.
+    """
+    return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir, "--seed", str(seed)]
+
+
 def compose_command(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
     """Return the command line that runs one cell."""
     if spec.kind == "docker":
         return compose_docker_argv(spec, model, train_size, out_dir, seed)
-    return [
-        *spec.argv_prefix,
-        "--model",
-        model,
-        "--train-size",
-        str(train_size),
-        "--out-dir",
-        str(out_dir),
-        "--seed",
-        str(seed),
-    ]
+    return [*spec.argv_prefix, *cell_arguments(model, train_size, str(out_dir), seed)]
 
 
 def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
@@ -219,14 +231,7 @@ def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: 
         DOCKER_REPO_MOUNT,
         spec.image,
         *spec.argv_prefix,
-        "--model",
-        model,
-        "--train-size",
-        str(train_size),
-        "--out-dir",
-        f"{DOCKER_RESULTS_MOUNT}/{relative_out_dir.as_posix()}",
-        "--seed",
-        str(seed),
+        *cell_arguments(model, train_size, f"{DOCKER_RESULTS_MOUNT}/{relative_out_dir.as_posix()}", seed),
     ]
 
 
@@ -371,6 +376,34 @@ def sweep_stale_containers() -> None:
     run_docker_quietly(["rm", "-f", *stale])
 
 
+def stop_docker_client(process: subprocess.Popen, container: str) -> int:
+    """Kill the container, then the docker client, and return the exit code.
+
+    Parameters
+    ----------
+    process : subprocess.Popen
+        Running ``docker run`` client of the cell.
+    container : str
+        Name of the cell container.
+
+    Returns
+    -------
+    int
+        Exit code of the client, or ``-SIGKILL`` if the client outlives both kills.
+    """
+    docker_kill(container)
+    try:
+        return process.wait(timeout=TERM_GRACE_S)
+    except subprocess.TimeoutExpired:
+        logger.warning("container %s alive after docker kill", container)
+    process.kill()
+    try:
+        return process.wait(timeout=TERM_GRACE_S)
+    except subprocess.TimeoutExpired:
+        logger.warning("docker client %s alive after kill", container)
+    return -signal.SIGKILL
+
+
 def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
     """Run a cell in a docker container with a timeout.
 
@@ -387,18 +420,7 @@ def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
                 returncode = process.wait(timeout=timeout_s)
                 return LaunchResult(returncode=returncode, timed_out=False)
             except subprocess.TimeoutExpired:
-                docker_kill(container)
-                try:
-                    returncode = process.wait(timeout=TERM_GRACE_S)
-                except subprocess.TimeoutExpired:
-                    logger.warning("container %s alive after docker kill", container)
-                    process.kill()
-                    try:
-                        returncode = process.wait(timeout=TERM_GRACE_S)
-                    except subprocess.TimeoutExpired:
-                        logger.warning("docker client %s alive after kill", container)
-                        returncode = -signal.SIGKILL
-                return LaunchResult(returncode=returncode, timed_out=True)
+                return LaunchResult(returncode=stop_docker_client(process, container), timed_out=True)
     finally:
         docker_remove(container)
 
