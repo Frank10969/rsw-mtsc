@@ -1,3 +1,5 @@
+"""Metrics, predictions and figures of MiniRocket per axis 1 pipeline."""
+
 from __future__ import annotations
 
 import argparse
@@ -65,6 +67,27 @@ NPZ_READ_BLOCK_ROWS = 20_000
 
 
 def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
+    """Read selected rows of one array in an ``.npz`` file without loading it whole.
+
+    Parameters
+    ----------
+    path : Path
+        Archive file.
+    member : str
+        Array name inside the archive.
+    rows : ndarray of int
+        Unique row indices in ascending order.
+
+    Returns
+    -------
+    out : ndarray of shape (len(rows), ...)
+        Selected rows in the order of ``rows``.
+
+    Raises
+    ------
+    ValueError
+        If the array is Fortran-ordered or a row index lies outside the array.
+    """
     with zipfile.ZipFile(path) as archive, archive.open(f"{member}.npy") as handle:
         version = np.lib.format.read_magic(handle)
         if version == (1, 0):
@@ -77,6 +100,7 @@ def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
         row_bytes = dtype.itemsize * int(np.prod(row_shape))
         out = np.empty((len(rows), *row_shape), dtype=dtype)
         filled = 0
+        # Stream fixed-size blocks so that only one block of the full array is in memory.
         for start in range(0, shape[0], NPZ_READ_BLOCK_ROWS):
             n_rows = min(NPZ_READ_BLOCK_ROWS, shape[0] - start)
             block = np.frombuffer(handle.read(n_rows * row_bytes), dtype=dtype).reshape(n_rows, *row_shape)
@@ -89,6 +113,13 @@ def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
 
 
 def ensure_subsample(run_dir: Path, train_size: int) -> None:
+    """Create the class-proportional train subsample of a run unless it exists.
+
+    Raises
+    ------
+    ValueError
+        If a stored subsample has another size than ``train_size``.
+    """
     path = run_dir / SUBSAMPLE_FILE
     if path.exists():
         with np.load(path) as archive:
@@ -116,6 +147,27 @@ def run_pipeline(
     spill_dir: Path,
     train_size: int,
 ) -> None:
+    """Fit and score one pipeline for every seed and store its results.
+
+    Parameters
+    ----------
+    pipeline_id : str
+        One of ``PIPELINE_IDS``.
+    run_dir : Path
+        Run directory; results go to its ``pipeline_id`` subfolder.
+    inputs : dict
+        Output of ``load_inputs``.
+    seeds : list of int
+        Estimator seeds.
+    estimator_factory : callable
+        Maps a seed to an unfitted estimator.
+    manifest : Manifest
+        Run manifest, updated after every seed.
+    spill_dir : Path
+        Directory for temporary test tensors.
+    train_size : int
+        Requested train subsample size.
+    """
     entry: dict[str, Any] = {"status": "running", "started_at": now_iso(), "seeds": {}}
     manifest.data["pipelines"][pipeline_id] = entry
     manifest.save()
@@ -145,6 +197,7 @@ def run_pipeline(
             "peak_rss_mb": process_peak_ram_mb(),
         }
         entry["seeds"][str(seed)] = seed_entry
+        # Saved per seed so that the manifest of a killed run shows its progress.
         manifest.save()
         logger.info(
             "%s seed %d: %.0f s (fit %.0f s), test_f1_macro=%.4f, test_bacc=%.4f, rss=%s MB, peak rss=%.0f MB",
@@ -174,6 +227,7 @@ def run_pipeline(
 
 
 def base_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a record without rerun keys, also inside ``per_seed``."""
     base = {key: value for key, value in record.items() if not key.startswith(RERUN_PREFIX)}
     base["per_seed"] = [
         {key: value for key, value in entry.items() if not key.startswith(RERUN_PREFIX)}
@@ -183,6 +237,7 @@ def base_record(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> None:
+    """Write the cross-pipeline figures and the run-level result files."""
     records = [base_record(read_json(run_dir / pipeline_id / METRICS_FILE)) for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
@@ -197,6 +252,27 @@ def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> N
 
 
 def run_scope(pipelines: list[str] | None, seeds: list[int] | None) -> tuple[list[str], list[int]]:
+    """Return the pipelines and seeds to run, in canonical order.
+
+    Parameters
+    ----------
+    pipelines : list of str or None
+        Requested pipeline ids; None selects all ``PIPELINE_IDS``. Unknown ids are ignored.
+    seeds : list of int or None
+        Requested seeds; None selects all ``MINIROCKET_SEEDS``.
+
+    Returns
+    -------
+    run_pipelines : list of str
+        Selected pipeline ids.
+    run_seeds : list of int
+        Selected seeds.
+
+    Raises
+    ------
+    ValueError
+        If a seed is not in ``MINIROCKET_SEEDS``.
+    """
     unknown = sorted(set(seeds or []) - set(MINIROCKET_SEEDS))
     if unknown:
         raise ValueError(f"Seeds {unknown} are not among {list(MINIROCKET_SEEDS)}")
@@ -206,6 +282,14 @@ def run_scope(pipelines: list[str] | None, seeds: list[int] | None) -> tuple[lis
 
 
 def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
+    """Raise if the run directory holds results that this run cannot continue.
+
+    Raises
+    ------
+    FileExistsError
+        If an earlier run used another train size, or a pipeline has metrics that are incomplete, lack a
+        manifest or come from other seeds.
+    """
     manifest_path = run_dir / MANIFEST_FILE
     earlier = read_json(manifest_path)["runs"] if manifest_path.exists() else []
     if any(entry["train_size"] != train_size for entry in earlier):
@@ -231,6 +315,23 @@ def run(
     seeds: list[int] | None = None,
     estimator_factory: EstimatorFactory = default_estimator,
 ) -> None:
+    """Run the requested pipelines, skip finished ones and write the run files.
+
+    The run-level files are written only once every pipeline is done with all seeds.
+
+    Parameters
+    ----------
+    run_dir : str or Path
+        Run directory.
+    train_size : int
+        Train subsample size.
+    pipelines : list of str or None, default=None
+        Pipeline ids; None runs all.
+    seeds : list of int or None, default=None
+        Seeds; None runs all ``MINIROCKET_SEEDS``.
+    estimator_factory : callable, default=default_estimator
+        Maps a seed to an unfitted estimator.
+    """
     run_dir = Path(run_dir)
     run_pipelines, run_seeds = run_scope(pipelines, seeds)
     check_run_dir(run_dir, train_size, run_seeds)
@@ -263,6 +364,7 @@ def run(
             full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
             if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
                 write_run_files(run_dir, inputs, train_size)
+    # BaseException so that an interrupt also marks the run as failed.
     except BaseException as exc:
         entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", finished_at=now_iso())
         manifest.save()
@@ -272,6 +374,7 @@ def run(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run axis 1 from the command line."""
     matplotlib.use("Agg")
     parser = argparse.ArgumentParser(description="Axis 1 MiniROCKET run over the trim x norm pipelines.")
     parser.add_argument("--run-dir", required=True, help="New run folder.")

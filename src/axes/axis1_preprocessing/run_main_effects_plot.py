@@ -1,3 +1,5 @@
+"""Bar chart of the axis 1 factorial main effects and interactions."""
+
 from __future__ import annotations
 
 import argparse
@@ -47,6 +49,7 @@ LEGEND_INSIDE = "Magnitude within the noise band"
 
 
 def collect_effects(effects: dict) -> list[tuple[str, float, float, str]]:
+    """Return (label, effect, noise, group) rows in plot order, bottom row first."""
     rows: list[tuple[str, float, float, str]] = []
     for key in reversed(NORM_ORDER):
         entry = effects["trim_x_norm_interactions"][key]
@@ -60,6 +63,17 @@ def collect_effects(effects: dict) -> list[tuple[str, float, float, str]]:
 
 
 def plot_factorial_effects(effects: dict, save_path: Path) -> None:
+    """Plot effects as horizontal bars with the seed noise as error bars.
+
+    Bars whose magnitude exceeds their noise get the highlight color.
+
+    Parameters
+    ----------
+    effects : dict
+        Output of ``compute_factorial_effects``.
+    save_path : Path
+        Target image file.
+    """
     rows = collect_effects(effects)
     n_interactions = sum(1 for row in rows if row[3] == GROUP_INTERACTION)
     positions = np.array([i + (GROUP_GAP if i >= n_interactions else 0.0) for i in range(len(rows))])
@@ -79,6 +93,7 @@ def plot_factorial_effects(effects: dict, save_path: Path) -> None:
         offset = VALUE_LABEL_OFFSET if value >= 0 else -VALUE_LABEL_OFFSET
         alignment = "left" if value >= 0 else "right"
         text = f"{value:+.4f}"
+        # Place the label beyond the end of the error bar.
         ax.text(
             value + noise * np.sign(value) + offset,
             position,
@@ -103,6 +118,7 @@ def plot_factorial_effects(effects: dict, save_path: Path) -> None:
 
 
 def main() -> None:
+    """Plot the factorial effects of a run from the command line."""
     parser = argparse.ArgumentParser(description="Main-effect plot of the axis 1 factorial design.")
     parser.add_argument("run_dir", type=Path, help="Axis 1 run directory holding factorial_effects.json")
     parser.add_argument("--out", type=Path, default=None, help="target PNG path (default: <run_dir>/main_effects.png)")
