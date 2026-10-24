@@ -153,10 +153,13 @@ def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> 
     positions = {int(index): position for position, index in enumerate(indices)}
     for index, tag in enumerate(CLASS_TAGS):
         position = positions.get(index)
-        record[f"recall_{tag}"] = float(recall[position]) if position is not None else None
-        record[f"precision_{tag}"] = float(precision[position]) if position is not None else None
-        record[f"f1_{tag}"] = float(f1[position]) if position is not None else None
-        record[f"support_{tag}"] = int(support[position]) if position is not None else None
+        if position is None:
+            record.update(dict.fromkeys((f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")))
+            continue
+        record[f"recall_{tag}"] = float(recall[position])
+        record[f"precision_{tag}"] = float(precision[position])
+        record[f"f1_{tag}"] = float(f1[position])
+        record[f"support_{tag}"] = int(support[position])
     return record
 
 
