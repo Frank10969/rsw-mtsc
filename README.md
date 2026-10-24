@@ -49,6 +49,7 @@ Each step is a module run with `python -m`; `--help` lists its options.
 - `gap_*` → `generalization_gap_*`
 - `base_pred_*` → `base_learner_pred_*`
 - `hybrid_base_*.joblib` → `hybrid_base_learner_*.joblib`
+- `comparison_f1_mcc_generalization_gap_effective_n*` → `comparison_f1_mcc_effective_n*`
 
 ## Layout
 

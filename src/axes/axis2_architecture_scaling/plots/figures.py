@@ -137,7 +137,7 @@ def figure_registry() -> list[FigureSpec]:
             per_size=True,
         ),
         FigureSpec(
-            "comparison_f1_mcc_generalization_gap_effective_n{size}",
+            "comparison_f1_mcc_effective_n{size}",
             lambda table, path: plot_comparison(
                 table,
                 int(table["train_size"].iloc[0]),
