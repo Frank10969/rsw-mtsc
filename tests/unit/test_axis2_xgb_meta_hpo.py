@@ -18,10 +18,10 @@ from axes.axis2_architecture_scaling.core.xgb_meta_hpo import (
     SCORE_COLUMN,
     run_hpo,
 )
+from lib.constants import RANDOM_STATE
 from tests.unit.axis2_fakes import HPO_FRAME_ROWS, HPO_LABEL_COLUMN, HPO_TRAIN_ROWS, write_hpo_inputs
 
 GRID_SIZE = 288
-SEED = 42
 WINNING_DEPTH = 8
 SMALL_GRID = {"max_depth": [2, 3], "n_estimators": [5]}
 
@@ -72,7 +72,7 @@ def test_run_hpo_with_xgboost_writes_params_of_the_grid(tmp_path):
     split_dir, axis2_dir = write_hpo_inputs(tmp_path, HPO_TRAIN_SIZE)
     out_dir = tmp_path / "hpo"
 
-    best = run_hpo(split_dir, axis2_dir, out_dir, SEED, grid=SMALL_GRID)
+    best = run_hpo(split_dir, axis2_dir, out_dir, RANDOM_STATE, grid=SMALL_GRID)
 
     assert best in list(ParameterGrid(SMALL_GRID))
     assert json.loads((out_dir / BEST_PARAMS_FILE).read_text(encoding="utf-8")) == best
