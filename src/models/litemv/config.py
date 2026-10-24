@@ -1,3 +1,5 @@
+"""Hyperparameters of the LITEMV ensemble."""
+
 import dataclasses
 
 from lib.config_base import ModelConfig
@@ -6,6 +8,8 @@ from lib.constants import RANDOM_STATE
 
 @dataclasses.dataclass(frozen=True)
 class LITEMVConfig(ModelConfig):
+    """Frozen hyperparameters for the aeon LITETime classifier and its GPU setup."""
+
     RANDOM_STATE: int = RANDOM_STATE
     USE_GPU: bool = True
     GPU_MEMORY_GROWTH: bool = True

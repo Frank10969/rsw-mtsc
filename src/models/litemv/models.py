@@ -1,3 +1,5 @@
+"""Factory for the aeon LITETime classifier in multivariate mode."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -23,6 +25,16 @@ logger = get_logger(__name__)
 
 
 def apply_aeon_patches() -> None:
+    """Patch aeon's LITETime classifier for seeding, fit retries and probabilities.
+
+    The probability patch renormalises each row to sum to one; all-zero rows become uniform.
+    Each patch is applied at most once per process.
+
+    Raises
+    ------
+    AssertionError
+        If the installed aeon version is not 1.3.0, which the patches target.
+    """
     import aeon
     from aeon.classification.deep_learning import LITETimeClassifier
 
@@ -47,6 +59,14 @@ def apply_aeon_patches() -> None:
 
 
 def configure_gpu(config: LITEMVConfig) -> Any:
+    """Configure TensorFlow for LITEMV and disable float16 mixed precision.
+
+    Parameters
+    ----------
+    config : LITEMVConfig
+        GPU and precision settings. ``MIXED_PRECISION=True`` or a "mixed_float16" policy emits a
+        ``RuntimeWarning`` and is switched off; a "mixed_bfloat16" policy stays.
+    """
     policy = config.MIXED_PRECISION_POLICY
     if config.MIXED_PRECISION or policy == "mixed_float16":
         warnings.warn(
@@ -66,6 +86,19 @@ def configure_gpu(config: LITEMVConfig) -> Any:
 
 
 def create_litemv_model(config: LITEMVConfig) -> Any:
+    """Return an unfitted aeon LITETime classifier built from a configuration.
+
+    Parameters
+    ----------
+    config : LITEMVConfig
+        Ensemble size, training schedule and checkpoint settings.
+
+    Returns
+    -------
+    LITETimeClassifier
+        Unfitted classifier. Learning-rate reduction and early stopping monitor the training
+        loss; ``CHECKPOINT_EVERY_N_EPOCHS=0`` disables periodic checkpoints.
+    """
     import tensorflow as tf
     from aeon.classification.deep_learning import LITETimeClassifier
 
@@ -87,6 +120,8 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
     }
 
     class StoppedEpochLogger(tf.keras.callbacks.Callback):  # type: ignore[misc]
+        """Log the epoch at which an ensemble member stopped training."""
+
         def on_train_begin(self, logs: dict[str, Any] | None = None) -> None:
             self.last_epoch = 0
 
@@ -118,6 +153,8 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
         os.makedirs(checkpoint_dir, exist_ok=True)
 
         class EpochCheckpoint(tf.keras.callbacks.Callback):  # type: ignore[misc]
+            """Save the Keras model every ``interval`` epochs."""
+
             def on_epoch_end(self, epoch: int, logs: dict[str, Any] | None = None) -> None:
                 if (epoch + 1) % interval == 0:
                     self.model.save(os.path.join(checkpoint_dir, f"ckpt_epoch_{epoch + 1:03d}.keras"))
@@ -134,6 +171,18 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
 
 
 def build_litemv(seed: int) -> Any:
+    """Configure the GPU and return an unfitted LITEMV classifier for one seed.
+
+    Parameters
+    ----------
+    seed : int
+        Random state of the ensemble.
+
+    Returns
+    -------
+    LITETimeClassifier
+        Unfitted classifier with the default configuration.
+    """
     config = dataclasses.replace(CONFIG, RANDOM_STATE=seed)
     configure_gpu(config)
     return create_litemv_model(config)

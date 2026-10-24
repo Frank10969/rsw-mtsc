@@ -1,3 +1,5 @@
+"""Metadata feature selection for TabPFN."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -17,6 +19,25 @@ def get_metadata_features_for_tabpfn(
     channel_columns: list[str],
     config: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
+    """Return the metadata columns of df with string columns cast to category.
+
+    Parameters
+    ----------
+    df : DataFrame
+        Input rows.
+    target_column : str
+        Label column, excluded.
+    channel_columns : list of str
+        Time-series columns, excluded.
+    config : dict, default=None
+        Optional keys ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``. None loads the
+        default exclusions; an empty dict adds no exclusions.
+
+    Returns
+    -------
+    DataFrame
+        Copy of the selected metadata columns.
+    """
     exclude_columns = set(ALWAYS_EXCLUDED_COLUMNS) | {target_column}
     exclude_keywords: list[str] = []
 

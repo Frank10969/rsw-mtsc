@@ -1,3 +1,5 @@
+"""Hyperparameters of the FCNN baseline."""
+
 import dataclasses
 
 from lib.config_base import ModelConfig
@@ -6,6 +8,8 @@ from lib.constants import RANDOM_STATE
 
 @dataclasses.dataclass(frozen=True)
 class FCNNConfig(ModelConfig):
+    """Frozen hyperparameters for the aeon MLP classifier and its GPU setup."""
+
     RANDOM_STATE: int = RANDOM_STATE
     USE_GPU: bool = True
     GPU_MEMORY_GROWTH: bool = True

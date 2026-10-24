@@ -1,3 +1,5 @@
+"""Package versions, git revision and peak memory readings."""
+
 from __future__ import annotations
 
 import resource
@@ -29,6 +31,7 @@ MANIFEST_PACKAGES = (
 
 
 def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
+    """Return the installed version per package; None if it is not installed."""
     versions: dict[str, str | None] = {}
     for package in packages:
         try:
@@ -39,6 +42,7 @@ def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
 
 
 def git_revision() -> dict[str, Any]:
+    """Return HEAD commit and clean flag of the work tree; None if git fails."""
     repo_dir = Path(__file__).resolve().parent
     try:
         sha = subprocess.run(
@@ -63,12 +67,14 @@ def git_revision() -> dict[str, Any]:
 
 
 def loky_executor() -> Any:
+    """Return the reusable loky executor of joblib."""
     from joblib.externals.loky import get_reusable_executor
 
     return get_reusable_executor()
 
 
 def reap_parallel_workers() -> None:
+    """Shut down the loky workers; a failure is only logged."""
     try:
         loky_executor().shutdown(wait=True, kill_workers=True)
     except Exception as exc:
@@ -76,6 +82,12 @@ def reap_parallel_workers() -> None:
 
 
 def peak_ram_mb() -> float:
+    """Return the peak RSS in MB of this process or its largest finished child.
+
+    Notes
+    -----
+    ``RUSAGE_CHILDREN`` covers only terminated children, so the loky workers are shut down first.
+    """
     reap_parallel_workers()
     peak_kb = max(
         resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -85,10 +97,23 @@ def peak_ram_mb() -> float:
 
 
 def process_peak_ram_mb() -> float:
+    """Return the peak RSS of this process in MB."""
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / KB_PER_MB
 
 
 def torch_cuda_peak(counter: str) -> float | None:
+    """Return a torch CUDA memory counter in MB.
+
+    Parameters
+    ----------
+    counter : str
+        Name of a ``torch.cuda`` counter function, e.g. ``"max_memory_allocated"``.
+
+    Returns
+    -------
+    value : float or None
+        Counter in MB; None if torch is not imported, CUDA is unavailable or the counter is zero.
+    """
     torch = sys.modules.get("torch")
     if torch is None or not torch.cuda.is_available():
         return None
@@ -97,6 +122,10 @@ def torch_cuda_peak(counter: str) -> float | None:
 
 
 def peak_vram_mb() -> float | None:
+    """Return the peak GPU memory in MB from torch, else TensorFlow, else None.
+
+    Only frameworks that are already imported are read; TensorFlow reports device ``GPU:0``.
+    """
     allocated = torch_cuda_peak("max_memory_allocated")
     if allocated is not None:
         return allocated
@@ -111,4 +140,5 @@ def peak_vram_mb() -> float | None:
 
 
 def peak_vram_reserved_mb() -> float | None:
+    """Return the peak memory reserved by the torch CUDA allocator in MB."""
     return torch_cuda_peak("max_memory_reserved")

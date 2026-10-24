@@ -1,3 +1,5 @@
+"""Majority-class and point-majority references on the frozen test split."""
+
 from __future__ import annotations
 
 import argparse
@@ -25,10 +27,12 @@ MAJORITY_LABEL = "OK"
 
 
 def output_dir() -> Path:
+    """Return the default output directory of the references."""
     return paths.results_dir() / "axes" / "baselines" / POOLED_DATASET
 
 
 def load_split() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Load class and point id of train and test welds and the split metadata."""
     split_dir = frozen_split_dir()
     columns = [GROUP_COL, POINT_COL]
     train = pd.read_parquet(split_dir / SPLIT_TRAIN_META_FILE, columns=columns)
@@ -38,6 +42,7 @@ def load_split() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
 
 
 def main() -> None:
+    """Compute and write the reference baselines from the command line."""
     parser = argparse.ArgumentParser(
         description="Majority-class and point-majority reference baselines (frozen test split)."
     )
@@ -60,6 +65,7 @@ def main() -> None:
     train_majority = str(train[GROUP_COL].value_counts().idxmax())
     lookup, tied_points = point_majority_lookup(train, classes)
     predicted = test[POINT_COL].map(lookup)
+    # Test points without train welds get the train majority class.
     orphan_points = sorted(test.loc[predicted.isna(), POINT_COL].unique())
     predicted = predicted.fillna(train_majority).astype(str)
 

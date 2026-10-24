@@ -1,3 +1,5 @@
+"""Grid search for the XGBoost metadata learner of the hybrid ensemble."""
+
 from __future__ import annotations
 
 import json
@@ -35,15 +37,30 @@ HPO_SUBDIR = "xgb_meta_hpo"
 
 
 def default_hpo_dir() -> Path:
+    """Return the default output directory of the grid search."""
     return paths.results_dir() / "axes" / "axis2" / HPO_SUBDIR
 
 
 def load_hpo_data(
     split_dir: Path, axis2_dir: Path, train_size: int
 ) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame, np.ndarray]:
+    """Load training and validation metadata rows with their labels.
+
+    Returns
+    -------
+    train_meta : DataFrame
+        Metadata of the training subsample.
+    y_train : ndarray of shape (n_train,)
+        Encoded training labels.
+    val_meta : DataFrame
+        Metadata of the validation set.
+    y_val : ndarray of shape (n_val,)
+        Encoded validation labels.
+    """
     _, y_train, _, train_indices = load_axis2_subsample(train_size, axis2_dir)
     _, y_val, _, val_indices = load_axis2_val(axis2_dir)
     train_meta = load_train_meta_rows(split_dir, train_indices)
+    # Validation indices also point into the training metadata.
     val_meta = load_train_meta_rows(split_dir, val_indices)
     return train_meta, y_train, val_meta, y_val
 
@@ -56,6 +73,13 @@ def score_grid(
     grid: dict[str, list[Any]],
     seed: int,
 ) -> pd.DataFrame:
+    """Fit one estimator per grid point and score it on the validation set.
+
+    Returns
+    -------
+    scores : DataFrame
+        One row per combination: its hyperparameters and validation balanced accuracy.
+    """
     combinations = list(ParameterGrid(grid))
     rows = []
     for index, params in enumerate(combinations, 1):
@@ -74,6 +98,30 @@ def run_hpo(
     seed: int,
     grid: dict[str, list[Any]] = PARAM_GRID,
 ) -> dict[str, Any]:
+    """Run the grid search and write all scores and the best parameters.
+
+    Parameters
+    ----------
+    split_dir : Path
+        Frozen split bundle directory.
+    axis2_dir : Path
+        Axis 2 data directory with subsamples and validation set.
+    out_dir : Path
+        Output directory, created if missing.
+    seed : int
+        Random seed.
+    grid : dict of str to list, default=PARAM_GRID
+        Hyperparameter grid.
+
+    Returns
+    -------
+    best : dict
+        Hyperparameters with the highest validation balanced accuracy.
+
+    Notes
+    -----
+    Training uses the subsample of size ``HPO_TRAIN_SIZE``; the test split is not read.
+    """
     train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, HPO_TRAIN_SIZE)
     scores = score_grid(train_meta, y_train, val_meta, y_val, grid, seed)
     best = scores.loc[[scores[SCORE_COLUMN].idxmax()], list(grid)].to_dict("records")[0]

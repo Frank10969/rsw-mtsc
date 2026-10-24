@@ -1,3 +1,5 @@
+"""Factory for the TabPFN classifier."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -13,6 +15,22 @@ def build_tabpfn_classifier(
     device: str | None = None,
     **overrides: Any,
 ) -> Any:
+    """Return an unfitted TabPFN classifier with the v3 default configuration.
+
+    Parameters
+    ----------
+    random_state : int, default=RANDOM_STATE
+        Seed of the classifier.
+    device : str, default=None
+        Torch device name. None lets TabPFN choose.
+    **overrides
+        Further arguments for ``TabPFNClassifier.create_default_for_version``.
+
+    Returns
+    -------
+    TabPFNClassifier
+        Unfitted classifier.
+    """
     from tabpfn import TabPFNClassifier
     from tabpfn.constants import ModelVersion
 

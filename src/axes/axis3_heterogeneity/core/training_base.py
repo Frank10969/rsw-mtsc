@@ -1,3 +1,5 @@
+"""TabPFN fit and prediction for one axis 3 training base."""
+
 from __future__ import annotations
 
 import time
@@ -71,6 +73,15 @@ BASELINE_ALL_CLASSES_ERROR = "baselines need all four classes"
 
 
 def parse_training_base_id(text: str) -> TrainingBase:
+    """Parse a training base id into a ``TrainingBase``.
+
+    Ids are ``dhi``, ``dm_<material>`` and ``dlo_<material>_<bin>``.
+
+    Raises
+    ------
+    ValueError
+        If the id names no known training base.
+    """
     if text == DHI_ID:
         return TrainingBase(LEVEL_DHI)
     parts = text.split("_")
@@ -82,6 +93,7 @@ def parse_training_base_id(text: str) -> TrainingBase:
 
 
 def all_bases() -> list[TrainingBase]:
+    """Return D-HI, one D-M per material and one D-LO per material and bin."""
     return [
         TrainingBase(LEVEL_DHI),
         *[TrainingBase(LEVEL_DM, material) for material in MATERIAL_GROUPS],
@@ -94,6 +106,13 @@ def all_bases() -> list[TrainingBase]:
 
 
 def classes_after_drop(dropped: Sequence[str] | None) -> tuple[str, ...]:
+    """Return ``FOUR_CLASSES`` without the dropped classes, in the original order.
+
+    Raises
+    ------
+    ValueError
+        If a dropped class is unknown or no class remains.
+    """
     dropped_set = set(dropped or ())
     unknown = sorted(dropped_set - set(FOUR_CLASSES))
     if unknown:
@@ -105,6 +124,7 @@ def classes_after_drop(dropped: Sequence[str] | None) -> tuple[str, ...]:
 
 
 def run_dir_tag(classes: Sequence[str]) -> str:
+    """Return the run folder tag of the dropped classes; empty if none."""
     dropped = [name for name in FOUR_CLASSES if name not in classes]
     if not dropped:
         return ""
@@ -114,11 +134,13 @@ def run_dir_tag(classes: Sequence[str]) -> str:
 
 
 def run_dir_suffix(estimator: str = TABPFN_ESTIMATOR, classes: Sequence[str] = tuple(FOUR_CLASSES)) -> str:
+    """Return the run folder suffix, baseline name or TabPFN class tag."""
     tag = estimator if estimator != TABPFN_ESTIMATOR else run_dir_tag(classes)
     return f"{tag}_" if tag else ""
 
 
 def assert_baseline_classes(estimator: str, classes: Sequence[str]) -> None:
+    """Raise ValueError if a baseline runs with dropped classes."""
     if estimator in BASELINE_MODELS and tuple(classes) != tuple(FOUR_CLASSES):
         raise ValueError(BASELINE_ALL_CLASSES_ERROR)
 
@@ -132,6 +154,11 @@ def catch22_cache_path(
     cut: str,
     ids_digest: str | None = None,
 ) -> Path:
+    """Return the catch22 cache file of one split side.
+
+    Subsamples and sample id restrictions get their own file, keyed by row count, seed and id digest.
+    Full D-HI sides share the axis 2 cache files.
+    """
     level_dir = base_split_path(base, split, cut).parent
     cache_dir = catch22_cache_dir(level_dir)
     tag = "_".join(part for part in (base.material, base.thickness_bin) if part)
@@ -147,6 +174,7 @@ def catch22_cache_path(
 
 
 def rows_inside_classes(labels: pd.Series, classes: Sequence[str]) -> tuple[np.ndarray, dict[str, int]]:
+    """Return rows inside ``classes`` and removed row counts per class."""
     text = labels.astype(str)
     inside = np.flatnonzero(text.isin(list(classes)).to_numpy())
     removed = {name: int((text == name).sum()) for name in FOUR_CLASSES if name not in classes}
@@ -154,6 +182,8 @@ def rows_inside_classes(labels: pd.Series, classes: Sequence[str]) -> tuple[np.n
 
 
 class LoadContext(NamedTuple):
+    """Settings shared by all split loads of one run."""
+
     cut: str
     seed: int
     n_jobs: int
@@ -169,6 +199,34 @@ def load_base_split(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     rows_removed_by_class: dict[str, int] | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame]:
+    """Load features, labels and metadata of one split side.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base.
+    split : {"train", "test"}
+        Split side.
+    ctx : LoadContext
+        Cut, seed, catch22 jobs and feature space.
+    n_rows : int or None
+        Size of a random subsample; None keeps all manifest rows.
+    restrict_ids : set of str, default=None
+        Keep exactly these sample ids, ignoring ``n_rows``; None applies no restriction.
+    classes : sequence of str, default=FOUR_CLASSES
+        Rows of other classes are removed after loading.
+    rows_removed_by_class : dict, default=None
+        Updated in place with the removed row count per dropped class.
+
+    Returns
+    -------
+    features : DataFrame
+        Features before numeric encoding.
+    labels : ndarray of shape (n_rows,)
+        Class codes in the order of ``FOUR_CLASSES``.
+    meta : DataFrame
+        Metadata rows aligned with ``features``.
+    """
     rows = select_side_rows(base, split, ctx.cut, n_rows, ctx.seed, restrict_ids)
     path, keep, n_total = rows.path, rows.keep, rows.n_total
 
@@ -201,6 +259,8 @@ def load_base_split(
 
 
 def build_training_base_classifier(seed: int, fit_mode: str) -> Any:
+    """Build TabPFN with balanced probabilities and no pretraining row limit."""
+    # Deferred import keeps TabPFN off the baseline path
     from models.tabpfn.models import build_tabpfn_classifier
 
     clf = build_tabpfn_classifier(random_state=seed, balance_probabilities=True)
@@ -209,6 +269,13 @@ def build_training_base_classifier(seed: int, fit_mode: str) -> Any:
 
 
 def assert_full_context(clf: Any, n_train: int) -> None:
+    """Check that every ensemble member holds all ``n_train`` train rows.
+
+    Raises
+    ------
+    AssertionError
+        If TabPFN subsamples the context or a member holds another row count.
+    """
     if clf.inference_config_.SUBSAMPLE_SAMPLES is not None:
         raise AssertionError(f"SUBSAMPLE_SAMPLES={clf.inference_config_.SUBSAMPLE_SAMPLES}, expected None")
     shapes = [tuple(member.X_train.shape) for member in clf.executor_.ensemble_members]
@@ -219,6 +286,8 @@ def assert_full_context(clf: Any, n_train: int) -> None:
 
 
 class SidePrediction(NamedTuple):
+    """Confusion metrics, prediction table and prediction time of one split side."""
+
     confusion: dict[str, Any]
     predictions: pd.DataFrame
     predict_seconds: float
@@ -227,6 +296,7 @@ class SidePrediction(NamedTuple):
 def predict_side(
     clf: Any, X: pd.DataFrame, y: np.ndarray, sample_ids: np.ndarray, classes: Sequence[str] = tuple(FOUR_CLASSES)
 ) -> SidePrediction:
+    """Predict one split side and score it over ``classes``."""
     predict_start = time.perf_counter()
     proba = to_global_proba(clf.predict_proba(X), clf.classes_)
     predict_seconds = time.perf_counter() - predict_start
@@ -243,6 +313,15 @@ def predict_train_side(
     train_sample_ids: np.ndarray,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
 ) -> tuple[dict[str, Any], pd.DataFrame]:
+    """Predict the train side for the generalization gap.
+
+    Returns
+    -------
+    train_block : dict
+        Train metrics, row count and prediction time; class counts under ``class_counts``.
+    predictions : DataFrame
+        Train predictions.
+    """
     side = predict_side(clf, X_train, y_train, train_sample_ids, classes)
 
     train_block: dict[str, Any] = {
@@ -261,6 +340,8 @@ def predict_train_side(
 
 
 class TrainingBaseResult(NamedTuple):
+    """Metrics, test predictions and optional train predictions of one fit."""
+
     metrics: dict[str, Any]
     predictions: pd.DataFrame
     predictions_train: pd.DataFrame | None = None
@@ -278,6 +359,35 @@ def fit_predict(
     train_sample_ids: np.ndarray | None = None,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
 ) -> TrainingBaseResult:
+    """Fit TabPFN on the train side and predict the test side.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base, used for ids in metrics and logs.
+    X_train : DataFrame of shape (n_train, n_features)
+        Numeric train features.
+    y_train : ndarray of shape (n_train,)
+        Train class codes.
+    X_test : DataFrame of shape (n_test, n_features)
+        Numeric test features.
+    y_test : ndarray of shape (n_test,)
+        Test class codes.
+    test_sample_ids : ndarray of shape (n_test,)
+        Sample ids of the test rows.
+    seed : int
+        TabPFN random state.
+    fit_mode : str
+        TabPFN fit mode.
+    train_sample_ids : ndarray of shape (n_train,), default=None
+        Sample ids of the train rows; None skips the train side prediction.
+    classes : sequence of str, default=FOUR_CLASSES
+        Classes scored by the aggregate metrics.
+
+    Returns
+    -------
+    TrainingBaseResult
+    """
     logger.info(
         "%s: n_train=%d n_test=%d n_features=%d", training_base_id(base), len(X_train), len(X_test), X_train.shape[1]
     )
@@ -288,6 +398,7 @@ def fit_predict(
     fit_seconds = time.perf_counter() - fit_start
     assert_full_context(clf, len(X_train))
 
+    # Contexts above the checkpoint cap run only because ignore_pretraining_limits is set
     checkpoint_cap = clf.inference_config_.MAX_NUMBER_OF_SAMPLES
     outside_envelope = len(X_train) > checkpoint_cap
     logger.info(
@@ -334,6 +445,11 @@ def fit_predict(
 
 
 class TrainingBaseFrames(NamedTuple):
+    """Encoded train and test frames of one training base with load time.
+
+    ``rows_removed_by_class`` maps each dropped class to its removed train and test row counts.
+    """
+
     X_train: pd.DataFrame
     y_train: np.ndarray
     X_test: pd.DataFrame
@@ -345,6 +461,8 @@ class TrainingBaseFrames(NamedTuple):
 
 
 class SharedEncoding(NamedTuple):
+    """Category levels and metadata columns shared by all training bases."""
+
     levels: dict[str, list]
     meta_columns: list[str]
 
@@ -356,6 +474,7 @@ def load_test_side(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     rows_removed_by_class: dict[str, int] | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame]:
+    """Load the full test side and encode it with the shared encoding."""
     test_features, y_test, test_meta = load_base_split(
         base,
         TEST_LABEL,
@@ -379,6 +498,31 @@ def load_training_base_frames(
     train_restrict_ids: set[str] | None = None,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
 ) -> TrainingBaseFrames:
+    """Load and encode the train and test sides of one training base.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base.
+    ctx : LoadContext
+        Cut, seed, catch22 jobs and feature space.
+    n_train_rows : int or None
+        Size of a random train subsample; None keeps all train rows.
+    train_restrict_ids : set of str, default=None
+        Keep exactly these train sample ids, ignoring ``n_train_rows``; None applies no restriction.
+    classes : sequence of str, default=FOUR_CLASSES
+        Rows of other classes are removed from both sides.
+
+    Returns
+    -------
+    TrainingBaseFrames
+
+    Raises
+    ------
+    AssertionError
+        If train and test feature columns differ or a column is not numeric.
+    """
+    # Levels come from the full D-HI train side, so all bases encode categories alike
     encoding = (
         SharedEncoding({}, [])
         if ctx.feature_space == FEATURE_SPACE_CATCH22
@@ -434,6 +578,47 @@ def run_base(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     estimator: str = TABPFN_ESTIMATOR,
 ) -> tuple[dict[str, Any], pd.DataFrame]:
+    """Fit and evaluate one training base, then write its outputs.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    seed : int
+        Seed of subsampling and of TabPFN.
+    out_dir : Path
+        Output folder of this training base.
+    n_train_rows : int or None
+        Size of a random train subsample; None keeps all train rows.
+    n_jobs : int
+        Joblib workers of the catch22 extraction.
+    fit_mode : str
+        TabPFN fit mode.
+    feature_space : {"full", "catch22"}
+        Feature space; baselines ignore it.
+    train_restrict_ids : set of str, default=None
+        Keep exactly these train sample ids, ignoring ``n_train_rows``; None applies no restriction.
+    predict_train : bool, default=False
+        Also predict the train side; TabPFN only.
+    classes : sequence of str, default=FOUR_CLASSES
+        Classes kept in train and test; baselines need all four.
+    estimator : str, default=TABPFN_ESTIMATOR
+        ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
+
+    Returns
+    -------
+    metrics : dict
+        Test metrics, timings, peak memory and run configuration.
+    predictions : DataFrame
+        Test predictions.
+
+    Raises
+    ------
+    ValueError
+        If the estimator is unknown or a baseline gets dropped classes or ``predict_train``.
+    """
     if estimator in BASELINE_MODELS:
         assert_baseline_classes(estimator, classes)
         if predict_train:
@@ -482,5 +667,6 @@ def run_base(
 
 
 def default_out_dir(estimator: str = TABPFN_ESTIMATOR, classes: Sequence[str] = tuple(FOUR_CLASSES)) -> Path:
+    """Return the dated default run folder for an estimator and class set."""
     run_dir = RUN_DIR_PREFIX + run_dir_suffix(estimator, classes) + date.today().strftime("%Y%m%d")
     return paths.results_dir() / RESULTS_SUBDIR / run_dir
