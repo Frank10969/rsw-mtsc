@@ -271,8 +271,10 @@ def build_training_base_manifest(
     Paths are relative to the data folder. TabPFN runs record ``fit_mode``, baselines record ``estimator``.
     """
 
+    data_dir = paths.data_dir()
+
     def relative(path: Path) -> str:
-        return os.path.relpath(path, paths.data_dir())
+        return os.path.relpath(path, data_dir)
 
     run_detail = {"fit_mode": fit_mode} if estimator == TABPFN_ESTIMATOR else {"estimator": estimator}
     return {
