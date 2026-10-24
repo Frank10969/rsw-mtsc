@@ -371,6 +371,24 @@ def sweep_stale_containers() -> None:
     run_docker_quietly(["rm", "-f", *stale])
 
 
+def stop_docker_client(process: subprocess.Popen, container: str) -> int:
+    """Kill the container, then the docker client, and return the exit code.
+
+    Returns ``-SIGKILL`` if the client outlives both kills.
+    """
+    docker_kill(container)
+    try:
+        return process.wait(timeout=TERM_GRACE_S)
+    except subprocess.TimeoutExpired:
+        logger.warning("container %s alive after docker kill", container)
+    process.kill()
+    try:
+        return process.wait(timeout=TERM_GRACE_S)
+    except subprocess.TimeoutExpired:
+        logger.warning("docker client %s alive after kill", container)
+    return -signal.SIGKILL
+
+
 def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
     """Run a cell in a docker container with a timeout.
 
@@ -387,18 +405,7 @@ def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
                 returncode = process.wait(timeout=timeout_s)
                 return LaunchResult(returncode=returncode, timed_out=False)
             except subprocess.TimeoutExpired:
-                docker_kill(container)
-                try:
-                    returncode = process.wait(timeout=TERM_GRACE_S)
-                except subprocess.TimeoutExpired:
-                    logger.warning("container %s alive after docker kill", container)
-                    process.kill()
-                    try:
-                        returncode = process.wait(timeout=TERM_GRACE_S)
-                    except subprocess.TimeoutExpired:
-                        logger.warning("docker client %s alive after kill", container)
-                        returncode = -signal.SIGKILL
-                return LaunchResult(returncode=returncode, timed_out=True)
+                return LaunchResult(returncode=stop_docker_client(process, container), timed_out=True)
     finally:
         docker_remove(container)
 
