@@ -159,21 +159,16 @@ def build_plan(
     return [(model, size) for size in sorted(train_sizes) for model in models]
 
 
+def cell_arguments(model: str, train_size: int, out_dir_text: str, seed: int) -> list[str]:
+    """Return the ``--model`` to ``--seed`` arguments of the cell module."""
+    return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir_text, "--seed", str(seed)]
+
+
 def compose_command(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
     """Return the command line that runs one cell."""
     if spec.kind == "docker":
         return compose_docker_argv(spec, model, train_size, out_dir, seed)
-    return [
-        *spec.argv_prefix,
-        "--model",
-        model,
-        "--train-size",
-        str(train_size),
-        "--out-dir",
-        str(out_dir),
-        "--seed",
-        str(seed),
-    ]
+    return [*spec.argv_prefix, *cell_arguments(model, train_size, str(out_dir), seed)]
 
 
 def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
@@ -219,14 +214,7 @@ def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: 
         DOCKER_REPO_MOUNT,
         spec.image,
         *spec.argv_prefix,
-        "--model",
-        model,
-        "--train-size",
-        str(train_size),
-        "--out-dir",
-        f"{DOCKER_RESULTS_MOUNT}/{relative_out_dir.as_posix()}",
-        "--seed",
-        str(seed),
+        *cell_arguments(model, train_size, f"{DOCKER_RESULTS_MOUNT}/{relative_out_dir.as_posix()}", seed),
     ]
 
 
