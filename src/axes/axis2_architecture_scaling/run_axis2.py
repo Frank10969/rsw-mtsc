@@ -160,7 +160,24 @@ def build_plan(
 
 
 def cell_arguments(model: str, train_size: int, out_dir_text: str, seed: int) -> list[str]:
-    """Return the ``--model`` to ``--seed`` arguments of the cell module."""
+    """Return the command line arguments of the cell module for one cell.
+
+    Parameters
+    ----------
+    model : str
+        Model name, passed as ``--model``.
+    train_size : int
+        Number of training samples, passed as ``--train-size``.
+    out_dir_text : str
+        Output directory of the cell, passed as ``--out-dir``.
+    seed : int
+        Random seed, passed as ``--seed``.
+
+    Returns
+    -------
+    list of str
+        The ``--model``, ``--train-size``, ``--out-dir`` and ``--seed`` options with their values.
+    """
     return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir_text, "--seed", str(seed)]
 
 
