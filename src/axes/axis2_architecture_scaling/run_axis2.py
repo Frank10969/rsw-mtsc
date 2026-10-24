@@ -159,7 +159,7 @@ def build_plan(
     return [(model, size) for size in sorted(train_sizes) for model in models]
 
 
-def cell_arguments(model: str, train_size: int, out_dir_text: str, seed: int) -> list[str]:
+def cell_arguments(model: str, train_size: int, out_dir: str, seed: int) -> list[str]:
     """Return the command line arguments of the cell module for one cell.
 
     Parameters
@@ -168,7 +168,7 @@ def cell_arguments(model: str, train_size: int, out_dir_text: str, seed: int) ->
         Model name, passed as ``--model``.
     train_size : int
         Number of training samples, passed as ``--train-size``.
-    out_dir_text : str
+    out_dir : str
         Output directory of the cell, passed as ``--out-dir``.
     seed : int
         Random seed, passed as ``--seed``.
@@ -178,7 +178,7 @@ def cell_arguments(model: str, train_size: int, out_dir_text: str, seed: int) ->
     list of str
         The ``--model``, ``--train-size``, ``--out-dir`` and ``--seed`` options with their values.
     """
-    return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir_text, "--seed", str(seed)]
+    return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir, "--seed", str(seed)]
 
 
 def compose_command(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
