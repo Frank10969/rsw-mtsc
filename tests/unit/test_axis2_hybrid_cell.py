@@ -12,6 +12,7 @@ from axes.axis2_architecture_scaling.core.hybrid_cell import (
     build_hybrid,
     build_train_view,
     build_view,
+    build_xgb_meta_estimator,
     channels_to_dataframe,
 )
 from axes.axis2_architecture_scaling.run_axis2 import LAUNCH_SPECS, NATIVE_SPEC
@@ -180,6 +181,14 @@ def test_build_hybrid_sets_tuned_xgb_params_on_meta_base_learner(tmp_path):
     base_learners = dict(build_hybrid(SEED, 1_000, context).inner.base_learners)
     meta_estimator = base_learners["xgboost_meta"].inner.inner
     assert meta_estimator.xgb_params == XGB_META_TUNED_PARAMS
+
+
+def test_build_xgb_meta_estimator_routes_metadata_to_balanced_xgboost():
+    params = {"max_depth": 6, "learning_rate": 0.1}
+    estimator = build_xgb_meta_estimator(params, SEED)
+    assert isinstance(estimator.inner, BalancedSampleWeightEstimator)
+    assert estimator.inner.inner.xgb_params == params
+    assert estimator.inner.inner.random_state == SEED
 
 
 def test_balanced_sample_weight_estimator_feeds_balanced_weights_to_inner():
