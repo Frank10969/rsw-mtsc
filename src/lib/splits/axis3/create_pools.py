@@ -40,7 +40,7 @@ def main() -> None:
     global_edges, local_edges = compute_edge_sets(population)
     expected = build_pools_streaming(global_edges, local_edges, whitelist)
 
-    # Streamed pools must hold exactly the curated population
+    # Streamed pools must hold exactly the curated population.
     mismatch = False
     if expected != len(whitelist):
         logger.error("Build population %d != curated population %d rows", expected, len(whitelist))

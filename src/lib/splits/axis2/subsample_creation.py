@@ -191,7 +191,7 @@ def create_axis2_subsamples(
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
-    # Validation positions never enter the training pool
+    # Validation positions never enter the training pool.
     pool_mask = np.ones(len(y_train), dtype=bool)
     pool_mask[np.asarray(val_local_indices, dtype=int)] = False
     pool_local = np.nonzero(pool_mask)[0]
@@ -200,7 +200,7 @@ def create_axis2_subsamples(
     sizes_desc = sorted(train_sizes, reverse=True)
     largest = sizes_desc[0]
     draws = {largest: draw_ce_boosted(pool_local, y_train, largest, ce_code, seed)}
-    # Each smaller size is drawn from the next larger draw, so sizes are nested
+    # Each smaller size is drawn from the next larger draw, so sizes are nested.
     for larger, smaller in itertools.pairwise(sizes_desc):
         draws[smaller] = proportional_subsample(draws[larger], y_train, smaller, seed)
 

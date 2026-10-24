@@ -31,7 +31,7 @@ def configure_root(
     fmt : str, default=None
         Format string; None uses ``DEFAULT_FORMAT``.
     log_file : str or Path, default=None
-        Also log to this file.
+        Also log to this file; None logs to the stream only.
     """
     if level is None:
         level = os.environ.get("LOG_LEVEL", "INFO")

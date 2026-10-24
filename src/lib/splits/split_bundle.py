@@ -71,8 +71,8 @@ class SplitBundle:
         Row positions in the merged dataset.
     classes_raw : ndarray of shape (n_classes,)
         Class names.
-    meta_train, meta_test : DataFrame or None
-        Per-sample metadata, if stored.
+    meta_train, meta_test : DataFrame, default=None
+        Per-sample metadata; None if not stored.
     """
 
     dataset_name: str

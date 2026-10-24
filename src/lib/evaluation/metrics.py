@@ -204,7 +204,7 @@ def aggregate_metrics_from_confusion_matrix(cm: ArrayLike) -> dict[str, float]:
     total = matrix.sum()
     present = support > 0
 
-    # Multiclass MCC (Gorodkin, 2004)
+    # Multiclass MCC (Gorodkin, 2004).
     covariance = np.trace(matrix) * total - support @ predicted
     spread = np.sqrt((total**2 - predicted @ predicted) * (total**2 - support @ support))
 

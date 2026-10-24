@@ -340,7 +340,7 @@ def build_and_check_cut_splits(cut: str) -> bool:
     dhi = union_manifest(list(dm.values()))
     write_manifests(cut, pool_manifests, dm, dhi)
     write_datasheets(cut, labeled_pools)
-    # Test set identity is checked on the written files
+    # Test set identity is checked on the written files.
     pool_disk, dm_disk, dhi_disk = read_manifests_from_disk(cut, list(labeled_pools.keys()))
     results = [
         check_test_set_identity(pool_disk, dm_disk, dhi_disk),

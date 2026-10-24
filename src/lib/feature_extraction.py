@@ -1,4 +1,4 @@
-"""Catch22 feature extraction and feature cache files."""
+"""catch22 feature extraction and feature cache files."""
 
 from __future__ import annotations
 
