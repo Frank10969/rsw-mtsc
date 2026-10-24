@@ -24,7 +24,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
     """aeon QUANT transform that computes interval quantiles on a torch device."""
 
     def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> NDArray[Any]:
-        """Transform X in row batches on the device; return shape (n_rows, n_features)."""
+        """Transform X in row batches on the device to shape (n_rows, n_features)."""
         import torch
 
         device = cast("torch_types.device", pick_torch_device())
@@ -39,7 +39,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         return np.concatenate(blocks, axis=0)
 
     def transform_on_device(self, X_t: torch_types.Tensor) -> NDArray[Any]:
-        """Return QUANT features of one batch as ndarray of shape (n_rows, n_features)."""
+        """Return QUANT features of one batch, of shape (n_rows, n_features)."""
         import torch
         import torch.nn.functional as F
 
@@ -68,7 +68,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         return result.reshape(result.shape[0], result.shape[1] * result.shape[2])
 
     def find_quantiles_gpu(self, X: torch_types.Tensor) -> torch_types.Tensor:
-        """Return interval quantiles, with the interval mean subtracted from every second one."""
+        """Return interval quantiles; every second one has the interval mean removed."""
         import torch
 
         n = X.shape[-1]

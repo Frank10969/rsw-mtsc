@@ -32,7 +32,7 @@ DEFAULT_PASTING_BATCH_ROWS = 100_000
 
 
 def stratified_row_batches(y: NDArray[Any], batch_rows: int, random_state: int) -> list[NDArray[Any]]:
-    """Split row indices into disjoint stratified batches of about ``batch_rows`` rows.
+    """Split row indices into disjoint stratified batches of ``batch_rows`` rows.
 
     Parameters
     ----------
@@ -72,7 +72,7 @@ class PastingQuantClassifier:
     random_state : int
         Seed of the batch split and the trees.
     class_weight : str, dict or None
-        Any string means balanced weights computed on all rows.
+        Any string means balanced weights computed on all rows; None means no weights.
     use_gpu : bool
         Compute the QUANT transform on a torch device.
     batch_rows : int
@@ -163,7 +163,7 @@ class PastingQuantClassifier:
             self.random_state,
         )
 
-        # warm_start keeps earlier trees; each fit call adds k trees grown on the current batch only.
+        # warm_start keeps earlier trees; each fit adds k trees grown on this batch only.
         batches = stratified_row_batches(y, self.batch_rows, self.random_state)
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)

@@ -69,7 +69,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
             Training input, passed unchanged to each base learner.
         y : ndarray of shape (n_samples,)
             Class labels.
-        sample_weight : ndarray or None, default=None
+        sample_weight : ndarray of shape (n_samples,), default=None
             Ignored; a non-None value logs a warning.
 
         Returns

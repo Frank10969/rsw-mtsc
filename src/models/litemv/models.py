@@ -25,7 +25,7 @@ logger = get_logger(__name__)
 
 
 def apply_aeon_patches() -> None:
-    """Patch aeon's LITETime classifier for seeding, fit retries and probabilities.
+    """Patch aeon's LITETime for seeding, fit retries and probabilities.
 
     The probability patch renormalises each row to sum to one; all-zero rows become uniform.
     Each patch is applied at most once per process.

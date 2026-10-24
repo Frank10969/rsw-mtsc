@@ -73,7 +73,7 @@ def binarize(y_index: NDArray[Any], n_classes: int, device: Any) -> Any:
 
 
 class StreamingScaler:
-    """Column centre and spread of torch tensors, fitted at once or block by block.
+    """Column centre and spread of torch tensors, fitted at once or per block.
 
     Parameters
     ----------
@@ -222,7 +222,7 @@ class MonsterRidgeClassifier:
         return pick_torch_device() if self.device is None else self.device
 
     def row_weights(self, y_index: NDArray[Any], n_classes: int) -> NDArray[Any] | None:
-        """Return balanced row weights of shape (n_samples,), or None without class weights.
+        """Return balanced row weights of shape (n_samples,); None without weights.
 
         Raises
         ------
@@ -370,7 +370,7 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
-        """Accumulate the Gram matrix in blocks and select the penalty on a hold-out set."""
+        """Accumulate the Gram matrix in blocks; pick the penalty on a hold-out set."""
         import torch
 
         n_rows = len(X)
