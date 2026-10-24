@@ -1,3 +1,5 @@
+"""Seed reruns of the axis 1 pipelines with additive, resumable result files."""
+
 from __future__ import annotations
 
 import gc
@@ -51,10 +53,31 @@ PREDICT_CHUNK_ROWS = 50_000
 EstimatorFactory = Callable[[int], Any]
 
 
-class AdditiveWriteError(RuntimeError): ...
+class AdditiveWriteError(RuntimeError):
+    """Raised when a write would change or drop stored results."""
+
+    ...
 
 
 def check_extends(old: Any, new: Any, where: str) -> None:
+    """Raise unless ``new`` contains ``old`` unchanged.
+
+    Dicts in ``new`` may add keys; lists must keep their length; leaves must be equal.
+
+    Parameters
+    ----------
+    old : object
+        Stored JSON-like value.
+    new : object
+        Value that would replace it.
+    where : str
+        Location prefix for the error message.
+
+    Raises
+    ------
+    AdditiveWriteError
+        If a key is dropped, a type or list length changes, or a leaf value differs.
+    """
     if isinstance(old, dict):
         if not isinstance(new, dict):
             raise AdditiveWriteError(f"{where}: dict would become {type(new).__name__}")
@@ -72,21 +95,39 @@ def check_extends(old: Any, new: Any, where: str) -> None:
 
 
 def write_extension(path: Path, payload: dict[str, Any]) -> None:
+    """Overwrite a JSON file only if the payload extends its content."""
     check_extends(read_json(path), payload, path.name)
     write_json_atomic(path, payload)
 
 
 def default_estimator(seed: int) -> Any:
+    """Return the default classifier for one seed."""
     return make_estimator(DEFAULT_MODEL, seed)
 
 
 def spill(array: np.ndarray, spill_dir: Path, name: str) -> np.ndarray:
+    """Save an array as ``.npy`` and return it as a read-only memmap."""
     path = spill_dir / name
     np.save(path, array)
     return np.load(path, mmap_mode="r")
 
 
 def load_inputs(run_dir: Path, spill_dir: Path) -> dict[str, Any]:
+    """Load the train subsample of a run and the frozen test split.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory holding the train subsample.
+    spill_dir : Path
+        Directory for the test tensor memmap.
+
+    Returns
+    -------
+    inputs : dict
+        Keys ``"X_train"``, ``"y_train"``, ``"point_train"``, ``"X_test"`` (read-only memmap), ``"y_test"``,
+        ``"point_test"``, ``"classes_raw"`` (class names in label-code order) and ``"n_classes"``.
+    """
     split_dir = frozen_split_dir()
     with np.load(run_dir / SUBSAMPLE_FILE) as archive:
         X_train, y_train, point_train = archive["X"], archive["y"], archive["point"].astype(str)
@@ -109,10 +150,42 @@ def load_inputs(run_dir: Path, spill_dir: Path) -> dict[str, Any]:
 
 
 def predict_chunked(estimator: Any, X: np.ndarray, method: str = "predict") -> np.ndarray:
+    """Call a prediction method on row chunks to bound memory.
+
+    Parameters
+    ----------
+    estimator : object
+        Fitted estimator.
+    X : ndarray of shape (n_samples, n_channels, n_timepoints)
+        Input series.
+    method : {"predict", "predict_proba"}, default="predict"
+        Estimator method to call.
+
+    Returns
+    -------
+    output : ndarray
+        Concatenated method output over all rows.
+    """
     return chunked(getattr(estimator, method), PREDICT_CHUNK_ROWS)(X)
 
 
 def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Return one primary metric of the predictions.
+
+    Parameters
+    ----------
+    metric : {"f1_macro", "balanced_accuracy", "mcc"}
+        Metric name; any other value also yields MCC.
+    y_true : ndarray of shape (n_samples,)
+        True label codes.
+    y_pred : ndarray of shape (n_samples,)
+        Predicted label codes.
+
+    Returns
+    -------
+    score : float
+        Metric value; macro F1 counts undefined class scores as 0.
+    """
     if metric == "f1_macro":
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     if metric == "balanced_accuracy":
@@ -123,6 +196,27 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
 def seed_record(
     y_train: np.ndarray, pred_train: np.ndarray, y_test: np.ndarray, pred_test: np.ndarray, n_classes: int
 ) -> dict[str, Any]:
+    """Return the rerun metrics and confusion matrices of one seed.
+
+    Parameters
+    ----------
+    y_train : ndarray of shape (n_train,)
+        True train label codes.
+    pred_train : ndarray of shape (n_train,)
+        Predicted train label codes.
+    y_test : ndarray of shape (n_test,)
+        True test label codes.
+    pred_test : ndarray of shape (n_test,)
+        Predicted test label codes.
+    n_classes : int
+        Number of classes; sets the confusion matrix size.
+
+    Returns
+    -------
+    record : dict
+        Keys prefixed with ``RERUN_PREFIX``: test, train and generalization gap (train minus test) per
+        primary metric, plus test and train confusion matrices as nested lists.
+    """
     record: dict[str, Any] = {}
     for metric in PRIMARY_METRICS:
         test = primary_metric(metric, y_test, pred_test)
@@ -137,6 +231,21 @@ def seed_record(
 
 
 def extend_record(record: dict[str, Any], reruns: list[dict[str, Any]]) -> dict[str, Any]:
+    """Merge per-seed reruns into a stored record and add their mean and std.
+
+    Parameters
+    ----------
+    record : dict
+        Stored pipeline record with a ``"per_seed"`` list; left unchanged.
+    reruns : list of dict
+        Output of ``seed_record`` per seed, in the order of ``record["per_seed"]``.
+
+    Returns
+    -------
+    extended : dict
+        Copy of ``record`` with merged ``"per_seed"`` entries and ``_mean`` and ``_std`` (ddof=0) per rerun
+        key.
+    """
     extended = dict(record)
     extended["per_seed"] = [{**stored, **rerun} for stored, rerun in zip(record["per_seed"], reruns, strict=True)]
     for key in RERUN_SEED_KEYS:
@@ -147,10 +256,24 @@ def extend_record(record: dict[str, Any], reruns: list[dict[str, Any]]) -> dict[
 
 
 def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    """Serialize a payload to JSON and replace the file atomically."""
     write_text_atomic(path, json.dumps(serialize(payload), indent=2))
 
 
 def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarray, pred_test: np.ndarray) -> None:
+    """Atomically write per-seed predictions as a compressed archive.
+
+    Parameters
+    ----------
+    path : Path
+        Target ``.npz`` file.
+    seeds : list of int
+        Seed per prediction row.
+    pred_train : ndarray of shape (n_seeds, n_train)
+        Train label codes, stored as int8.
+    pred_test : ndarray of shape (n_seeds, n_test)
+        Test label codes, stored as int8.
+    """
     tmp = path.with_name(path.name + ".tmp")
     try:
         with tmp.open("wb") as handle:
@@ -166,10 +289,12 @@ def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarra
 
 
 def read_json(path: Path) -> Any:
+    """Read a UTF-8 JSON file."""
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def environment() -> dict[str, Any]:
+    """Return the Python version, package versions and BLAS thread pools."""
     from threadpoolctl import threadpool_info
 
     return {
@@ -180,17 +305,53 @@ def environment() -> dict[str, Any]:
 
 
 class Manifest:
+    """Run manifest kept in memory and written on ``save``.
+
+    Parameters
+    ----------
+    path : Path
+        Manifest file; loaded if it exists.
+
+    Attributes
+    ----------
+    data : dict
+        Manifest content with a ``"runs"`` list and a ``"pipelines"`` dict keyed by pipeline id.
+    """
+
     def __init__(self, path: Path) -> None:
         self.path = path
         self.data: dict[str, Any] = read_json(path) if path.exists() else {"runs": [], "pipelines": {}}
 
     def save(self) -> None:
+        """Write the manifest atomically."""
         write_json_atomic(self.path, self.data)
 
 
 def prepare_pipeline(
     pipeline_id: str, inputs: dict[str, Any], spill_dir: Path
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any], Path]:
+    """Transform the inputs for one pipeline and spill the test tensor to disk.
+
+    Parameters
+    ----------
+    pipeline_id : str
+        One of ``PIPELINE_IDS``.
+    inputs : dict
+        Output of ``load_inputs``.
+    spill_dir : Path
+        Directory for the spill file.
+
+    Returns
+    -------
+    X_train_t : ndarray
+        Transformed train series.
+    X_test_t : memmap
+        Transformed test series.
+    aux : dict
+        Pipeline diagnostics, see ``transform_train_test``.
+    pipeline_spill : Path
+        Spill file of ``X_test_t``; absent if the transform already returned a memmap. The caller deletes it.
+    """
     X_train_t, X_test_t, aux = transform_train_test(
         pipeline_id, inputs["X_train"], inputs["X_test"], inputs["point_train"], inputs["point_test"]
     )
@@ -204,12 +365,14 @@ def prepare_pipeline(
 
 
 def pipeline_done(pipeline_dir: Path) -> bool:
+    """Return True if predictions and the rerun metrics of every seed are stored."""
     if not (pipeline_dir / PREDICTIONS_FILE).exists() or not (pipeline_dir / METRICS_FILE).exists():
         return False
     return all(RERUN_SEED_KEYS[0] in entry for entry in read_json(pipeline_dir / METRICS_FILE)["per_seed"])
 
 
 def sync_summary(run_dir: Path) -> None:
+    """Replace summary records of finished pipelines with their metrics files."""
     summary = read_json(run_dir / SUMMARY_FILE)
     results = [
         read_json(run_dir / r["pipeline"] / METRICS_FILE) if pipeline_done(run_dir / r["pipeline"]) else r
@@ -220,6 +383,7 @@ def sync_summary(run_dir: Path) -> None:
 
 
 def write_factorial_effects(run_dir: Path) -> None:
+    """Write one factorial-effects file per primary rerun metric."""
     records = [read_json(run_dir / pipeline_id / METRICS_FILE) for pipeline_id in PIPELINE_IDS]
     for metric, filename in EFFECT_FILES.items():
         pipeline_stats = [
@@ -231,6 +395,7 @@ def write_factorial_effects(run_dir: Path) -> None:
 
 
 def heal_interrupted_pipelines(run_dir: Path, manifest: Manifest) -> None:
+    """Mark pipelines left running by a killed run as done or interrupted."""
     for pipeline_id, entry in manifest.data["pipelines"].items():
         if entry.get("status") != "running":
             continue
