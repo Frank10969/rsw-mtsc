@@ -1,3 +1,5 @@
+"""Logger factory and root logger configuration."""
+
 from __future__ import annotations
 
 import logging
@@ -8,6 +10,7 @@ DEFAULT_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 def get_logger(name: str) -> logging.Logger:
+    """Return the standard library logger for ``name``."""
     return logging.getLogger(name)
 
 
@@ -16,6 +19,20 @@ def configure_root(
     fmt: str | None = None,
     log_file: str | Path | None = None,
 ) -> None:
+    """Configure the root logger with a stream handler and an optional log file.
+
+    A stream handler is added only when the root logger has none, and a file
+    handler only once per file.
+
+    Parameters
+    ----------
+    level : str or int, default=None
+        Log level. None reads ``LOG_LEVEL`` from the environment, else INFO.
+    fmt : str, default=None
+        Format string. None uses ``DEFAULT_FORMAT``.
+    log_file : str or Path, default=None
+        Also log to this file. None logs to the stream only.
+    """
     if level is None:
         level = os.environ.get("LOG_LEVEL", "INFO")
     if isinstance(level, str):

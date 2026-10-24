@@ -1,3 +1,5 @@
+"""Quantile thickness bins, global and per material group."""
+
 from typing import Any
 
 import numpy as np
@@ -17,11 +19,13 @@ logger = get_logger(__name__)
 
 
 def quantile_edges(values: NDArray[Any], n_bins: int) -> list[float]:
+    """Return ``n_bins + 1`` quantile edges with infinite outer edges."""
     inner = np.quantile(values, np.linspace(0, 1, n_bins + 1)[1:-1])
     return [-np.inf, *inner.tolist(), np.inf]
 
 
 def compute_edge_sets(population: pd.DataFrame) -> tuple[list[float], dict[str, list[float]]]:
+    """Return global and per-material thickness edges of the population."""
     population = population.assign(**{MATERIAL_GROUP_COL: material_groups(population)})[
         [MATERIAL_GROUP_COL, THICKNESS_COL]
     ]
@@ -35,6 +39,7 @@ def compute_edge_sets(population: pd.DataFrame) -> tuple[list[float], dict[str, 
 
 
 def compute_local_thickness_edges(df: pd.DataFrame, n_bins: int = N_THICKNESS_BINS) -> dict[str, list[float]]:
+    """Return quantile thickness edges per material group."""
     return {
         material: quantile_edges(sub[THICKNESS_COL].to_numpy(), n_bins)
         for material, sub in df.groupby(MATERIAL_GROUP_COL, observed=True)
@@ -42,6 +47,7 @@ def compute_local_thickness_edges(df: pd.DataFrame, n_bins: int = N_THICKNESS_BI
 
 
 def assign_local_thickness_bins(df: pd.DataFrame, local_edges: dict[str, list[float]]) -> pd.Series:
+    """Return the thickness bin label of each row from its material's edges."""
     return df.groupby(MATERIAL_GROUP_COL, group_keys=False)[THICKNESS_COL].apply(
         lambda s: pd.cut(s, bins=local_edges[s.name], labels=THICKNESS_LABELS).astype(str)
     )

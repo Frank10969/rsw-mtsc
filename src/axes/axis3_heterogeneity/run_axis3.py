@@ -1,3 +1,5 @@
+"""Resumable axis 3 run that fits and predicts each training base."""
+
 from __future__ import annotations
 
 import argparse
@@ -64,6 +66,8 @@ DEFAULT_TRAINING_BASES: tuple[str, ...] = tuple(training_base_id(base) for base 
 
 @dataclass
 class TrainingBaseRecord:
+    """Status and timings of one training base, one row of the results CSV."""
+
     training_base: str
     status: str
     error_type: str | None
@@ -76,10 +80,12 @@ class TrainingBaseRecord:
 
 
 def effective_feature_space(estimator: str, feature_space: str) -> str:
+    """Return ``FEATURE_SPACE_NONE`` for baselines, else ``feature_space``."""
     return FEATURE_SPACE_NONE if estimator in BASELINE_MODELS else feature_space
 
 
 def restore_prior_record(entry: object) -> TrainingBaseRecord | None:
+    """Rebuild a record from a run status entry, or None if it is unusable."""
     if not isinstance(entry, dict):
         return None
     try:
@@ -89,6 +95,13 @@ def restore_prior_record(entry: object) -> TrainingBaseRecord | None:
 
 
 def assert_matching_provenance(out_dir: Path, training_base_id: str, cut: str, feature_space: str) -> None:
+    """Refuse to resume over metrics written with another cut or feature space.
+
+    Raises
+    ------
+    ValueError
+        If the existing metrics file records a different cut or feature space.
+    """
     metrics = read_json(out_dir / METRICS_FILE, default=None)
     if not isinstance(metrics, dict):
         return
@@ -106,6 +119,15 @@ def assert_matching_provenance(out_dir: Path, training_base_id: str, cut: str, f
 def resolve_training_base_action(
     out_dir: Path, status_path: Path, training_base_id: str, force: bool
 ) -> tuple[bool, TrainingBaseRecord | None]:
+    """Decide whether a training base runs or is skipped.
+
+    Returns
+    -------
+    should_run : bool
+        True if the base has no metrics, ``force`` is set, or its recorded status is not ok.
+    prior : TrainingBaseRecord or None
+        Record to keep for a skipped base. None if the base runs.
+    """
     metrics_path = out_dir / METRICS_FILE
     if force or not metrics_path.exists():
         return True, None
@@ -127,6 +149,7 @@ def resolve_training_base_action(
 
 
 def upsert_results_csv(csv_path: Path, record: TrainingBaseRecord) -> None:
+    """Replace or append the row of one training base in the results CSV."""
     rows: list[dict[str, str]] = []
     if csv_path.exists():
         with csv_path.open(newline="", encoding="utf-8") as handle:
@@ -140,17 +163,20 @@ def upsert_results_csv(csv_path: Path, record: TrainingBaseRecord) -> None:
 
 
 def upsert_run_status(status_path: Path, record: TrainingBaseRecord) -> None:
+    """Replace or add the entry of one training base in the run status JSON."""
     data = load_run_status(status_path)
     data[record.training_base] = asdict(record)
     write_text_atomic(status_path, json.dumps(data, indent=2))
 
 
 def persist(root: Path, record: TrainingBaseRecord) -> None:
+    """Write a record to the results CSV and the run status JSON."""
     upsert_results_csv(root / RESULTS_CSV_FILE, record)
     upsert_run_status(root / RUN_STATUS_FILE, record)
 
 
 def build_runtime_overview(records: Sequence[TrainingBaseRecord], cut: str, feature_space: str) -> dict[str, Any]:
+    """Summarize status counts and phase times of the ok records."""
     ok_records = [r for r in records if r.status == "ok"]
     phase_totals_s = {phase: sum(getattr(r, phase) or 0.0 for r in ok_records) for phase in PHASE_FIELDS}
     return {
@@ -167,6 +193,7 @@ def build_runtime_overview(records: Sequence[TrainingBaseRecord], cut: str, feat
 
 
 def write_runtime_overview(root: Path, records: Sequence[TrainingBaseRecord], cut: str, feature_space: str) -> None:
+    """Write the runtime overview JSON to the run folder."""
     overview = build_runtime_overview(records, cut, feature_space)
     write_text_atomic(root / RUNTIME_OVERVIEW_FILE, json.dumps(overview, indent=2))
 
@@ -184,12 +211,47 @@ def run_experiment(
     estimator: str = TABPFN_ESTIMATOR,
     run_base_fn: Callable[..., tuple[dict[str, Any], pd.DataFrame]] = run_base,
 ) -> list[TrainingBaseRecord]:
+    """Run the selected training bases in order, skipping completed ones.
+
+    A failing base is recorded with status ``error`` and the run continues.
+
+    Parameters
+    ----------
+    training_bases : sequence of str, default=DEFAULT_TRAINING_BASES
+        Training base ids.
+    cut : str, default=GLOBAL_CUT
+        Thickness cut, a key of ``CUTS``.
+    feature_space : {"full", "catch22"}, default="full"
+        Feature space. Baselines use none.
+    seed : int, default=RANDOM_STATE
+        Seed of TabPFN and subsampling.
+    run_dir : str or Path, default=None
+        Run folder. None uses the dated default folder of the estimator.
+    force : bool, default=False
+        Rerun bases already marked ok.
+    fit_mode : str, default=TABPFN_ICL_FIT_MODE
+        TabPFN fit mode.
+    n_jobs : int, default=-1
+        Joblib workers of the catch22 extraction. -1 uses all cores.
+    predict_train : bool, default=False
+        Also predict the train side.
+    estimator : str, default=TABPFN_ESTIMATOR
+        ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
+    run_base_fn : callable, default=run_base
+        Fits one training base. Takes the arguments of ``run_base``.
+
+    Returns
+    -------
+    list of TrainingBaseRecord
+        One record per training base, in input order.
+    """
     feature_space = effective_feature_space(estimator, feature_space)
     root = default_out_dir(estimator) if run_dir is None else Path(run_dir)
     status_path = root / RUN_STATUS_FILE
 
     records: list[TrainingBaseRecord] = []
     for text in training_bases:
+        # Resume: skip bases already ok unless forced. Refuse to mix outputs of another cut or feature space.
         out_dir = root / text
         assert_matching_provenance(out_dir, text, cut, feature_space)
         should_rerun, skip_record = resolve_training_base_action(out_dir, status_path, text, force)
@@ -198,10 +260,12 @@ def run_experiment(
             records.append(skip_record)
             continue
 
+        # Fit and evaluate the base. A failure is recorded and the run continues with the next base.
         started = now_iso()
         t0 = time.perf_counter()
         try:
             base = parse_training_base_id(text)
+            # Without a metrics file a crashed base is never mistaken for a finished one.
             (out_dir / METRICS_FILE).unlink(missing_ok=True)
             metrics, _predictions = run_base_fn(
                 base,
@@ -224,6 +288,7 @@ def run_experiment(
             records.append(record)
             continue
 
+        # Record timings of the finished base in the run status.
         record = TrainingBaseRecord(
             text,
             "ok",
@@ -239,6 +304,7 @@ def run_experiment(
         logger.info("%s: ok (duration=%.1fs)", text, record.duration_s)
         records.append(record)
 
+    # Runtime table over all bases of this run.
     write_runtime_overview(root, records, cut, feature_space)
     counts = Counter(r.status for r in records)
     logger.info("Axis 3 done: %d training bases %s (root=%s)", len(records), dict(counts), root)
@@ -246,12 +312,14 @@ def run_experiment(
 
 
 def add_shared_cli_args(parser: argparse.ArgumentParser) -> None:
+    """Add the cut, seed and catch22 job arguments."""
     parser.add_argument("--cut", default=GLOBAL_CUT, help=f"Thickness cut (default {GLOBAL_CUT}).")
     parser.add_argument("--seed", type=int, default=RANDOM_STATE, help=f"Seed (default {RANDOM_STATE}).")
     parser.add_argument("--n-jobs", type=int, default=-1, help="catch22 joblib jobs (default -1).")
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Parse arguments and run the selected training bases."""
     parser = argparse.ArgumentParser(description="Axis 3 (resume, force, ten training bases).")
     parser.add_argument(
         "--training-base",

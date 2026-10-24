@@ -1,3 +1,5 @@
+"""Stratified frozen train/test splits with prior checks."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -15,12 +17,14 @@ SPLIT_INDEX_DTYPE = np.int64
 
 
 def compute_priors(y: NDArray[Any]) -> dict[int, float]:
+    """Return the relative frequency of each label, keyed by int label."""
     classes, counts = np.unique(np.asarray(y), return_counts=True)
     total = int(counts.sum())
     return {int(label): float(n) / total for label, n in zip(classes, counts)}
 
 
 def max_prior_deviation(priors_global: dict[int, float], priors_test: dict[int, float]) -> float:
+    """Return the largest absolute prior difference over the global labels."""
     return max(abs(priors_test.get(label, 0.0) - p) for label, p in priors_global.items())
 
 
@@ -31,6 +35,30 @@ def make_frozen_split_point_aware(
     test_size: float,
     random_state: int,
 ) -> tuple[NDArray[Any], NDArray[Any], dict[str, Any]]:
+    """Split stratified by the combination of weld point and class.
+
+    Point-class strata with a single sample cannot be stratified and go to train.
+    A warning is logged if a test prior deviates from the global prior by more
+    than ``PRIOR_MATCH_TOLERANCE``.
+
+    Parameters
+    ----------
+    y : ndarray of shape (n_samples,)
+        Integer class labels.
+    point : ndarray of shape (n_samples,)
+        Weld point of each sample.
+    test_size : float
+        Test fraction of the stratifiable samples.
+    random_state : int
+        Seed of the split.
+
+    Returns
+    -------
+    train_idx, test_idx : ndarray of int64
+        Sorted positional indices.
+    meta : dict
+        Split settings, sizes, priors and point overlap counts.
+    """
     y = np.asarray(y)
     point = np.asarray(point)
     composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])
@@ -105,6 +133,27 @@ def make_frozen_split(
     test_size: float,
     random_state: int,
 ) -> tuple[NDArray[Any], NDArray[Any], dict[str, Any]]:
+    """Draw a class-stratified train/test split of positions.
+
+    A warning is logged if a test prior deviates from the global prior by more
+    than ``PRIOR_MATCH_TOLERANCE``.
+
+    Parameters
+    ----------
+    y : ndarray of shape (n_samples,)
+        Integer class labels.
+    test_size : float
+        Test fraction.
+    random_state : int
+        Seed of the split.
+
+    Returns
+    -------
+    train_idx, test_idx : ndarray of int
+        Positional indices.
+    meta : dict
+        Split settings, sample count and priors.
+    """
     y = np.asarray(y)
     indices = np.arange(len(y))
     train_idx, test_idx = train_test_split(

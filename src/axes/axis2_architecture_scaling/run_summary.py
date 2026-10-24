@@ -1,3 +1,5 @@
+"""Writes axis 2 summary tables, summary JSON and figures for a run."""
+
 from __future__ import annotations
 
 import argparse
@@ -25,6 +27,23 @@ SUMMARY_JSON_FILE = "summary.json"
 
 
 def summarize(run_dir: str | Path) -> dict:
+    """Aggregate the cell outputs of a run into tables, a summary and figures.
+
+    Parameters
+    ----------
+    run_dir : str or Path
+        Run directory with the run status file.
+
+    Returns
+    -------
+    summary : dict
+        Run-level summary, as written to the summary JSON.
+
+    Raises
+    ------
+    ValueError
+        If the run status file is missing or empty.
+    """
     root = Path(run_dir)
     records = discover_cell_records(root)
     if not records:
@@ -44,6 +63,7 @@ def summarize(run_dir: str | Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Summarize an axis 2 run from the command line."""
     matplotlib.use("Agg")
     parser = argparse.ArgumentParser(description="Axis 2 summarize: aggregate cell artefacts into summary + plots.")
     parser.add_argument("--run-dir", default=None, help="Axis 2 run folder (default <RESULTS_DIR>/axes/axis2/pooled).")

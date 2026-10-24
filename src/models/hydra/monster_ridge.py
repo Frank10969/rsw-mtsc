@@ -1,3 +1,5 @@
+"""Ridge classifier on streamed features with automatic penalty search."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -23,12 +25,32 @@ DEFAULT_BATCH_ROWS = 8_192
 
 
 def monster_lambdas() -> Any:
+    """Return the log-spaced ridge penalty grid as a torch tensor."""
     import torch
 
     return torch.logspace(MONSTER_LAMBDA_LOW, MONSTER_LAMBDA_HIGH, MONSTER_LAMBDA_COUNT)
 
 
 def stratified_split(y_index: NDArray[Any], validation_size: int, seed: int) -> tuple[NDArray[Any], NDArray[Any]]:
+    """Draw a stratified validation subset of row indices.
+
+    Parameters
+    ----------
+    y_index : ndarray of shape (n_samples,)
+        Integer class indices.
+    validation_size : int
+        Target size of the validation subset. Rounding per class can change the total, and every
+        class contributes at least one row.
+    seed : int
+        Seed of the draw.
+
+    Returns
+    -------
+    train_idx : ndarray
+        Sorted indices of the remaining rows.
+    val_idx : ndarray
+        Indices of the validation rows, grouped by class.
+    """
     rng = np.random.default_rng(seed)
     labels, counts = np.unique(y_index, return_counts=True)
     per_class = ((counts / counts.sum()) * validation_size).round().clip(1).astype(np.int64)
@@ -43,6 +65,7 @@ def stratified_split(y_index: NDArray[Any], validation_size: int, seed: int) -> 
 
 
 def binarize(y_index: NDArray[Any], n_classes: int, device: Any) -> Any:
+    """Return one-vs-rest targets in {-1, +1} of shape (n_samples, n_classes)."""
     import torch
 
     index = torch.as_tensor(y_index, dtype=torch.long, device=device)[:, None]
@@ -50,6 +73,30 @@ def binarize(y_index: NDArray[Any], n_classes: int, device: Any) -> Any:
 
 
 class StreamingScaler:
+    """Column centre and spread of torch tensors, fitted at once or per block.
+
+    Parameters
+    ----------
+    with_std : bool, default=True
+        If False, ``scale`` only subtracts the mean.
+
+    Attributes
+    ----------
+    mean_ : Tensor of shape (n_features,)
+        Weighted column mean.
+    std_ : Tensor of shape (n_features,)
+        Column standard deviation, unweighted.
+    count_ : int
+        Rows seen.
+    weight_sum_ : float
+        Sum of row weights seen.
+
+    Notes
+    -----
+    ``partial_fit`` averages per-block standard deviations, weighted by block size. This
+    approximates the pooled standard deviation without a second pass.
+    """
+
     def __init__(self, with_std: bool = True) -> None:
         self.with_std = with_std
         self.mean_: Any = None
@@ -59,6 +106,15 @@ class StreamingScaler:
         self.eps = FLOAT32_EPS * SCALER_EPS_FACTOR
 
     def partial_fit(self, x_block: Any, weights: Any = None) -> None:
+        """Update mean and spread with one block of rows.
+
+        Parameters
+        ----------
+        x_block : Tensor of shape (n_rows, n_features)
+            Block of rows.
+        weights : Tensor of shape (n_rows,), default=None
+            Row weights for the mean. None weights all rows equally.
+        """
         import torch
 
         batch_size = x_block.shape[0]
@@ -80,6 +136,7 @@ class StreamingScaler:
         self.count_ = new_count
 
     def fit(self, x_all: Any, weights: Any = None) -> None:
+        """Fit mean and spread on all rows at once, weights affecting only the mean."""
         if weights is None:
             self.mean_ = x_all.mean(0)
             self.weight_sum_ = float(x_all.shape[0])
@@ -90,12 +147,60 @@ class StreamingScaler:
         self.count_ = int(x_all.shape[0])
 
     def scale(self, x_block: Any) -> Any:
+        """Centre the block and, if ``with_std``, divide by the spread."""
         if not self.with_std:
             return x_block - self.mean_
         return (x_block - self.mean_) / (self.std_ + self.eps)
 
 
 class MonsterRidgeClassifier:
+    """Ridge classifier on streamed features with automatic penalty selection.
+
+    Parameters
+    ----------
+    transform : callable
+        Maps an ndarray block of raw rows to a torch tensor of shape (n_block, num_features) and
+        exposes ``num_features``.
+    batch_rows : int, default=DEFAULT_BATCH_ROWS
+        Rows per transformed block.
+    max_val_size : int, default=MONSTER_MAX_VAL_SIZE
+        Upper bound on the hold-out size of the streaming branch.
+    random_state : int, default=RANDOM_STATE
+        Seed of the hold-out split.
+    device : torch.device, default=None
+        Device for the solve. None picks the device with ``pick_torch_device``.
+    class_weight : {None, "balanced"}, default=None
+        "balanced" weights rows inversely to class frequency and, in the streaming branch, selects
+        the penalty by mean per-class error.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (n_classes,)
+        Sorted class labels.
+    branch_ : {"dense", "streaming"}
+        Solver used in ``fit``.
+    alpha_ : float
+        Selected penalty.
+    B : Tensor of shape (num_features, n_classes)
+        Ridge coefficients on standardised features.
+    B0 : Tensor of shape (n_classes,)
+        Intercept, the mean of the one-vs-rest targets.
+    x_scaler_, y_scaler_ : StreamingScaler
+        Feature and target scalers.
+
+    Notes
+    -----
+    With fewer rows than features, the dense branch holds all features in memory and selects the
+    penalty by closed-form leave-one-out error. Otherwise the streaming branch accumulates the
+    Gram matrix block by block and selects the penalty on a stratified hold-out split. The penalty
+    grid scales with the square root of the number of training rows.
+
+    References
+    ----------
+    Dempster, A., et al. (2025). MONSTER: Monash Scalable Time Series Evaluation
+    Repository.
+    """
+
     def __init__(
         self,
         transform: Any,
@@ -113,9 +218,17 @@ class MonsterRidgeClassifier:
         self.class_weight = class_weight
 
     def resolve_device(self) -> Any:
+        """Return the configured device, or the default torch device if None."""
         return pick_torch_device() if self.device is None else self.device
 
     def row_weights(self, y_index: NDArray[Any], n_classes: int) -> NDArray[Any] | None:
+        """Return balanced row weights of shape (n_samples,), or None without weights.
+
+        Raises
+        ------
+        ValueError
+            If ``class_weight`` is neither None nor "balanced".
+        """
         if self.class_weight is None:
             return None
         if self.class_weight != "balanced":
@@ -125,6 +238,7 @@ class MonsterRidgeClassifier:
         return cast("NDArray[Any]", per_class[y_index])
 
     def selection_error(self, y_true: Any, y_pred: Any, n_classes: int) -> float:
+        """Return the error rate, averaged per class if class weights are set."""
         wrong = y_true != y_pred
         if self.class_weight is None:
             return float(wrong.float().mean())
@@ -136,10 +250,12 @@ class MonsterRidgeClassifier:
         return float(np.mean(per_class))
 
     def feature_blocks(self, X: NDArray[Any], indices: NDArray[Any], device: Any) -> Iterator[Any]:
+        """Yield transformed blocks of the selected rows on the device."""
         for start in range(0, len(indices), self.batch_rows):
             yield self.transform(X[indices[start : start + self.batch_rows]]).to(device)
 
     def fill_feature_matrix(self, X: NDArray[Any], indices: NDArray[Any], n_features: int, device: Any) -> Any:
+        """Return the full feature matrix of the selected rows on the device."""
         import torch
 
         matrix = torch.zeros((len(indices), n_features), device=device)
@@ -150,6 +266,20 @@ class MonsterRidgeClassifier:
         return matrix
 
     def fit(self, X: NDArray[Any], y: NDArray[Any]) -> MonsterRidgeClassifier:
+        """Fit scalers and ridge coefficients and select the penalty.
+
+        Parameters
+        ----------
+        X : ndarray
+            Raw rows accepted by ``transform``.
+        y : ndarray of shape (n_samples,)
+            Class labels.
+
+        Returns
+        -------
+        self : MonsterRidgeClassifier
+            Fitted classifier.
+        """
         device = self.resolve_device()
         X = np.asarray(X)
         y_raw = np.asarray(y)
@@ -161,6 +291,7 @@ class MonsterRidgeClassifier:
         n_features = int(self.transform.num_features)
         self.x_scaler_ = StreamingScaler()
         self.y_scaler_ = StreamingScaler(with_std=False)
+        # With n < p the n x n Gram matrix is cheaper than the p x p one.
         self.branch_ = "dense" if n_rows < n_features else "streaming"
         weights = self.row_weights(y_index, n_classes)
 
@@ -187,6 +318,7 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
+        """Solve on the full feature matrix with leave-one-out penalty selection."""
         import torch
 
         n_rows = len(X)
@@ -199,6 +331,7 @@ class MonsterRidgeClassifier:
         self.y_scaler_.fit(y_all, weight_tensor)
         self.B0 = self.y_scaler_.mean_
         y_all = self.y_scaler_.scale(y_all)
+        # Weighted least squares: scale rows of X and Y by the square root of the weight.
         if weight_tensor is not None:
             root_w = weight_tensor.sqrt()[:, None]
             x_all = x_all * root_w
@@ -214,6 +347,7 @@ class MonsterRidgeClassifier:
         best_alpha_hat = None
         best_error = np.inf
         best_lambda = np.nan
+        # Leave-one-out residuals from the hat-matrix diagonal, no refit per row.
         for lambda_ in monster_lambdas() * np.sqrt(n_rows):
             alpha_hat = (1 / (singvals_sq[:, None] + lambda_)) * rty
             residual = y_all - (r_mat @ alpha_hat)
@@ -236,6 +370,7 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
+        """Build the Gram matrix in blocks and pick the penalty on a hold-out set."""
         import torch
 
         n_rows = len(X)
@@ -245,6 +380,7 @@ class MonsterRidgeClassifier:
         val_idx = np.sort(val_idx)
         n_train = len(train_idx)
 
+        # Hold-out rows stay out of the accumulated moments and the scaler statistics.
         xtx = torch.zeros((n_features, n_features), device=device)
         xty = torch.zeros((n_features, n_classes), device=device)
         y_train_index = y_index[train_idx]
@@ -266,6 +402,7 @@ class MonsterRidgeClassifier:
             cursor = stop
             del block, weighted_block_t, y_block
 
+        # Centre and standardise the raw moments with the streamed scaler statistics.
         mean_x = self.x_scaler_.mean_
         std_x = self.x_scaler_.std_ + self.x_scaler_.eps
         self.B0 = self.y_scaler_.mean_
@@ -292,6 +429,7 @@ class MonsterRidgeClassifier:
         self.alpha_ = best_lambda
 
     def decision_function(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return ridge scores of shape (n_samples, n_classes), computed in blocks."""
         device = self.resolve_device()
         X = np.asarray(X)
         scores = np.empty((len(X), len(self.classes_)), dtype=np.float32)
@@ -304,6 +442,7 @@ class MonsterRidgeClassifier:
         return scores
 
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return the label with the highest ridge score per sample."""
         return cast("NDArray[Any]", self.classes_[np.argmax(self.decision_function(X), axis=1)])
 
 

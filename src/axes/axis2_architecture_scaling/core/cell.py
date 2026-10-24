@@ -1,3 +1,5 @@
+"""Single axis 2 cell: fit one model at one train size, write outputs."""
+
 from __future__ import annotations
 
 import argparse
@@ -64,6 +66,7 @@ POSTHOC_ERROR_MAXLEN = 500
 
 
 def build_quant(seed: int, train_size: int) -> Any:
+    """Build the GPU QUANT estimator with batched pasting."""
     return make_estimator("quant", seed, use_gpu=True, pasting_batch_rows=QUANT_PASTING_BATCH_ROWS)
 
 
@@ -80,10 +83,29 @@ MODEL_BUILDERS: dict[str, Callable[..., Any]] = {
 
 
 def accepts_context(factory: Callable[..., Any]) -> bool:
+    """Return whether a factory takes a ``context`` keyword."""
     return "context" in inspect.signature(factory).parameters
 
 
 def build_estimator(model: str, seed: int, train_size: int, context: CellContext | None = None) -> Any:
+    """Build the unfitted estimator registered under a model name.
+
+    Parameters
+    ----------
+    model : str
+        Key of ``MODEL_BUILDERS``.
+    seed : int
+        Random seed passed to the builder.
+    train_size : int
+        Size of the training subsample.
+    context : CellContext, default=None
+        Cell context, passed only to builders that accept it.
+
+    Returns
+    -------
+    estimator : object
+        Unfitted estimator with ``fit``, ``predict`` and ``predict_proba``.
+    """
     builder = MODEL_BUILDERS.get(model)
     if builder is None:
         raise ValueError(f"unknown model {model!r}: {sorted(MODEL_BUILDERS)}")
@@ -95,6 +117,7 @@ def build_estimator(model: str, seed: int, train_size: int, context: CellContext
 def call_estimator_factory(
     estimator_factory: Callable[..., Any], model: str, seed: int, train_size: int, context: CellContext
 ) -> Any:
+    """Call a factory, passing ``context`` only if it accepts one."""
     if accepts_context(estimator_factory):
         return estimator_factory(model, seed, train_size, context=context)
     return estimator_factory(model, seed, train_size)
@@ -109,6 +132,29 @@ def build_manifest(
     data_dir: Path,
     split_dir: Path,
 ) -> dict[str, Any]:
+    """Return the provenance manifest of one cell.
+
+    Parameters
+    ----------
+    model : str
+        Model name.
+    train_size : int
+        Size of the training subsample.
+    seed : int
+        Random seed of the cell.
+    n_train, n_test : int
+        Number of training and test cases.
+    data_dir : Path
+        Subsample root.
+    split_dir : Path
+        Frozen split bundle directory.
+
+    Returns
+    -------
+    manifest : dict
+        Cell identity, Python and package versions, git revision and UTC timestamp. Both directories are
+        stored relative to the data root.
+    """
     cell_config = {
         "model": model,
         "train_size": int(train_size),
@@ -132,11 +178,16 @@ def build_manifest(
 
 
 def joblib_persist(estimator: Any, out_dir: Path) -> str | list[str]:
+    """Dump the estimator with joblib and return the file name."""
     joblib.dump(estimator, out_dir / MODEL_FILE)
     return MODEL_FILE
 
 
 def keras_persist(estimator: Any, out_dir: Path) -> str | list[str]:
+    """Save the Keras network or networks and return the file name or names.
+
+    An estimator with ``classifiers_`` is an ensemble. Each member is saved to its own file with an index suffix.
+    """
     members = getattr(estimator, "classifiers_", None)
     if members is None:
         estimator.model_.save(out_dir / MODEL_KERAS_FILE)
@@ -156,6 +207,11 @@ MODEL_PERSIST: dict[str, Callable[[Any, Path], str | list[str]]] = {
 
 
 def persist_model(model: str, estimator: Any, out_dir: Path) -> str | list[str]:
+    """Persist a fitted estimator and return the artifact file name or names.
+
+    The estimator's own ``persist_cell_model`` hook takes precedence, then the model-specific persister from
+    ``MODEL_PERSIST``, then joblib.
+    """
     persist_hook = getattr(estimator, "persist_cell_model", None)
     if callable(persist_hook):
         return persist_hook(out_dir)
@@ -164,6 +220,7 @@ def persist_model(model: str, estimator: Any, out_dir: Path) -> str | list[str]:
 
 
 def calibration_temperature(calibrator: Any) -> float | None:
+    """Return the calibrator's ``beta_``, the inverse temperature 1/T, or None."""
     try:
         return float(calibrator.calibrated_classifiers_[0].calibrators[0].beta_)
     except (AttributeError, IndexError, TypeError, ValueError):
@@ -174,6 +231,35 @@ def calibration_temperature(calibrator: Any) -> float | None:
 def compute_posthoc(
     estimator: Any, X_test: np.ndarray, y_test: np.ndarray, classes_raw: np.ndarray, data_dir: Path
 ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Score the test set after validation calibration and prior shift.
+
+    Parameters
+    ----------
+    estimator : object
+        Fitted estimator with ``predict_proba``.
+    X_test : ndarray of shape (n_test, n_channels, n_timepoints)
+        Test cases.
+    y_test : ndarray of shape (n_test,)
+        Encoded test labels.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names in label-code order.
+    data_dir : Path
+        Subsample root that holds the validation set.
+
+    Returns
+    -------
+    fields : dict
+        ``posthoc_*`` metrics, per-class recall, inverse calibration temperature (sklearn ``beta_``),
+        reference prior and runtime.
+    arrays : dict of str to ndarray
+        Validation and test probabilities before and after each step, plus post-hoc test predictions.
+
+    Notes
+    -----
+    Temperature scaling of the frozen estimator is fitted on the validation set only, so test data never
+    reach the calibrator or the reference prior. The mean calibrated
+    validation probability is the reference prior. Test probabilities are divided by it and renormalized.
+    """
     from lib.splits.axis2.val_creation import load_axis2_val
 
     start = time.perf_counter()
@@ -213,6 +299,7 @@ def compute_posthoc(
 
 
 def estimator_feature_identity(estimator: Any) -> dict[str, Any]:
+    """Return input width and feature names if the estimator records them."""
     width = getattr(estimator, "n_features_in_", None)
     names = getattr(estimator, "feature_names_in_", None)
     return {
@@ -222,6 +309,7 @@ def estimator_feature_identity(estimator: Any) -> dict[str, Any]:
 
 
 def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict[str, np.ndarray]:
+    """Return the estimator's extra test arrays, empty without hook or on failure."""
     extra: dict[str, np.ndarray] = {}
     hook = getattr(estimator, "cell_extra_arrays", None)
     if callable(hook):
@@ -233,6 +321,7 @@ def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict
 
 
 def append_probas(out_dir: Path, raw_arrays: dict[str, np.ndarray], extra: dict[str, np.ndarray]) -> None:
+    """Rewrite the probability archive atomically with extra arrays added."""
     tmp_probas = out_dir / f"{PROBAS_FILE}.tmp"
     try:
         with open(tmp_probas, "wb") as probas_file:
@@ -243,6 +332,7 @@ def append_probas(out_dir: Path, raw_arrays: dict[str, np.ndarray], extra: dict[
 
 
 def record_peak_memory(record: dict[str, Any]) -> None:
+    """Update peak RAM and VRAM fields in place, keeping the larger value."""
     readings = {
         "peak_ram_mb": peak_ram_mb(),
         "peak_vram_mb": peak_vram_mb(),
@@ -254,6 +344,7 @@ def record_peak_memory(record: dict[str, Any]) -> None:
 
 
 def stopped_epochs(estimator: Any) -> list[int] | None:
+    """Return trained epochs per network, or None without a loss history."""
     members = getattr(estimator, "classifiers_", None)
     counts = []
     for member in members if members is not None else [estimator]:
@@ -275,6 +366,34 @@ def fit_and_score(
     y_test: np.ndarray,
     classes_raw: np.ndarray,
 ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Fit the estimator, predict train and test, and return raw metrics.
+
+    Parameters
+    ----------
+    model : str
+        Model name.
+    context : CellContext
+        Context of the cell.
+    estimator : object
+        Unfitted estimator.
+    X_train : ndarray of shape (n_train, n_channels, n_timepoints)
+        Training cases.
+    y_train : ndarray of shape (n_train,)
+        Encoded training labels.
+    X_test : ndarray of shape (n_test, n_channels, n_timepoints)
+        Test cases.
+    y_test : ndarray of shape (n_test,)
+        Encoded test labels.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names in label-code order.
+
+    Returns
+    -------
+    record : dict
+        Metrics, confusion matrices, timings, peak memory and cell identity.
+    raw_arrays : dict of str to ndarray
+        ``y_proba_test``, ``y_pred_test`` and ``y_test``.
+    """
     start = time.perf_counter()
     estimator.fit(X_train, y_train)
     train_time_s = time.perf_counter() - start
@@ -312,6 +431,23 @@ def write_raw_outputs(
     raw_arrays: dict[str, np.ndarray],
     out_dir: Path,
 ) -> None:
+    """Write probabilities, model artifact, manifest and metrics of a cell.
+
+    Parameters
+    ----------
+    model : str
+        Model name.
+    context : CellContext
+        Context of the cell.
+    estimator : object
+        Fitted estimator.
+    record : dict
+        Metrics from ``fit_and_score``.
+    raw_arrays : dict of str to ndarray
+        Arrays saved to the probability archive.
+    out_dir : Path
+        Cell output directory, created if missing.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_dir / PROBAS_FILE, **raw_arrays)
     artifact_name = persist_model(model, estimator, out_dir)
@@ -344,6 +480,34 @@ def extend_outputs(
     classes_raw: np.ndarray,
     out_dir: Path,
 ) -> None:
+    """Add extra arrays and post-hoc metrics, then rewrite the metrics file.
+
+    Parameters
+    ----------
+    model : str
+        Model name. Models in ``POSTHOC_EXCLUDED_MODELS`` skip the post-hoc stage.
+    context : CellContext
+        Context of the cell.
+    estimator : object
+        Fitted estimator.
+    record : dict
+        Metrics record, updated in place.
+    raw_arrays : dict of str to ndarray
+        Arrays already in the probability archive.
+    X_test : ndarray of shape (n_test, n_channels, n_timepoints)
+        Test cases.
+    y_test : ndarray of shape (n_test,)
+        Encoded test labels.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names in label-code order.
+    out_dir : Path
+        Cell output directory.
+
+    Notes
+    -----
+    Every step only logs a warning on failure, so the raw outputs stay valid. A failed post-hoc stage leaves
+    ``posthoc_error`` instead of partial ``posthoc_*`` fields.
+    """
     extra_arrays = collect_extra_arrays(model, estimator, X_test)
     if extra_arrays:
         try:
@@ -359,6 +523,7 @@ def extend_outputs(
             append_probas(out_dir, raw_arrays, {**extra_arrays, **arrays})
             logger.info("Posthoc CCV+p2p stage %s@%d ok (%.2fs)", model, context.train_size, fields["posthoc_time_s"])
         except Exception as exc:
+            # Drop partial post-hoc fields so only the error remains.
             for key in [k for k in record if k.startswith("posthoc_") and k != "posthoc_error"]:
                 del record[key]
             record["posthoc_error"] = f"{type(exc).__name__}: {exc}"[:POSTHOC_ERROR_MAXLEN]
@@ -380,6 +545,35 @@ def run_cell(
     seed: int = RANDOM_STATE,
     estimator_factory: Callable[..., Any] = build_estimator,
 ) -> dict[str, Any]:
+    """Fit, score and persist one model at one train size.
+
+    Parameters
+    ----------
+    model : str
+        Key of ``MODEL_BUILDERS``.
+    train_size : int
+        Size of the frozen training subsample.
+    out_dir : str or Path
+        Cell output directory.
+    data_dir : str or Path, default=None
+        Subsample root. None uses the default axis 2 data directory.
+    split_dir : str or Path, default=None
+        Frozen split bundle. None uses the default split directory.
+    seed : int, default=RANDOM_STATE
+        Random seed.
+    estimator_factory : callable, default=build_estimator
+        Called as ``(model, seed, train_size)``, plus ``context`` if it accepts that keyword.
+
+    Returns
+    -------
+    record : dict
+        Final metrics record, as written to the metrics file.
+
+    Notes
+    -----
+    The raw fit and test prediction come first, and their outputs are written before the post-hoc
+    stage runs, so a failed or slow post-hoc stage leaves valid raw outputs.
+    """
     data_dir = axis2_output_dir() if data_dir is None else Path(data_dir)
     split_dir = frozen_split_dir() if split_dir is None else Path(split_dir)
     out_dir = Path(out_dir)
@@ -402,6 +596,7 @@ def run_cell(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run one cell from the command line."""
     parser = argparse.ArgumentParser(description="Axis 2 cell (one model x one train size).")
     parser.add_argument("--model", required=True, help=f"Model name; one of {sorted(MODEL_BUILDERS)}.")
     parser.add_argument("--train-size", type=int, required=True, help="Frozen subsample size.")

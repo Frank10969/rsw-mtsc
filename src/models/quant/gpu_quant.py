@@ -1,3 +1,5 @@
+"""QUANT transform and classifier with the transform on a torch device."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -19,7 +21,10 @@ GPU_TRANSFORM_BATCH_ROWS = 100_000
 
 
 class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
+    """aeon QUANT transform that computes interval quantiles on a torch device."""
+
     def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> NDArray[Any]:
+        """Transform X in row batches on the device to shape (n_rows, n_features)."""
         import torch
 
         device = cast("torch_types.device", pick_torch_device())
@@ -34,9 +39,12 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         return np.concatenate(blocks, axis=0)
 
     def transform_on_device(self, X_t: torch_types.Tensor) -> NDArray[Any]:
+        """Return QUANT features of one batch, of shape (n_rows, n_features)."""
         import torch
         import torch.nn.functional as F
 
+        # Quantiles come from four views of each series so that level, change and frequency content all
+        # enter the features: raw, smoothed first difference, second difference and FFT magnitude.
         reps: tuple[Callable[[torch_types.Tensor], torch_types.Tensor], ...] = (
             lambda z: z,
             lambda z: F.avg_pool1d(F.pad(z.diff(), (2, 2), "replicate"), 5, 1),
@@ -61,6 +69,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         return result.reshape(result.shape[0], result.shape[1] * result.shape[2])
 
     def find_quantiles_gpu(self, X: torch_types.Tensor) -> torch_types.Tensor:
+        """Return interval quantiles, every second one minus its interval mean."""
         import torch
 
         n = X.shape[-1]
@@ -77,7 +86,10 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
 
 
 class QUANTClassifierGPU(QUANTClassifier):  # type: ignore[misc]
+    """aeon QUANT classifier that uses the device transform."""
+
     def _fit(self, X: NDArray[Any], y: NDArray[Any]) -> QUANTClassifierGPU:
+        """Fit the device transform and the extra-trees head with the QUANT defaults."""
         from aeon.base._base import _clone_estimator
         from sklearn.ensemble import ExtraTreesClassifier
 

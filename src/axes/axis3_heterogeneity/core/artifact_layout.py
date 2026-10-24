@@ -1,3 +1,5 @@
+"""File names, table names and class tags of the axis 3 outputs."""
+
 from __future__ import annotations
 
 import json
@@ -38,14 +40,37 @@ TRAIN_BLOCK_KEY = "train"
 
 
 def proba_column(class_name: str) -> str:
+    """Return the probability column name for a class, spaces as underscores."""
     return f"{PROBA_PREFIX}{class_name.replace(' ', '_')}"
 
 
 def resolve_pooled_dir(run_dir: Path, out_dir: str | Path | None) -> Path:
+    """Return ``out_dir``, or the pooled subfolder of ``run_dir`` if it is None."""
     return Path(out_dir) if out_dir else run_dir / POOLED_SUBDIR
 
 
 def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]) -> tuple[str, ...]:
+    """Return the class list shared by the manifests of the training bases.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run folder with one subfolder per training base.
+    names : iterable of str
+        Training base ids to read.
+    default : sequence of str
+        Class list for a missing manifest or a manifest without classes.
+
+    Returns
+    -------
+    tuple of str
+        Common class list. ``default`` if ``names`` is empty.
+
+    Raises
+    ------
+    ValueError
+        If a manifest is not valid JSON or the manifests list different classes.
+    """
     found = set()
     for name in names:
         path = Path(run_dir) / name / MANIFEST_FILE

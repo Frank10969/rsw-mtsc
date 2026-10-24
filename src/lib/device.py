@@ -1,3 +1,5 @@
+"""Torch device selection with one-time logging."""
+
 from __future__ import annotations
 
 from lib.logging_setup import get_logger
@@ -8,12 +10,14 @@ LOGGED_KEYS: set[str] = set()
 
 
 def log_once(key: str, msg: str) -> None:
+    """Log ``msg`` at INFO level the first time ``key`` is seen."""
     if key not in LOGGED_KEYS:
         logger.info(msg)
         LOGGED_KEYS.add(key)
 
 
 def pick_torch_device() -> object:
+    """Return the CUDA device if available, else the CPU device."""
     import torch
 
     if torch.cuda.is_available():

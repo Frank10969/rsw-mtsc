@@ -1,3 +1,5 @@
+"""Pooled evaluation and paired comparisons of axis 3 predictions."""
+
 from __future__ import annotations
 
 import json
@@ -76,36 +78,45 @@ GENERALIZATION_GAP_METRICS = COMPARISON_METRICS
 
 
 def proba_columns() -> list[str]:
+    """Return the probability column names in class order."""
     return [proba_column(name) for name in FOUR_CLASSES]
 
 
 def tree_classes(run_dir: Path, names: Sequence[str]) -> tuple[str, ...]:
+    """Return the classes the run was trained on, read from its manifests."""
     return manifest_classes(run_dir, names, FOUR_CLASSES)
 
 
 def class_indices(classes: Sequence[str]) -> NDArray[np.intp]:
+    """Return the positions of ``classes`` in ``FOUR_CLASSES``."""
     return np.array([FOUR_CLASSES.index(name) for name in classes], dtype=np.intp)
 
 
 def restrict_to_classes(cm: ArrayLike, indices: NDArray[np.intp]) -> NDArray[np.int64]:
+    """Return the confusion submatrix over the given class indices."""
     return np.asarray(cm)[np.ix_(indices, indices)]
 
 
 def confusion_from_predictions(frame: pd.DataFrame) -> NDArray[np.int64]:
+    """Return the all-class confusion matrix of a prediction table, rows true."""
     return confusion_matrix(frame[TRUE_COLUMN], frame[PREDICTED_COLUMN], labels=CLASS_INDICES)
 
 
 def pool_confusions(matrices: Sequence[ArrayLike]) -> NDArray[np.int64]:
+    """Sum confusion matrices element-wise."""
     return np.sum(np.asarray(matrices, dtype=np.int64), axis=0)
 
 
 def assert_pooled_equals_concatenated(frames: Sequence[pd.DataFrame], pooled: ArrayLike, label: str) -> None:
+    """Raise ValueError if the pooled matrix differs from that of all rows."""
     direct = confusion_from_predictions(pd.concat(frames, ignore_index=True))
     if not np.array_equal(np.asarray(pooled), direct):
         raise ValueError(f"{label}: pooled matrix != matrix of the concatenated predictions")
 
 
 class CountScores(NamedTuple):
+    """Aggregate metrics and per-class F1, precision and recall of one matrix."""
+
     aggregate: dict[str, float]
     f1: NDArray[np.float64]
     precision: NDArray[np.float64]
@@ -113,11 +124,27 @@ class CountScores(NamedTuple):
 
 
 def scores_from_counts(cm: ArrayLike) -> CountScores:
+    """Compute aggregate and per-class scores from a confusion matrix."""
     f1, precision, recall = metrics_from_confusion_matrix(cm)
     return CountScores(aggregate_metrics_from_confusion_matrix(cm), f1, precision, recall)
 
 
 def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> dict[str, Any]:
+    """Return aggregate and per-class metrics of a confusion matrix.
+
+    Parameters
+    ----------
+    cm : array-like of shape (n_classes, n_classes)
+        Confusion matrix over ``FOUR_CLASSES``, rows true, columns predicted.
+    indices : ndarray of int, default=CLASS_INDICES
+        Classes kept before scoring.
+
+    Returns
+    -------
+    dict
+        ``n_test``, the aggregate metrics, and recall, precision, F1 and support per class tag.
+        Classes outside ``indices`` get None.
+    """
     matrix = restrict_to_classes(cm, indices)
     scores = scores_from_counts(matrix)
     f1, precision, recall = scores.f1, scores.precision, scores.recall
@@ -137,6 +164,10 @@ def dlo_critical_error_table(
     confusions: dict[str, NDArray[np.int64]],
     indices: NDArray[np.intp] = CLASS_INDICES,
 ) -> pd.DataFrame:
+    """Return the Critical Error recall of each D-LO training base.
+
+    Empty if the run dropped Critical Error.
+    """
     if CRITICAL_ERROR_INDEX not in indices:
         logger.info("classes without %s: empty D-LO table", CRITICAL_ERROR_LABEL)
         return pd.DataFrame()
@@ -163,6 +194,7 @@ def dlo_critical_error_table(
 
 
 def calibration_record(frame: pd.DataFrame) -> dict[str, float]:
+    """Return class-wise ECE and class-averaged Brier score of a prediction table."""
     y_true = frame[TRUE_COLUMN].to_numpy()
     proba = frame[proba_columns()].to_numpy(dtype=float)
     return {
@@ -172,11 +204,13 @@ def calibration_record(frame: pd.DataFrame) -> dict[str, float]:
 
 
 def pooled_balanced_accuracy(y_true: ArrayLike, y_pred: ArrayLike) -> float:
+    """Return balanced accuracy computed from the all-class confusion matrix."""
     matrix = confusion_matrix(y_true, y_pred, labels=CLASS_INDICES)
     return scores_from_counts(matrix).aggregate["balanced_accuracy"]
 
 
 def class_recall(y_true: ArrayLike, y_pred: ArrayLike, class_index: int) -> float:
+    """Return the recall of one class from the all-class confusion matrix."""
     matrix = confusion_matrix(y_true, y_pred, labels=CLASS_INDICES)
     return float(scores_from_counts(matrix).recall[class_index])
 
@@ -189,6 +223,26 @@ def paired_record(
     metric: str,
     inference: InferenceSettings,
 ) -> dict[str, Any]:
+    """Score two paired predictions and bootstrap the difference of the scores.
+
+    Parameters
+    ----------
+    y_true : array-like of shape (n_samples,)
+        True class codes.
+    y_pred_a, y_pred_b : array-like of shape (n_samples,)
+        Predictions of side a and side b for the same samples.
+    score : callable
+        ``score(y_true, y_pred)`` returning a float.
+    metric : str
+        Metric name used in the record keys.
+    inference : InferenceSettings
+        Alpha, bootstrap resamples and seed.
+
+    Returns
+    -------
+    dict
+        Scores of both sides, ``delta_<metric>`` as a minus b, percentile confidence bounds and standard error.
+    """
 
     def delta(truth: ArrayLike, pred_a: ArrayLike, pred_b: ArrayLike) -> float:
         return score(truth, pred_a) - score(truth, pred_b)
@@ -209,6 +263,13 @@ def paired_record(
 
 
 def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
+    """Load test predictions of all training bases with complete outputs.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no training base in ``run_dir`` has complete outputs.
+    """
     frames: dict[str, pd.DataFrame] = {}
     for base in all_bases():
         name = training_base_id(base)
@@ -225,6 +286,7 @@ def load_predictions(run_dir: Path) -> dict[str, pd.DataFrame]:
 
 
 def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Load train predictions of the given training bases where present."""
     frames_train: dict[str, pd.DataFrame] = {}
     for name in frames:
         path = run_dir / name / PREDICTIONS_TRAIN_FILE
@@ -238,6 +300,15 @@ def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> di
 
 
 def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
+    """Check that the D-HI train side equals the union of all D-LO train sides.
+
+    The check runs only when D-HI and every D-LO base have train predictions.
+
+    Raises
+    ------
+    ValueError
+        If the sample id sets differ.
+    """
     dlo_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DLO]
     dhi_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DHI]
     expected_dlo = sum(1 for base in all_bases() if base.level == LEVEL_DLO)
@@ -254,6 +325,13 @@ def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
 
 
 def material_by_sample(frames: dict[str, pd.DataFrame]) -> pd.Series:
+    """Map sample id to material group from the D-M and D-LO prediction tables.
+
+    Raises
+    ------
+    ValueError
+        If a sample id appears under several material groups.
+    """
     pairs = [
         pd.DataFrame(
             {SAMPLE_ID_COLUMN: frame[SAMPLE_ID_COLUMN], MATERIAL_GROUP_COL: parse_training_base_id(name).material}
@@ -272,6 +350,7 @@ def material_by_sample(frames: dict[str, pd.DataFrame]) -> pd.Series:
 
 
 def group_sort_key(key: tuple[str, str]) -> tuple[int, int, str]:
+    """Order (level, material) keys by level, ``all`` before single materials."""
     level, material = key
     return LEVEL_ORDER.index(level), 0 if material == ALL_MATERIALS else 1, material
 
@@ -279,6 +358,10 @@ def group_sort_key(key: tuple[str, str]) -> tuple[int, int, str]:
 def partition_frames(
     frames: dict[str, pd.DataFrame], materials: pd.Series
 ) -> dict[tuple[str, str], list[pd.DataFrame]]:
+    """Group prediction tables by (level, material) for pooling.
+
+    Each table goes to its level with material ``all`` and, split by sample material, to one group per material.
+    """
     groups: dict[tuple[str, str], list[pd.DataFrame]] = {}
     for name, frame in frames.items():
         level = parse_training_base_id(name).level
@@ -291,6 +374,7 @@ def partition_frames(
 
 
 def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Concatenate the prediction tables of each level, in level order."""
     by_level: dict[str, list[pd.DataFrame]] = {}
     for name, frame in frames.items():
         by_level.setdefault(parse_training_base_id(name).level, []).append(frame)
@@ -298,6 +382,7 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 
 def pooled_confusions(groups: dict[tuple[str, str], list[pd.DataFrame]]) -> dict[tuple[str, str], NDArray[np.int64]]:
+    """Sum the confusion matrices of each group and check the sums."""
     pooled: dict[tuple[str, str], NDArray[np.int64]] = {}
     for key, parts in groups.items():
         matrix = pool_confusions([confusion_from_predictions(part) for part in parts])
@@ -309,6 +394,7 @@ def pooled_confusions(groups: dict[tuple[str, str], list[pd.DataFrame]]) -> dict
 def complete_pooled_train(
     frames_train: dict[str, pd.DataFrame], groups: dict[tuple[str, str], list[pd.DataFrame]]
 ) -> dict[tuple[str, str], NDArray[np.int64]]:
+    """Return pooled train matrices of groups with a complete train side."""
     if not frames_train:
         return {}
     groups_train = partition_frames(frames_train, material_by_sample(frames_train))
@@ -320,6 +406,7 @@ def complete_pooled_train(
 
 
 def model_confusions(frames: dict[str, pd.DataFrame]) -> dict[str, NDArray[np.int64]]:
+    """Return the confusion matrix per training base."""
     return {name: confusion_from_predictions(frame) for name, frame in frames.items()}
 
 
@@ -328,6 +415,10 @@ def train_generalization_gap_record(
     confusion_train: NDArray[np.int64] | None,
     indices: NDArray[np.intp] = CLASS_INDICES,
 ) -> dict[str, Any]:
+    """Return ``train_`` metrics and the train minus test gap per metric.
+
+    Without a train matrix all train values are NaN.
+    """
     if confusion_train is None:
         train_record = dict.fromkeys(test_record, float("nan"))
     else:
@@ -344,6 +435,13 @@ def model_table(
     frames_train: dict[str, pd.DataFrame],
     indices: NDArray[np.intp] = CLASS_INDICES,
 ) -> pd.DataFrame:
+    """Build the per-model table of test, calibration, train and gap metrics.
+
+    Raises
+    ------
+    ValueError
+        If a train side has no test side or its row count differs from its matrix total.
+    """
     orphans = sorted(set(frames_train) - set(frames))
     if orphans:
         raise ValueError(f"train sides without test side: {orphans}")
@@ -381,6 +479,13 @@ def level_table(
     pooled_train: dict[tuple[str, str], NDArray[np.int64]],
     indices: NDArray[np.intp] = CLASS_INDICES,
 ) -> pd.DataFrame:
+    """Build the pooled table per (level, material) group.
+
+    Raises
+    ------
+    ValueError
+        If a pooled train matrix has no level group.
+    """
     orphans = sorted(set(pooled_train) - set(groups))
     if orphans:
         raise ValueError(f"pooled train matrices without level group: {orphans}")
@@ -403,6 +508,7 @@ def level_table(
 
 
 def confusion_records(scope: str, keys: dict[str, Any], cm: ArrayLike) -> list[dict[str, Any]]:
+    """Flatten a confusion matrix into one record per (true, predicted) cell."""
     matrix = np.asarray(cm)
     return [
         {
@@ -422,6 +528,7 @@ def confusion_records(scope: str, keys: dict[str, Any], cm: ArrayLike) -> list[d
 def confusion_table(
     confusions: dict[str, NDArray[np.int64]], pooled: dict[tuple[str, str], NDArray[np.int64]]
 ) -> pd.DataFrame:
+    """Return the long confusion table of all models and pooled groups."""
     records: list[dict[str, Any]] = []
     for name, matrix in confusions.items():
         base = parse_training_base_id(name)
@@ -436,6 +543,7 @@ def confusion_table(
 def assert_matching_sample_ids(
     reference: set[Any], other: set[Any], n_reference: int, n_other: int, context: str
 ) -> None:
+    """Raise ValueError if two test sides differ in sample ids or row count."""
     missing, extra = reference - other, other - reference
     if missing or extra or n_other != n_reference:
         raise ValueError(
@@ -445,6 +553,18 @@ def assert_matching_sample_ids(
 
 
 def paired_predictions(frames_by_level: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Join the level predictions on sample id into one paired table.
+
+    Returns
+    -------
+    DataFrame
+        Sample id, true label and one ``y_pred_<level>`` column per level, sorted by sample id.
+
+    Raises
+    ------
+    ValueError
+        If no level is present, the levels cover different test sets, or true labels differ.
+    """
     levels = [level for level in LEVEL_ORDER if level in frames_by_level]
     if not levels:
         raise ValueError(f"no level of {list(LEVEL_ORDER)}: {sorted(frames_by_level)}")
@@ -465,6 +585,7 @@ def paired_predictions(frames_by_level: dict[str, pd.DataFrame]) -> pd.DataFrame
 
 
 def comparison_table(paired: pd.DataFrame, inference: InferenceSettings = InferenceSettings()) -> pd.DataFrame:
+    """Compare balanced accuracy between level pairs by paired bootstrap."""
     y_true = paired[TRUE_COLUMN].to_numpy()
     records = []
     for level_a, level_b in LEVEL_PAIRS:
@@ -493,6 +614,13 @@ PREDICTED_B = f"{PREDICTED_COLUMN}_b"
 
 
 def paired_runs(frame_a: pd.DataFrame, frame_b: pd.DataFrame, label: str) -> pd.DataFrame:
+    """Join two runs' predictions of the same test set on sample id.
+
+    Raises
+    ------
+    ValueError
+        If the test sets or true labels differ.
+    """
     ids_a, ids_b = set(frame_a[SAMPLE_ID_COLUMN]), set(frame_b[SAMPLE_ID_COLUMN])
     assert_matching_sample_ids(ids_a, ids_b, len(frame_a), len(frame_b), label)
     columns = [SAMPLE_ID_COLUMN, TRUE_COLUMN, PREDICTED_COLUMN]
@@ -514,6 +642,7 @@ def paired_runs(frame_a: pd.DataFrame, frame_b: pd.DataFrame, label: str) -> pd.
 def paired_runs_by_level(
     frames_a: dict[str, pd.DataFrame], frames_b: dict[str, pd.DataFrame]
 ) -> dict[str, pd.DataFrame]:
+    """Pair the level predictions of two runs for each level in both."""
     levels_a, levels_b = level_frames(frames_a), level_frames(frames_b)
     return {
         level: paired_runs(levels_a[level], levels_b[level], level)
@@ -528,6 +657,7 @@ def run_level_comparison_table(
     run_b: str,
     inference: InferenceSettings = InferenceSettings(),
 ) -> pd.DataFrame:
+    """Compare balanced accuracy per level of two runs by paired bootstrap."""
     records = []
     for level, paired in paired_by_level.items():
         records.append(
@@ -554,11 +684,13 @@ def run_class_comparison_table(
     run_b: str,
     inference: InferenceSettings = InferenceSettings(),
 ) -> pd.DataFrame:
+    """Compare per-class recall per level of two runs by paired bootstrap."""
     records = []
     for level, paired in paired_by_level.items():
         y_true = paired[TRUE_COLUMN].to_numpy()
         y_pred_a, y_pred_b = paired[PREDICTED_A].to_numpy(), paired[PREDICTED_B].to_numpy()
         for class_index, class_name in enumerate(FOUR_CLASSES):
+            # Bootstrap only the rows of this class, so resamples keep its support fixed.
             rows = y_true == class_index
             if not rows.any():
                 logger.info("%s/%s: no test rows, skip", level, class_name)
@@ -586,6 +718,7 @@ def run_class_comparison_table(
 def run_model_delta_table(
     frames_a: dict[str, pd.DataFrame], frames_b: dict[str, pd.DataFrame], run_a: str, run_b: str
 ) -> pd.DataFrame:
+    """Return the balanced accuracy delta per training base found in both runs."""
     records = []
     for name, frame_b in frames_b.items():
         if name not in frames_a:
@@ -614,11 +747,13 @@ def run_model_delta_table(
 
 
 def write_table(frame: pd.DataFrame, out_dir: Path, name: str) -> None:
+    """Write a table as parquet and CSV."""
     frame.to_parquet(out_dir / f"{name}.parquet", index=False)
     frame.to_csv(out_dir / f"{name}.csv", index=False)
 
 
 def summary_head(inference: InferenceSettings) -> dict[str, Any]:
+    """Return class order and inference settings for a summary file."""
     return {
         "class_order": list(FOUR_CLASSES),
         "alpha": inference.alpha,
@@ -634,6 +769,7 @@ def build_summary(
     paired: pd.DataFrame,
     inference: InferenceSettings,
 ) -> dict[str, Any]:
+    """Collect tables, confusion matrices and settings into one summary."""
     return {
         **summary_head(inference),
         "training_bases": list(confusions),
@@ -653,6 +789,24 @@ def run_comparison(
     out_dir: str | Path | None = None,
     inference: InferenceSettings = InferenceSettings(),
 ) -> dict[str, Any]:
+    """Compare a run with a reference run on the same test set.
+
+    Parameters
+    ----------
+    run_dir : str or Path
+        Run folder, side b.
+    reference_dir : str or Path
+        Reference run folder, side a. Read only.
+    out_dir : str or Path, default=None
+        Pooled output folder. None uses the pooled subfolder of ``run_dir``.
+    inference : InferenceSettings, default=InferenceSettings()
+        Alpha, bootstrap resamples and seed.
+
+    Returns
+    -------
+    dict
+        Summary written to the run comparison JSON file.
+    """
     run_dir, reference_dir = Path(run_dir), Path(reference_dir)
     pooled_dir = resolve_pooled_dir(run_dir, out_dir)
     target = pooled_dir / RUN_COMPARISON_SUBDIR
@@ -689,6 +843,28 @@ def run_evaluation(
     inference: InferenceSettings = InferenceSettings(),
     reference_dir: str | Path | None = None,
 ) -> dict[str, Any]:
+    """Pool the predictions of a run, write the evaluation tables and the summary.
+
+    Parameters
+    ----------
+    run_dir : str or Path
+        Run folder with one subfolder per training base.
+    out_dir : str or Path, default=None
+        Output folder. None uses the pooled subfolder of ``run_dir``.
+    inference : InferenceSettings, default=InferenceSettings()
+        Alpha, bootstrap resamples and seed.
+    reference_dir : str or Path, default=None
+        Reference run for a paired run comparison. None skips it.
+
+    Returns
+    -------
+    dict
+        Summary written to the summary JSON file.
+
+    Notes
+    -----
+    Runs after ``run_base`` has written the outputs of every training base in ``run_dir``.
+    """
     run_dir = Path(run_dir)
     target = resolve_pooled_dir(run_dir, out_dir)
     target.mkdir(parents=True, exist_ok=True)
@@ -698,17 +874,21 @@ def run_evaluation(
     indices = class_indices(classes)
     if len(classes) != len(FOUR_CLASSES):
         logger.info("tree classes: %s", ", ".join(classes))
+    # Pool confusion matrices per level and material group
     materials = material_by_sample(frames)
     groups = partition_frames(frames, materials)
     pooled = pooled_confusions(groups)
+    # Pair test predictions of the same samples across levels
     frames_by_level = level_frames(frames)
     paired = paired_predictions(frames_by_level)
     logger.info("paired test rows over %d levels: %d", len(frames_by_level), len(paired))
 
+    # Train predictions feed only the generalization gap columns.
     frames_train = load_predictions_train(run_dir, frames)
     assert_bottom_up_train_ids(frames_train)
     pooled_train = complete_pooled_train(frames_train, groups)
 
+    # Build and write the evaluation tables
     confusions = model_confusions(frames)
     tables = {
         MODEL_TABLE: model_table(frames, confusions, frames_train, indices),

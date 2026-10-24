@@ -1,3 +1,5 @@
+"""Per-pool train/test splits, level manifests and invariant checks."""
+
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -34,6 +36,20 @@ INVARIANT3_REL_TOLERANCE = 0.2
 
 
 class InvariantResult(NamedTuple):
+    """Outcome of one split invariant check.
+
+    Attributes
+    ----------
+    name : str
+        Check name.
+    ok : bool
+        True if there are no violations.
+    violations : list of str
+        Messages that fail the check.
+    notes : list of str
+        Informational messages.
+    """
+
     name: str
     ok: bool
     violations: list[str]
@@ -41,11 +57,13 @@ class InvariantResult(NamedTuple):
 
 
 def read_pool_metadata(path: Path, bin_col: str) -> pd.DataFrame:
+    """Read the split columns of a pool file, renaming the cut's bin column."""
     cols = [SAMPLE_ID_COL, DEFECT_GROUP_COL, POINT_COLUMN, MATERIAL_GROUP_COL, THICKNESS_COL, bin_col]
     return pd.read_parquet(path, columns=cols).rename(columns={bin_col: THICKNESS_BIN_COL})
 
 
 def split_pool_metadata(meta: pd.DataFrame) -> pd.DataFrame:
+    """Add a class-stratified train/test label column to pool metadata."""
     class_codes = pd.factorize(meta[DEFECT_GROUP_COL], sort=True)[0]
     _, test_idx, _ = make_frozen_split(class_codes, test_size=TEST_SIZE, random_state=RANDOM_STATE)
     split = np.full(len(meta), TRAIN_LABEL, dtype=object)
@@ -54,6 +72,10 @@ def split_pool_metadata(meta: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_pool_splits(cut: str) -> dict[tuple[str, str], pd.DataFrame]:
+    """Split every pool of one cut, keyed by (material, thickness bin).
+
+    Missing pool files are skipped with a warning.
+    """
     bin_col = CUTS[cut]
     labeled_pools = {}
     for material in MATERIAL_GROUPS:
@@ -77,14 +99,17 @@ def build_pool_splits(cut: str) -> dict[tuple[str, str], pd.DataFrame]:
 
 
 def pool_manifest(labeled: pd.DataFrame) -> pd.DataFrame:
+    """Return the manifest columns of a labeled pool."""
     return labeled[MANIFEST_COLS].reset_index(drop=True)
 
 
 def union_manifest(manifests: list[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate manifests."""
     return pd.concat(manifests, ignore_index=True)
 
 
 def dm_manifests(pool_manifests: dict[tuple[str, str], pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Union the pool manifests per material group (D-M level)."""
     grouped = {}
     for material in MATERIAL_GROUPS:
         parts = [manifest for (mat, _), manifest in pool_manifests.items() if mat == material]
@@ -96,6 +121,7 @@ def dm_manifests(pool_manifests: dict[tuple[str, str], pd.DataFrame]) -> dict[st
 def named_manifests(
     pool_manifests: dict[tuple[str, str], pd.DataFrame], dm: dict[str, pd.DataFrame], dhi: pd.DataFrame
 ) -> dict[str, pd.DataFrame]:
+    """Return all D-LO, D-M and D-HI manifests keyed by name."""
     named = {f"dlo_{material}_{tbin}": manifest for (material, tbin), manifest in pool_manifests.items()}
     named.update({f"dm_{material}": manifest for material, manifest in dm.items()})
     named["dhi"] = dhi
@@ -103,6 +129,7 @@ def named_manifests(
 
 
 def write_manifest_pair(manifest: pd.DataFrame, output_dir: Path, stem: str) -> None:
+    """Write the train and test rows of a manifest to separate files."""
     for split in (TRAIN_LABEL, TEST_LABEL):
         part = manifest[manifest[SPLIT_COL] == split]
         part.to_parquet(output_dir / f"{stem}_{split}.parquet", index=False)
@@ -114,6 +141,7 @@ def write_manifests(
     dm: dict[str, pd.DataFrame],
     dhi: pd.DataFrame,
 ) -> None:
+    """Write the D-LO, D-M and D-HI manifests of one cut."""
     output_dir = cut_dir(cut, SPLITS_KIND)
     output_dir.mkdir(parents=True, exist_ok=True)
     for (material, tbin), manifest in pool_manifests.items():
@@ -126,6 +154,7 @@ def write_manifests(
 
 
 def read_manifest_pair(output_dir: Path, stem: str) -> pd.DataFrame:
+    """Read and concatenate the train and test files of a manifest."""
     parts = [pd.read_parquet(output_dir / f"{stem}_{split}.parquet") for split in (TRAIN_LABEL, TEST_LABEL)]
     return pd.concat(parts, ignore_index=True)
 
@@ -133,6 +162,7 @@ def read_manifest_pair(output_dir: Path, stem: str) -> pd.DataFrame:
 def read_manifests_from_disk(
     cut: str, pools: list[tuple[str, str]]
 ) -> tuple[dict[tuple[str, str], pd.DataFrame], dict[str, pd.DataFrame], pd.DataFrame]:
+    """Read back the D-LO, D-M and D-HI manifests of one cut."""
     output_dir = cut_dir(cut, SPLITS_KIND)
     pool_disk = {
         (material, tbin): read_manifest_pair(output_dir, f"manifest_{material}_{tbin}") for material, tbin in pools
@@ -143,12 +173,17 @@ def read_manifests_from_disk(
 
 
 def split_sample_ids(manifest: pd.DataFrame, split: str) -> set[str]:
+    """Return the sample ids of one split in a manifest."""
     return set(manifest.loc[manifest[SPLIT_COL] == split, SAMPLE_ID_COL])
 
 
 def check_test_set_identity(
     pool_manifests: dict[tuple[str, str], pd.DataFrame], dm: dict[str, pd.DataFrame], dhi: pd.DataFrame
 ) -> InvariantResult:
+    """Check that the D-M and D-HI test sets equal the union of D-LO test sets.
+
+    Also flags duplicate sample ids in the D-HI test manifest.
+    """
     lo_ids: set[str] = set()
     for manifest in pool_manifests.values():
         lo_ids |= split_sample_ids(manifest, TEST_LABEL)
@@ -173,6 +208,7 @@ def check_test_set_identity(
 
 
 def check_train_test_disjoint(manifests: dict[str, pd.DataFrame]) -> InvariantResult:
+    """Check that no manifest has a sample id in both train and test."""
     violations = []
     for name, manifest in manifests.items():
         overlap = split_sample_ids(manifest, TRAIN_LABEL) & split_sample_ids(manifest, TEST_LABEL)
@@ -182,6 +218,11 @@ def check_train_test_disjoint(manifests: dict[str, pd.DataFrame]) -> InvariantRe
 
 
 def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResult:
+    """Check that test class shares stay within a relative tolerance of train.
+
+    Classes with fewer than ``INVARIANT3_MIN_CLASS_SAMPLES`` samples only produce
+    notes.
+    """
     train = labeled[labeled[SPLIT_COL] == TRAIN_LABEL]
     test = labeled[labeled[SPLIT_COL] == TEST_LABEL]
     train_counts = train[DEFECT_GROUP_COL].value_counts()
@@ -206,6 +247,7 @@ def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResul
 
 
 def log_invariant_results(results: list[InvariantResult], cut: str) -> bool:
+    """Log notes, passes and violations and return True if all checks pass."""
     ok = True
     for result in results:
         for note in result.notes:
@@ -220,11 +262,13 @@ def log_invariant_results(results: list[InvariantResult], cut: str) -> bool:
 
 
 def singleton_strata_count(labeled: pd.DataFrame) -> int:
+    """Return the number of (point, class) strata with one sample."""
     strata = labeled.groupby([POINT_COLUMN, DEFECT_GROUP_COL], observed=True).size()
     return int((strata == 1).sum())
 
 
 def thickness_stats(part: pd.DataFrame, split: str) -> dict[str, float]:
+    """Return min, median and max thickness of one split, rounded."""
     return {
         f"thickness_{stat}_{split}": round(float(getattr(part[THICKNESS_COL], stat)()), 3) if len(part) else 0.0
         for stat in ("min", "median", "max")
@@ -232,6 +276,7 @@ def thickness_stats(part: pd.DataFrame, split: str) -> dict[str, float]:
 
 
 def pool_split_summary(labeled: pd.DataFrame) -> dict[str, Any]:
+    """Return sizes, point overlap and thickness statistics of a split pool."""
     train = labeled[labeled[SPLIT_COL] == TRAIN_LABEL]
     test = labeled[labeled[SPLIT_COL] == TEST_LABEL]
     train_points = set(train[POINT_COLUMN])
@@ -254,6 +299,7 @@ def pool_split_summary(labeled: pd.DataFrame) -> dict[str, Any]:
 
 
 def pool_datasheet(labeled: pd.DataFrame) -> pd.DataFrame:
+    """Return one datasheet row per class with split counts and shares."""
     summary = pool_split_summary(labeled)
     train_counts = labeled[labeled[SPLIT_COL] == TRAIN_LABEL][DEFECT_GROUP_COL].value_counts()
     test_counts = labeled[labeled[SPLIT_COL] == TEST_LABEL][DEFECT_GROUP_COL].value_counts()
@@ -275,6 +321,7 @@ def pool_datasheet(labeled: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_datasheets(cut: str, labeled_pools: dict[tuple[str, str], pd.DataFrame]) -> None:
+    """Write one datasheet CSV per pool of a cut."""
     output_dir = cut_dir(cut, SPLITS_KIND)
     output_dir.mkdir(parents=True, exist_ok=True)
     for (material, tbin), labeled in labeled_pools.items():
@@ -283,12 +330,17 @@ def write_datasheets(cut: str, labeled_pools: dict[tuple[str, str], pd.DataFrame
 
 
 def build_and_check_cut_splits(cut: str) -> bool:
+    """Split, write and verify all manifests of one cut.
+
+    Returns True if all invariants hold.
+    """
     labeled_pools = build_pool_splits(cut)
     pool_manifests = {pool: pool_manifest(labeled) for pool, labeled in labeled_pools.items()}
     dm = dm_manifests(pool_manifests)
     dhi = union_manifest(list(dm.values()))
     write_manifests(cut, pool_manifests, dm, dhi)
     write_datasheets(cut, labeled_pools)
+    # Test set identity is checked on the written files.
     pool_disk, dm_disk, dhi_disk = read_manifests_from_disk(cut, list(labeled_pools.keys()))
     results = [
         check_test_set_identity(pool_disk, dm_disk, dhi_disk),

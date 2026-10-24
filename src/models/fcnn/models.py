@@ -1,3 +1,5 @@
+"""Factory for the aeon MLP classifier used as FCNN baseline."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -13,6 +15,13 @@ logger = get_logger(__name__)
 
 
 def apply_aeon_patches() -> None:
+    """Apply the seed-cast and fit-retry patches to aeon's MLP classifier.
+
+    Raises
+    ------
+    AssertionError
+        If the installed aeon version is not 1.3.0, which the patches target.
+    """
     import aeon
     from aeon.classification.deep_learning import MLPClassifier
 
@@ -23,6 +32,18 @@ def apply_aeon_patches() -> None:
 
 
 def create_mlp_model(config: FCNNConfig) -> Any:
+    """Return an unfitted aeon MLP classifier built from a configuration.
+
+    Parameters
+    ----------
+    config : FCNNConfig
+        Network size, training schedule and checkpoint settings.
+
+    Returns
+    -------
+    MLPClassifier
+        Unfitted classifier with early stopping on the training loss.
+    """
     import tensorflow as tf
     from aeon.classification.deep_learning import MLPClassifier
 
@@ -59,6 +80,18 @@ def create_mlp_model(config: FCNNConfig) -> Any:
 
 
 def build_fcnn(seed: int) -> Any:
+    """Configure the GPU and return an unfitted MLP classifier for one seed.
+
+    Parameters
+    ----------
+    seed : int
+        Random state of the network.
+
+    Returns
+    -------
+    MLPClassifier
+        Unfitted classifier with the default configuration.
+    """
     config = dataclasses.replace(CONFIG, RANDOM_STATE=seed)
     configure_gpu(config.asdict())
     return create_mlp_model(config)

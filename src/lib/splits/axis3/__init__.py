@@ -1,3 +1,5 @@
+"""Homogeneous pools by material group and thickness bin for axis 3."""
+
 from lib.splits.axis3.layout import (  # noqa: F401
     BATCH_SIZE,
     CRITICAL_ERROR_LABEL,

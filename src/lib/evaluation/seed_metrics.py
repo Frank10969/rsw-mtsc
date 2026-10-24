@@ -1,3 +1,5 @@
+"""Per-seed pipeline metrics and their aggregation over seeds."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -32,6 +34,27 @@ def pipeline_metrics(
     y_proba_test: NDArray[Any],
     classes_raw: NDArray[Any],
 ) -> dict[str, Any]:
+    """Return train and test scores of one fitted pipeline.
+
+    Parameters
+    ----------
+    pipeline_id : str
+        Identifier stored under ``pipeline``.
+    y_train, y_pred_train : ndarray of shape (n_train,)
+        True and predicted training labels.
+    y_test, y_pred_test : ndarray of shape (n_test,)
+        True and predicted test labels.
+    y_proba_test : ndarray of shape (n_test, n_classes)
+        Test class probabilities for ROC AUC.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names. Labels are integer codes into this array.
+
+    Returns
+    -------
+    dict
+        The scores in ``SEED_AGG_KEYS``, each generalization gap being train minus
+        test, plus the pipeline id, the test confusion matrix and the class names.
+    """
     n_classes = len(classes_raw)
     train_f1 = float(f1_score(y_train, y_pred_train, average="macro", zero_division=0))
     test_f1 = float(f1_score(y_test, y_pred_test, average="macro", zero_division=0))
@@ -57,6 +80,23 @@ def pipeline_metrics(
 
 
 def aggregate_seed_metrics(per_seed: list[dict[str, Any]], seeds: tuple[int, ...]) -> dict[str, Any]:
+    """Combine per-seed records into one record with mean and std.
+
+    Non-metric fields come from the first record. Each key in ``SEED_AGG_KEYS``
+    holds the mean over seeds and gets ``_mean`` and ``_std`` (population std)
+    companions. ``per_seed`` keeps the individual values.
+
+    Parameters
+    ----------
+    per_seed : list of dict
+        Records from ``pipeline_metrics``, one per seed.
+    seeds : tuple of int
+        Seeds in the order of ``per_seed``.
+
+    Returns
+    -------
+    dict
+    """
     record = dict(per_seed[0])
     for key in SEED_AGG_KEYS:
         values = np.array([m[key] for m in per_seed], dtype=float)

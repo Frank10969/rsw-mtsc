@@ -1,3 +1,5 @@
+"""catch22 feature extraction and feature cache files."""
+
 from __future__ import annotations
 
 import functools
@@ -18,6 +20,7 @@ FEATURES_SUBDIR = "features"
 
 @functools.cache
 def catch22_feature_names() -> tuple[str, ...]:
+    """Return the catch22 feature names in output order."""
     from pycatch22 import catch22_all
 
     return tuple(catch22_all(CATCH22_PROBE_SERIES)["names"])
@@ -27,6 +30,15 @@ def get_catch22_feature_names(
     channel_names: list[str] | None = None,
     n_channels: int = 1,
 ) -> list[str]:
+    """Return ``<channel>_<feature>`` names for all channels.
+
+    Parameters
+    ----------
+    channel_names : list of str, default=None
+        Channel prefixes. None uses ``ch0``, ``ch1``, ... for ``n_channels``.
+    n_channels : int, default=1
+        Used only when ``channel_names`` is None.
+    """
     if channel_names is None:
         channel_names = [f"ch{i}" for i in range(n_channels)]
     feature_names: list[str] = []
@@ -37,6 +49,24 @@ def get_catch22_feature_names(
 
 
 def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> tuple[int, NDArray[Any]]:
+    """Return the catch22 features of one sample.
+
+    Non-finite inputs and outputs are replaced by 0. A channel whose extraction
+    fails keeps all-zero features.
+
+    Parameters
+    ----------
+    sample_index : int
+        Returned unchanged so parallel results can be put back in order.
+    sample_channels : ndarray of shape (n_channels, n_timepoints)
+        Series of one sample.
+
+    Returns
+    -------
+    sample_index : int
+    row : ndarray of shape (n_channels * N_CATCH22_FEATURES,)
+        Features grouped by channel.
+    """
     from pycatch22 import catch22_all
 
     n_channels = sample_channels.shape[0]
@@ -60,6 +90,34 @@ def extract_catch22(
     n_jobs: int = -1,
     progress_desc: str = "Catch22",
 ) -> tuple[NDArray[Any], list[str]]:
+    """Compute catch22 features for every sample and channel in parallel.
+
+    Parameters
+    ----------
+    X : ndarray of shape (n_samples, n_channels, n_timepoints)
+        Series. A 2-D array of shape (n_samples, n_timepoints) is one channel.
+    channel_names : list of str, default=None
+        Feature name prefixes. None uses ``ch0``, ``ch1``, ...
+    n_jobs : int, default=-1
+        Joblib workers. -1 uses all cores.
+    progress_desc : str, default="Catch22"
+        Progress bar label.
+
+    Returns
+    -------
+    features : ndarray of shape (n_samples, n_channels * N_CATCH22_FEATURES)
+    feature_names : list of str
+
+    Raises
+    ------
+    ImportError
+        If pycatch22 is not installed.
+
+    References
+    ----------
+    Lubba et al., "catch22: CAnonical Time-series CHaracteristics", Data Mining
+    and Knowledge Discovery, 2019.
+    """
     try:
         import pycatch22  # noqa: F401
     except ImportError:
@@ -89,12 +147,14 @@ def extract_catch22(
 
 
 def catch22_cache_dir(data_dir: str | Path) -> Path:
+    """Return the feature cache directory below ``data_dir``."""
     return Path(data_dir) / FEATURES_SUBDIR
 
 
 def save_feature_cache(
     path: Any, features: NDArray[Any], feature_names: list[str], **extra_arrays: NDArray[Any]
 ) -> None:
+    """Write features, their names and extra arrays to a compressed npz file."""
     from pathlib import Path
 
     path = Path(path)
@@ -109,6 +169,7 @@ def save_feature_cache(
 
 
 def load_feature_cache(path: Any) -> tuple[NDArray[Any], list[str], dict[str, NDArray[Any]]]:
+    """Return features, feature names and extra arrays from a feature cache."""
     with np.load(path, allow_pickle=True) as cached:
         features = cached["features"]
         names = [str(name) for name in cached["feature_names"]]

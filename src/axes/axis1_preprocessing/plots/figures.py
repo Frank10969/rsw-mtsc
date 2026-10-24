@@ -1,3 +1,5 @@
+"""Confusion, overview and UpSet figures of an axis 1 run."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -16,15 +18,28 @@ logger = get_logger(__name__)
 
 
 def class_palette(class_names: list[str]) -> dict[str, tuple | str]:
+    """Map each class name to a tab10 color."""
     cmap = plt.get_cmap("tab10")
     return {name: cmap(i % cmap.N) for i, name in enumerate(class_names)}
 
 
 def plot_pipeline_confusion(y_test: np.ndarray, y_pred: np.ndarray, class_names: list[str], save_path: Path) -> None:
+    """Plot the confusion matrix, titled with the pipeline folder name."""
     plot_confusion_matrix(y_test, y_pred, class_names, title_suffix=save_path.parent.name, save_path=str(save_path))
 
 
 def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None:
+    """Plot test F1, test MCC and F1 generalization gap per pipeline.
+
+    Parameters
+    ----------
+    results : list of dict
+        One record per pipeline with the plotted metric keys and optional ``_std`` keys for error bars.
+    train_size : int
+        Train subsample size shown in the title.
+    save_path : Path
+        Target image file.
+    """
     pipelines = [r["pipeline"] for r in results]
     panels = [
         ("test_f1_macro", "Test F1-Macro"),
@@ -47,11 +62,13 @@ def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None
 
 
 def save_upset(save_path: Path) -> None:
+    """Save the current figure and close all figures."""
     plt.savefig(str(save_path), dpi=DEFAULT_DPI, bbox_inches="tight")
     plt.close("all")
 
 
 def case_membership(predictions: dict[str, np.ndarray], y_test: np.ndarray) -> pd.DataFrame:
+    """Return a weld x pipeline frame that is True where the pipeline errs."""
     y_test = np.asarray(y_test)
     return pd.DataFrame({pipeline_id: np.asarray(pred) != y_test for pipeline_id, pred in predictions.items()})
 
@@ -59,6 +76,21 @@ def case_membership(predictions: dict[str, np.ndarray], y_test: np.ndarray) -> p
 def plot_case_upset(
     predictions: dict[str, np.ndarray], y_test: np.ndarray, class_names: list[str], save_path: Path
 ) -> None:
+    """Plot an UpSet of misclassified test welds over pipeline combinations.
+
+    Bars are stacked by true class. Nothing is written if no weld is misclassified.
+
+    Parameters
+    ----------
+    predictions : dict of str to ndarray of shape (n_test,)
+        Predicted label codes per pipeline id.
+    y_test : ndarray of shape (n_test,)
+        True label codes.
+    class_names : list of str
+        Class names in label-code order.
+    save_path : Path
+        Target image file.
+    """
     from upsetplot import UpSet
 
     membership = case_membership(predictions, y_test)
@@ -91,6 +123,24 @@ def plot_point_upset(
     class_names: list[str],
     save_path: Path,
 ) -> None:
+    """Plot an UpSet of welding points with at least one misclassified test weld.
+
+    Bars are stacked by the most frequent true class of each point. Nothing is written if no point has an
+    error.
+
+    Parameters
+    ----------
+    predictions : dict of str to ndarray of shape (n_test,)
+        Predicted label codes per pipeline id.
+    y_test : ndarray of shape (n_test,)
+        True label codes.
+    points_test : ndarray of shape (n_test,)
+        Welding point id per test weld.
+    class_names : list of str
+        Class names in label-code order.
+    save_path : Path
+        Target image file.
+    """
     from upsetplot import UpSet
 
     y_test = np.asarray(y_test)
@@ -129,6 +179,7 @@ def plot_point_upset(
 
 
 def plot_pipeline(y_test: np.ndarray, y_pred: np.ndarray, class_names: list[str], pipeline_dir: Path) -> None:
+    """Write the confusion matrix figure of one pipeline into its folder."""
     plot_pipeline_confusion(y_test, y_pred, class_names, pipeline_dir / "confusion_matrix.png")
 
 
@@ -141,6 +192,25 @@ def plot_cross_pipeline(
     class_names: list[str],
     size_dir: Path,
 ) -> None:
+    """Write the case UpSet, point UpSet and overview figures of a run.
+
+    Parameters
+    ----------
+    predictions : dict of str to ndarray of shape (n_test,)
+        Predicted label codes per pipeline id.
+    y_test : ndarray of shape (n_test,)
+        True label codes.
+    point_test : ndarray of shape (n_test,)
+        Welding point id per test weld.
+    results : list of dict
+        One metric record per pipeline.
+    train_size : int
+        Train subsample size.
+    class_names : list of str
+        Class names in label-code order.
+    size_dir : Path
+        Output directory.
+    """
     plot_case_upset(predictions, y_test, class_names, size_dir / "upset_cases.png")
     plot_point_upset(predictions, y_test, point_test, class_names, size_dir / "upset_points.png")
     plot_overview(results, train_size, size_dir / "comparison_f1_mcc_generalization_gap.png")

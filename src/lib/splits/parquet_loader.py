@@ -1,3 +1,5 @@
+"""Parquet loading with optional chunking, filters and memory downcasting."""
+
 import os
 
 import numpy as np
@@ -19,6 +21,39 @@ def load_parquet_data(
     timeseries_columns: list[str] | None = None,
     drop_na: bool = False,
 ) -> pd.DataFrame:
+    """Load a parquet file into a DataFrame and clean it.
+
+    Parameters
+    ----------
+    parquet_path : str
+        File with suffix ``.parquet`` or ``.pq``.
+    columns : list of str, default=None
+        Columns to read. None reads all.
+    use_chunked : bool, default=False
+        Read record batches with ``load_parquet_chunked``.
+    chunk_size : int
+        Rows per batch when chunked.
+    optimize_memory : bool, default=True
+        Downcast numeric columns with ``optimize_dataframe_memory``.
+    filters : list of tuple, default=None
+        ``(column, op, value)`` row filters.
+    timeseries_columns : list of str, default=None
+        Drop rows whose series in these columns is missing, empty or contains NaN.
+    drop_na : bool, default=False
+        Drop rows with any NaN.
+
+    Returns
+    -------
+    DataFrame
+        Sorted by ``timestamp`` if that column exists.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the suffix is not a parquet suffix.
+    """
     if not os.path.isfile(parquet_path):
         raise FileNotFoundError(f"Parquet file not found: {parquet_path}")
 
@@ -73,6 +108,12 @@ def load_parquet_data(
 def load_parquet_chunked(
     parquet_path: str, columns: list[str] | None, chunk_size: int, filters: list[tuple] | None = None
 ) -> pd.DataFrame:
+    """Read a parquet file batch by batch, filtering rows per batch.
+
+    Supported operators are ``==``, ``!=``, ``>``, ``<``, ``>=`` and ``<=``.
+    Filters on absent columns and unknown operators are ignored. Returns an
+    empty DataFrame if no rows remain.
+    """
     parquet_file = pq.ParquetFile(parquet_path)
     chunks = []
 
@@ -111,6 +152,7 @@ def load_parquet_chunked(
 
 
 def is_timeseries_column(series: pd.Series) -> bool:
+    """Return True if the first non-null value is a list, tuple or ndarray."""
     if series.empty:
         return False
     first_valid = series.dropna().iloc[0] if not series.dropna().empty else None
@@ -120,6 +162,11 @@ def is_timeseries_column(series: pd.Series) -> bool:
 
 
 def optimize_dataframe_memory(df: pd.DataFrame, skip_timeseries: bool = True) -> pd.DataFrame:
+    """Downcast float64 and int64 columns in place and return ``df``.
+
+    With ``skip_timeseries=False``, object columns that are not series columns
+    become categoricals when they have fewer unique values than half their rows.
+    """
     for column in df.columns:
         col_type = df[column].dtype
 

@@ -1,3 +1,5 @@
+"""Grid search scores and best parameters of the XGBoost metadata learner."""
+
 from __future__ import annotations
 
 import argparse
@@ -11,6 +13,7 @@ from lib.splits.split_bundle import frozen_split_dir
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the grid search from the command line."""
     parser = argparse.ArgumentParser(description="Axis 2 grid search for the hybrid XGBoost metadata learner.")
     parser.add_argument("--split-dir", default=None, help="Frozen split bundle dir (default <DATA_DIR>/frozen_split).")
     parser.add_argument("--axis2-dir", default=None, help="Axis 2 data dir (default <DATA_DIR>/axis2_scaling).")

@@ -1,3 +1,5 @@
+"""Axis 2 figures: model comparison bars, heatmaps and per-class recall."""
+
 from __future__ import annotations
 
 import time
@@ -39,6 +41,7 @@ EFFECTIVE_COMPARISON_PANELS = (
     ("effective_mcc", "Effective MCC"),
 )
 HEATMAP_TEXT_LUMINANCE_SWITCH = 0.55
+# ITU-R BT.601 luma weights for text contrast.
 LUMINANCE_WEIGHTS = (0.299, 0.587, 0.114)
 DUAL_HEATMAP_PANELS = (
     ("test_balanced_accuracy", "Raw view"),
@@ -60,6 +63,26 @@ FAMILY_COLOR = {
 def draw_metric_grid(
     ax: Axes, metric_table: pd.DataFrame, metric: str, title: str, limits: tuple[float, float] | None = None
 ):
+    """Draw a model by train size heatmap of one metric.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target axes.
+    metric_table : DataFrame
+        Wide metric table.
+    metric : str
+        Column to draw.
+    title : str
+        Panel title.
+    limits : tuple of (float, float), default=None
+        Color range ``(vmin, vmax)``. None scales to the data.
+
+    Returns
+    -------
+    image : AxesImage
+        The heatmap. Cells without a value show the cell status.
+    """
     frame = scaling_curve_frame(metric_table, metric).transpose().sort_index()
     values = np.ma.masked_invalid(frame.to_numpy(dtype=float))
     status_by_cell = {(row["model"], int(row["train_size"])): row["status"] for _, row in metric_table.iterrows()}
@@ -97,6 +120,25 @@ def plot_comparison(
     panels: tuple[tuple[str, str], ...] = COMPARISON_PANELS,
     basis: str = "",
 ) -> Figure:
+    """Plot one bar panel per metric for all models at one train size.
+
+    Parameters
+    ----------
+    size_table : DataFrame
+        Rows of the metric table for one train size.
+    train_size : int
+        Train size shown in the title.
+    save_path : str or Path, default=None
+        Output file. None does not save.
+    panels : tuple of (str, str), default=COMPARISON_PANELS
+        ``(column, title)`` per panel.
+    basis : str, default=""
+        Title suffix naming the metric basis.
+
+    Returns
+    -------
+    fig : Figure
+    """
     models = size_table["model"].tolist()
     x = np.arange(len(models))
     colors = family_colors(models)
@@ -124,12 +166,25 @@ def plot_comparison(
 
 @dataclass(frozen=True)
 class FigureSpec:
+    """One aggregate figure.
+
+    Parameters
+    ----------
+    name : str
+        File stem. Contains ``{size}`` when ``per_size`` is set.
+    draw : callable
+        Takes the metric table and save path, returns the figure.
+    per_size : bool, default=False
+        Draw once per train size on that size's rows.
+    """
+
     name: str
     draw: Callable[[pd.DataFrame, Path], Figure]
     per_size: bool = False
 
 
 def figure_registry() -> list[FigureSpec]:
+    """Return the figures written for every run."""
     return [
         FigureSpec(
             "comparison_f1_mcc_generalization_gap_n{size}",
@@ -153,6 +208,7 @@ def figure_registry() -> list[FigureSpec]:
 
 
 def plot_dual_heatmap(metric_table: pd.DataFrame, save_path: str | Path | None = None) -> Figure:
+    """Plot raw and effective balanced accuracy heatmaps on one color scale."""
     fig = plt.figure(figsize=(14, 6))
     grid = fig.add_gridspec(1, 3, width_ratios=(1, 1, DUAL_COLORBAR_WIDTH_RATIO))
     first = fig.add_subplot(grid[0, 0])
@@ -171,6 +227,7 @@ def plot_dual_heatmap(metric_table: pd.DataFrame, save_path: str | Path | None =
 
 
 def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path | None = None) -> Figure:
+    """Plot per-class recall heatmaps, one panel per train size."""
     sizes = sorted(metric_table["train_size"].unique())
     recall_columns = sorted(column for column in metric_table.columns if column.startswith("recall_"))
     models = list(dict.fromkeys(metric_table["model"]))
@@ -197,6 +254,7 @@ def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path |
 
 
 def write_cell_values(ax: Axes, grid: pd.DataFrame, image, marked_rows: Iterable[str] = ()) -> None:
+    """Write each heatmap value in contrasting text, with probe marks on rows."""
     marked = set(marked_rows)
     for row in range(grid.shape[0]):
         for column_index in range(grid.shape[1]):
@@ -212,10 +270,12 @@ def write_cell_values(ax: Axes, grid: pd.DataFrame, image, marked_rows: Iterable
 
 
 def family_colors(models: list[str]) -> list[str]:
+    """Return the architecture family color of each model."""
     return [FAMILY_COLOR[ARCHITECTURE_FAMILY.get(model, "unknown")] for model in models]
 
 
 def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path) -> None:
+    """Draw all registered figures into the run's plot folder and log failures."""
     plots_dir = run_dir / PLOTS_DIR
     plots_dir.mkdir(parents=True, exist_ok=True)
     for spec in figure_registry():
@@ -232,6 +292,7 @@ def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path) -> None:
 
 
 def figure_tasks(spec: FigureSpec, metric_table: pd.DataFrame) -> list[tuple[pd.DataFrame, str]]:
+    """Return ``(table, file_stem)`` pairs to draw for one figure."""
     if not spec.per_size:
         return [(metric_table, spec.name)]
     return [(group, spec.name.format(size=int(size))) for size, group in metric_table.groupby("train_size")]

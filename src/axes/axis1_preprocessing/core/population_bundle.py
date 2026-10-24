@@ -1,3 +1,5 @@
+"""Pooled population loading and the frozen point-aware train/test split."""
+
 from __future__ import annotations
 
 import json
@@ -30,6 +32,7 @@ logger = get_logger(__name__)
 
 
 def spill_root() -> Path:
+    """Return the directory for large temporary arrays, ``TMPDIR`` if set."""
     return Path(os.environ.get("TMPDIR", "/var/tmp"))
 
 
@@ -37,6 +40,40 @@ def load_pooled_population(
     target_length: int = N_TIMEPOINTS,
     memmap_dir: Path | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str, Path, pd.DataFrame]:
+    """Load the pooled welds and write the channel tensor to a memmap.
+
+    Rows with NaN in any channel are dropped. Each channel starts at its pre-padding offset and is
+    zero-padded to ``target_length``.
+
+    Parameters
+    ----------
+    target_length : int, default=N_TIMEPOINTS
+        Length of every series after padding.
+    memmap_dir : Path, default=None
+        Directory of the memmap file. None uses ``spill_root()``.
+
+    Returns
+    -------
+    X : memmap of shape (n_welds, n_channels, target_length)
+        Float32 channel tensor.
+    y : ndarray of shape (n_welds,)
+        Encoded class labels.
+    point : ndarray of shape (n_welds,)
+        Welding point id as str.
+    classes : ndarray of shape (n_classes,)
+        Raw class names in label-code order.
+    dataset_name : str
+        Name of the pooled dataset.
+    memmap_path : Path
+        Backing file of ``X``. The caller deletes it.
+    meta_frame : DataFrame
+        Remaining non-channel columns, one row per weld.
+
+    Raises
+    ------
+    ValueError
+        If the target, point or a channel column is missing.
+    """
     import gc
 
     from sklearn.preprocessing import LabelEncoder
@@ -69,6 +106,7 @@ def load_pooled_population(
         memmap_dir = spill_root()
     memmap_path = Path(memmap_dir) / f"axis1_X_{os.getpid()}.dat"
 
+    # Channels are moved column by column into the memmap to bound peak RAM.
     pre_pad = {channel: int(TIMESERIES_PADDING.get(channel, {}).get("pre", 0)) for channel in CHANNEL_COLUMNS}
     X = materialize_channels(frame, CHANNEL_COLUMNS, target_length, pre_pad, memmap_path)
     gc.collect()
@@ -95,6 +133,25 @@ def merge_axis1_axis2_population(
     dataset_config: dict[str, Any],
     memmap_dir: Path | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str, Path, pd.DataFrame]:
+    """Load the population named in a dataset config.
+
+    Parameters
+    ----------
+    dataset_config : dict
+        Config with key ``"name"``. Only ``POOLED_DATASET`` is supported.
+    memmap_dir : Path, default=None
+        Directory of the memmap file. None uses ``spill_root()``.
+
+    Returns
+    -------
+    population : tuple
+        See ``load_pooled_population``.
+
+    Raises
+    ------
+    ValueError
+        If the config names another dataset.
+    """
     name = dataset_config.get("name")
     if name != POOLED_DATASET:
         raise ValueError(f"Unknown dataset {name!r}; only {POOLED_DATASET!r} is supported")
@@ -106,6 +163,24 @@ def get_or_create_split_bundle(
     split_dir: Path,
     seed: int,
 ) -> SplitBundle:
+    """Load the cached frozen split, or build and save it.
+
+    A cache written with an older bundle schema is rebuilt. The split is stratified by point and class.
+
+    Parameters
+    ----------
+    dataset_config : dict
+        Config with key ``"name"``, see ``merge_axis1_axis2_population``.
+    split_dir : Path
+        Cache directory of the split bundle.
+    seed : int
+        Random state of the split.
+
+    Returns
+    -------
+    bundle : SplitBundle
+        Train and test tensors, labels, point ids, indices and metadata.
+    """
     if (split_dir / SPLIT_META_FILE).exists():
         cached_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
         if cached_meta.get("bundle_schema_version", 1) >= BUNDLE_SCHEMA_VERSION:
@@ -136,6 +211,7 @@ def get_or_create_split_bundle(
     log_rss("after materialise X_train")
     X_test = np.asarray(X[test_index])
     log_rss("after materialise X_test")
+    # Release the full tensor and its memmap file before the bundle is saved.
     del X
     gc.collect()
     malloc_trim()

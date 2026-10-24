@@ -1,3 +1,5 @@
+"""Hydra transform on a torch device with a streaming ridge head."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
@@ -21,6 +23,24 @@ def hydra_forward_on_device(
     weights: torch_types.Tensor,
     channel_idx: list[torch_types.Tensor],
 ) -> torch_types.Tensor:
+    """Return Hydra counts for one batch, computed on the batch's device.
+
+    Parameters
+    ----------
+    hydra : object
+        Fitted aeon Hydra internals with kernels, dilations and paddings.
+    X_batch : Tensor of shape (n_examples, n_channels, n_timepoints)
+        Input batch.
+    weights : Tensor
+        Kernel weights on the same device as ``X_batch``.
+    channel_idx : list of Tensor
+        Channel selection per dilation and input on the same device.
+
+    Returns
+    -------
+    Tensor of shape (n_examples, n_features)
+        Concatenated max and min counts over dilations and inputs.
+    """
     import torch
     import torch.nn.functional as F
 
@@ -57,6 +77,8 @@ def hydra_forward_on_device(
             min_values, min_indices = conv_out.min(2)
             count_min = torch.zeros(n_examples, hydra.h, hydra.k, device=device)
 
+            # Hydra features per group: for each kernel, the sum of its responses where it is the largest
+            # and the number of time points where it is the smallest (Dempster et al., 2023).
             count_max.scatter_add_(-1, max_indices, max_values)
             count_min.scatter_add_(-1, min_indices, torch.ones_like(min_values))
 
@@ -67,7 +89,10 @@ def hydra_forward_on_device(
 
 
 class HydraTransformerGPU(HydraTransformer):  # type: ignore[misc]
+    """aeon Hydra transform that runs the forward pass on a torch device."""
+
     def _transform(self, X: NDArray[Any], y: NDArray[Any] | None = None) -> Any:
+        """Transform X in row batches on the device into ``output_type``."""
         import torch
 
         device = cast("torch_types.device", pick_torch_device())
@@ -99,6 +124,19 @@ class HydraTransformerGPU(HydraTransformer):  # type: ignore[misc]
 
 
 class HydraFeatureTransform:
+    """Callable that maps blocks of raw series to Hydra features.
+
+    Parameters
+    ----------
+    transformer : HydraTransformerGPU
+        Fitted transform with tensor output.
+
+    Attributes
+    ----------
+    num_features : int
+        Number of output features per series.
+    """
+
     KERNEL_INIT_ROWS = 2
     COUNTS_PER_GROUP = 2
 
@@ -109,20 +147,75 @@ class HydraFeatureTransform:
 
     @classmethod
     def fitted_on(cls, X: NDArray[Any], n_kernels: int | None, n_groups: int | None, random_state: int, n_jobs: int):
+        """Fit a device Hydra transform on X and wrap it.
+
+        Parameters
+        ----------
+        X : ndarray of shape (n_samples, n_channels, n_timepoints)
+            Training series. Only the shape is used.
+        n_kernels : int or None
+            Kernels per group. None keeps the aeon default.
+        n_groups : int or None
+            Number of kernel groups. None keeps the aeon default.
+        random_state : int
+            Seed of the random kernels.
+        n_jobs : int
+            Parallel jobs of the transform.
+
+        Returns
+        -------
+        HydraFeatureTransform
+            Wrapper around the fitted transform.
+        """
         overrides: dict[str, int] = {}
         if n_kernels is not None:
             overrides["n_kernels"] = n_kernels
         if n_groups is not None:
             overrides["n_groups"] = n_groups
         transformer = HydraTransformerGPU(random_state=random_state, n_jobs=n_jobs, **overrides)
+        # Hydra kernels are random. Fitting only reads the input shape, so a few rows suffice.
         transformer.fit(np.asarray(X)[: cls.KERNEL_INIT_ROWS])
         return cls(transformer)
 
     def __call__(self, X_block: NDArray[Any]) -> Any:
+        """Return square roots of the clipped counts, shape (n_block, num_features)."""
         return self.transformer.transform(np.asarray(X_block)).clamp(0).sqrt()
 
 
 class HydraClassifierMonster:
+    """Hydra features with the streaming ridge head of MONSTER.
+
+    Parameters
+    ----------
+    n_kernels : int, default=None
+        Kernels per group. None keeps the aeon default.
+    n_groups : int, default=None
+        Number of kernel groups. None keeps the aeon default.
+    random_state : int, default=RANDOM_STATE
+        Seed of the kernels and of the ridge hold-out split.
+    n_jobs : int, default=1
+        Parallel jobs of the transform.
+    batch_rows : int, default=None
+        Rows per feature block. None means ``DEFAULT_BATCH_ROWS``.
+    class_weight : {None, "balanced"}, default=None
+        Row weighting of the ridge head.
+
+    Attributes
+    ----------
+    head_ : MonsterRidgeClassifier
+        Fitted ridge head.
+    classes_ : ndarray of shape (n_classes,)
+        Sorted class labels.
+
+    References
+    ----------
+    Dempster, A., Schmidt, D. F., & Webb, G. I. (2023). Hydra: Competing convolutional kernels
+    for fast and accurate time series classification. Data Mining and Knowledge Discovery.
+
+    Dempster, A., et al. (2025). MONSTER: Monash Scalable Time Series Evaluation
+    Repository.
+    """
+
     def __init__(
         self,
         n_kernels: int | None = None,
@@ -140,6 +233,7 @@ class HydraClassifierMonster:
         self.class_weight = class_weight
 
     def fit(self, X: NDArray[Any], y: NDArray[Any]) -> HydraClassifierMonster:
+        """Fit the transform and ridge head on X of shape (n, n_channels, t)."""
         from models.hydra.monster_ridge import DEFAULT_BATCH_ROWS, MonsterRidgeClassifier
 
         transform = HydraFeatureTransform.fitted_on(X, self.n_kernels, self.n_groups, self.random_state, self.n_jobs)
@@ -153,9 +247,11 @@ class HydraClassifierMonster:
         return self
 
     def decision_function(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return ridge scores of shape (n_samples, n_classes)."""
         return cast("NDArray[Any]", self.head_.decision_function(X))
 
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return predicted labels of shape (n_samples,)."""
         return cast("NDArray[Any]", self.head_.predict(X))
 
 

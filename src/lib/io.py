@@ -1,3 +1,5 @@
+"""JSON, text and npz input and output helpers."""
+
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,7 @@ METRICS_FILE = "metrics.json"
 
 
 def write_text_atomic(path: str | Path, text: str) -> None:
+    """Write UTF-8 text through a temporary file and an atomic rename."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -25,10 +28,12 @@ def write_text_atomic(path: str | Path, text: str) -> None:
 
 
 def write_metrics(out_dir: Path, record: dict[str, Any]) -> None:
+    """Write ``record`` as ``METRICS_FILE`` in ``out_dir``."""
     write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=2))
 
 
 def serialize(obj: object) -> object:
+    """Convert numpy values and paths in nested dicts and lists to JSON types."""
     if isinstance(obj, dict):
         return {k: serialize(v) for k, v in obj.items()}
     if isinstance(obj, list):
@@ -43,6 +48,7 @@ def serialize(obj: object) -> object:
 
 
 def save_metrics_json(metrics: dict[str, Any], output_dir: str | Path, filename: str = "metrics.json") -> Path:
+    """Write ``metrics`` as JSON after ``serialize`` and return the file path."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     out_path = output_dir / filename
@@ -52,10 +58,12 @@ def save_metrics_json(metrics: dict[str, Any], output_dir: str | Path, filename:
 
 
 def repo_root() -> Path:
+    """Return the repository root."""
     return Path(__file__).resolve().parents[2]
 
 
 def read_json(path: str | Path, default: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Return the parsed JSON object, or ``default`` if missing or unreadable."""
     path = Path(path)
     if not path.exists():
         return default
@@ -67,5 +75,6 @@ def read_json(path: str | Path, default: dict[str, Any] | None = None) -> dict[s
 
 
 def load_npz_members(path: str | Path, *keys: str, dtype: Any = None) -> tuple[NDArray[Any], ...]:
+    """Return the named arrays of an npz archive, optionally cast to ``dtype``."""
     with np.load(path) as data:
         return tuple(np.asarray(data[key], dtype=dtype) for key in keys)

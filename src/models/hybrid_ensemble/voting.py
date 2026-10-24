@@ -1,9 +1,25 @@
+"""Hard voting and vote fractions over stacked label predictions."""
+
 from __future__ import annotations
 
 import numpy as np
 
 
 def hard_vote(predictions: np.ndarray, tie_break_index: int) -> np.ndarray:
+    """Return the most frequent label per sample.
+
+    Parameters
+    ----------
+    predictions : ndarray of shape (n_learners, n_samples)
+        Label predictions, one row per learner.
+    tie_break_index : int
+        Row whose label is taken when several labels share the highest count.
+
+    Returns
+    -------
+    ndarray of shape (n_samples,)
+        Voted labels.
+    """
     predictions = np.asarray(predictions)
     n_cases = predictions.shape[1]
     out = np.empty(n_cases, dtype=predictions.dtype)
@@ -19,6 +35,20 @@ def hard_vote(predictions: np.ndarray, tie_break_index: int) -> np.ndarray:
 
 
 def votes_to_proba(predictions: np.ndarray, classes: np.ndarray) -> np.ndarray:
+    """Return the fraction of learners voting for each class.
+
+    Parameters
+    ----------
+    predictions : ndarray of shape (n_learners, n_samples)
+        Label predictions, one row per learner.
+    classes : ndarray of shape (n_classes,)
+        Class labels that define the column order.
+
+    Returns
+    -------
+    ndarray of shape (n_samples, n_classes)
+        Vote fractions. Rows sum to one if every label is in ``classes``.
+    """
     predictions = np.asarray(predictions)
     classes = np.asarray(classes)
     n_models, n_cases = predictions.shape
