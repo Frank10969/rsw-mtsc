@@ -453,6 +453,10 @@ def model_table(
         base = parse_training_base_id(name)
         test_record = metrics_record(confusions[name], indices)
         frame_train = frames_train.get(name)
+        if frame_train is None:
+            n_train, confusion_train = float("nan"), None
+        else:
+            n_train, confusion_train = float(len(frame_train)), confusion_from_predictions(frame_train)
         record = {
             "training_base": name,
             "level": base.level,
@@ -460,12 +464,8 @@ def model_table(
             "thickness_bin": base.thickness_bin,
             **test_record,
             **calibration_record(frame),
-            "n_train": float("nan") if frame_train is None else float(len(frame_train)),
-            **train_generalization_gap_record(
-                test_record,
-                None if frame_train is None else confusion_from_predictions(frame_train),
-                indices,
-            ),
+            "n_train": n_train,
+            **train_generalization_gap_record(test_record, confusion_train, indices),
         }
         if frame_train is not None and record["n_train"] != record["train_n_test"]:
             raise ValueError(
