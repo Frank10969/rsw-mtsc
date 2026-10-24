@@ -37,7 +37,6 @@ EFFECTIVE_COMPARISON_PANELS = (
     (EFFECTIVE_BALANCED_ACCURACY_COLUMN, "Effective Balanced Accuracy"),
     ("effective_f1_macro", "Effective F1-Macro"),
     ("effective_mcc", "Effective MCC"),
-    ("effective_generalization_gap_f1_macro", "Effective Generalization Gap F1-Macro"),
 )
 HEATMAP_TEXT_LUMINANCE_SWITCH = 0.55
 LUMINANCE_WEIGHTS = (0.299, 0.587, 0.114)
@@ -138,7 +137,7 @@ def figure_registry() -> list[FigureSpec]:
             per_size=True,
         ),
         FigureSpec(
-            "comparison_f1_mcc_generalization_gap_effective_n{size}",
+            "comparison_f1_mcc_effective_n{size}",
             lambda table, path: plot_comparison(
                 table,
                 int(table["train_size"].iloc[0]),

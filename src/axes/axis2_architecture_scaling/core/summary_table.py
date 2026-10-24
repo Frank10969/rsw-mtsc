@@ -76,15 +76,10 @@ EFFECTIVE_MECHANISM_COLUMN = "effective_mechanism"
 EFFECTIVE_METRICS = ("balanced_accuracy", "f1_macro", "mcc")
 POSTHOC_GENERALIZATION_GAP_COLUMNS = tuple(f"generalization_gap_posthoc_{metric}" for metric in EFFECTIVE_METRICS)
 EFFECTIVE_METRIC_COLUMNS = tuple(f"effective_{metric}" for metric in EFFECTIVE_METRICS)
-EFFECTIVE_GENERALIZATION_GAP_METRICS = ("f1_macro",)
-EFFECTIVE_GENERALIZATION_GAP_COLUMNS = tuple(
-    f"effective_generalization_gap_{metric}" for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS
-)
 DERIVED_COLUMNS = (
     POSTHOC_ERROR_COLUMN,
     *POSTHOC_GENERALIZATION_GAP_COLUMNS,
     *EFFECTIVE_METRIC_COLUMNS,
-    *EFFECTIVE_GENERALIZATION_GAP_COLUMNS,
     EFFECTIVE_MECHANISM_COLUMN,
 )
 TABLE_COLUMNS = IDENTITY_COLUMNS + STATUS_COLUMNS + METRIC_COLUMNS + DERIVED_COLUMNS
@@ -222,9 +217,6 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
         row[POSTHOC_ERROR_COLUMN] = metrics.get(POSTHOC_ERROR_COLUMN) if metrics is not None else None
         for metric in EFFECTIVE_METRICS:
             row[f"effective_{metric}"] = effective_value(model, row[f"test_{metric}"], row[f"posthoc_test_{metric}"])
-        for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS:
-            train = row.get(f"train_{metric}", float("nan"))
-            row[f"effective_generalization_gap_{metric}"] = train - row[f"effective_{metric}"]
         row[EFFECTIVE_MECHANISM_COLUMN] = EFFECTIVE_MECHANISM.get(model, DEFAULT_MECHANISM)
         rows.append(row)
     table = pd.DataFrame(rows, columns=[*TABLE_COLUMNS, *extra_columns])

@@ -12,9 +12,11 @@ from axes.axis2_architecture_scaling.core.hybrid_cell import (
     build_hybrid,
     build_train_view,
     build_view,
+    build_xgb_meta_estimator,
     channels_to_dataframe,
 )
 from axes.axis2_architecture_scaling.run_axis2 import LAUNCH_SPECS, NATIVE_SPEC
+from lib.constants import RANDOM_STATE
 from lib.estimators import BaseTSCEstimator
 from models.hybrid_ensemble.estimator import HybridEnsembleEstimator
 
@@ -22,7 +24,6 @@ pytestmark = pytest.mark.usefixtures("empty_exclusions")
 
 CHANNELS = 3
 SERIES_LENGTH = 5
-SEED = 42
 
 
 class ConstantStub(BaseTSCEstimator):
@@ -105,7 +106,7 @@ def test_build_train_view_selects_exact_local_indices_rows_aligned_to_cases(tmp_
     local_indices = np.array([4, 0, 2])
     X = make_curve_tensor(len(local_indices))
     context = CellContext(
-        train_size=3, seed=SEED, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=local_indices
+        train_size=3, seed=RANDOM_STATE, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=local_indices
     )
 
     view = build_train_view(X, context)
@@ -120,7 +121,11 @@ def test_build_train_view_selects_exact_local_indices_rows_aligned_to_cases(tmp_
 def test_build_train_view_missing_train_meta_raises_clear_error(tmp_path):
     split_dir = tmp_path / "split"
     context = CellContext(
-        train_size=3, seed=SEED, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=np.array([0, 1, 2])
+        train_size=3,
+        seed=RANDOM_STATE,
+        data_dir=tmp_path / "data",
+        split_dir=split_dir,
+        local_indices=np.array([0, 1, 2]),
     )
     with pytest.raises(FileNotFoundError):
         build_train_view(make_curve_tensor(3), context)
@@ -129,13 +134,13 @@ def test_build_train_view_missing_train_meta_raises_clear_error(tmp_path):
 def test_build_hybrid_uses_gpu_quant_at_every_size(tmp_path):
     context = CellContext(
         train_size=1_000,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=tmp_path / "split",
         local_indices=np.array([0]),
     )
     for train_size in (1_000, 100_000):
-        wrapper = build_hybrid(SEED, train_size, context)
+        wrapper = build_hybrid(RANDOM_STATE, train_size, context)
         assert isinstance(wrapper, HybridCellEstimator)
         base_learners = dict(wrapper.inner.base_learners)
         assert list(base_learners) == ["hydra", "quant", "xgboost_meta"]
@@ -147,12 +152,12 @@ def test_build_hybrid_uses_gpu_quant_at_every_size(tmp_path):
 def test_build_hybrid_sets_balanced_class_weight_on_channel_base_learners(tmp_path):
     context = CellContext(
         train_size=1_000,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=tmp_path / "split",
         local_indices=np.array([0]),
     )
-    base_learners = dict(build_hybrid(SEED, 1_000, context).inner.base_learners)
+    base_learners = dict(build_hybrid(RANDOM_STATE, 1_000, context).inner.base_learners)
     assert base_learners["hydra"].inner.class_weight == "balanced"
     assert base_learners["quant"].inner.class_weight == "balanced"
 
@@ -160,26 +165,34 @@ def test_build_hybrid_sets_balanced_class_weight_on_channel_base_learners(tmp_pa
 def test_build_hybrid_wraps_meta_with_balanced_sample_weight(tmp_path):
     context = CellContext(
         train_size=1_000,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=tmp_path / "split",
         local_indices=np.array([0]),
     )
-    base_learners = dict(build_hybrid(SEED, 1_000, context).inner.base_learners)
+    base_learners = dict(build_hybrid(RANDOM_STATE, 1_000, context).inner.base_learners)
     assert isinstance(base_learners["xgboost_meta"].inner, BalancedSampleWeightEstimator)
 
 
 def test_build_hybrid_sets_tuned_xgb_params_on_meta_base_learner(tmp_path):
     context = CellContext(
         train_size=1_000,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=tmp_path / "split",
         local_indices=np.array([0]),
     )
-    base_learners = dict(build_hybrid(SEED, 1_000, context).inner.base_learners)
+    base_learners = dict(build_hybrid(RANDOM_STATE, 1_000, context).inner.base_learners)
     meta_estimator = base_learners["xgboost_meta"].inner.inner
     assert meta_estimator.xgb_params == XGB_META_TUNED_PARAMS
+
+
+def test_build_xgb_meta_estimator_routes_metadata_to_balanced_xgboost():
+    params = {"max_depth": 6, "learning_rate": 0.1}
+    estimator = build_xgb_meta_estimator(params, RANDOM_STATE)
+    assert isinstance(estimator.inner, BalancedSampleWeightEstimator)
+    assert estimator.inner.inner.xgb_params == params
+    assert estimator.inner.inner.random_state == RANDOM_STATE
 
 
 def test_balanced_sample_weight_estimator_feeds_balanced_weights_to_inner():
@@ -214,7 +227,7 @@ def test_wrapper_fit_predict_end_to_end_preserves_hard_voting(tmp_path):
     write_test_meta(split_dir, n_rows=n_test)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -245,7 +258,7 @@ def test_wrapper_majority_vote_no_tie(tmp_path):
     write_train_meta(split_dir, n_rows=n_train)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -265,7 +278,7 @@ def test_persist_cell_model_writes_three_base_learners(tmp_path):
     write_train_meta(split_dir, n_rows=n_train)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -291,7 +304,7 @@ def test_persist_cell_model_writes_three_base_learners(tmp_path):
 def test_persist_cell_model_requires_fitted_estimator(tmp_path):
     context = CellContext(
         train_size=3,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=tmp_path / "split",
         local_indices=np.arange(3),
@@ -315,7 +328,7 @@ def test_wrapper_chunked_test_predict_matches_single_chunk(tmp_path, monkeypatch
     write_test_meta(split_dir, n_rows=n_test)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -344,7 +357,7 @@ def test_view_chunks_rejects_row_count_mismatch_against_test_metadata(tmp_path, 
     write_test_meta(split_dir, n_rows=n_test)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -373,7 +386,7 @@ def test_cell_extra_arrays_exposes_per_base_learner_test_predictions(tmp_path):
     write_test_meta(split_dir, n_rows=n_test)
     context = CellContext(
         train_size=n_train,
-        seed=SEED,
+        seed=RANDOM_STATE,
         data_dir=tmp_path / "data",
         split_dir=split_dir,
         local_indices=np.arange(n_train),
@@ -395,7 +408,7 @@ def test_cell_extra_arrays_needs_a_fitted_ensemble(tmp_path):
     split_dir = tmp_path / "split"
     write_test_meta(split_dir, n_rows=4)
     context = CellContext(
-        train_size=4, seed=SEED, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=np.arange(4)
+        train_size=4, seed=RANDOM_STATE, data_dir=tmp_path / "data", split_dir=split_dir, local_indices=np.arange(4)
     )
     base_learners = [("hydra", ConstantStub(0)), ("quant", ConstantStub(1)), ("xgboost_meta", ConstantStub(2))]
     wrapper = HybridCellEstimator(HybridEnsembleEstimator(base_learners=base_learners), context)

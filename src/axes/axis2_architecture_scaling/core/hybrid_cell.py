@@ -58,12 +58,24 @@ class BalancedSampleWeightEstimator:
         return self.inner.predict(X)
 
 
+def build_xgb_meta_estimator(params: dict[str, Any], seed: int) -> Any:
+    from models.hybrid_ensemble.routing import MetadataViewEstimator
+    from models.xgboost_meta.estimator import XGBoostMetaEstimator
+
+    return MetadataViewEstimator(
+        BalancedSampleWeightEstimator(XGBoostMetaEstimator(random_state=seed, xgb_params=params)),
+        target_column=TARGET_COLUMN,
+        channel_columns=CHANNEL_COLUMNS,
+        config=metadata_exclusions(axis2=True),
+        native_category_columns=NATIVE_CATEGORY_COLUMNS,
+    )
+
+
 def build_hybrid_base_learners(seed: int, known_tensors: Any = None) -> list[tuple[str, Any]]:
-    from models.hybrid_ensemble.routing import ChannelViewEstimator, MetadataViewEstimator
+    from models.hybrid_ensemble.routing import ChannelViewEstimator
     from models.hydra.estimator import HydraEstimator
     from models.quant.estimator import QuantEstimator
     from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS
-    from models.xgboost_meta.estimator import XGBoostMetaEstimator
 
     return [
         (
@@ -87,18 +99,7 @@ def build_hybrid_base_learners(seed: int, known_tensors: Any = None) -> list[tup
                 known_tensors=known_tensors,
             ),
         ),
-        (
-            "xgboost_meta",
-            MetadataViewEstimator(
-                BalancedSampleWeightEstimator(
-                    XGBoostMetaEstimator(random_state=seed, xgb_params=XGB_META_TUNED_PARAMS)
-                ),
-                target_column=TARGET_COLUMN,
-                channel_columns=CHANNEL_COLUMNS,
-                config=metadata_exclusions(axis2=True),
-                native_category_columns=NATIVE_CATEGORY_COLUMNS,
-            ),
-        ),
+        ("xgboost_meta", build_xgb_meta_estimator(XGB_META_TUNED_PARAMS, seed)),
     ]
 
 

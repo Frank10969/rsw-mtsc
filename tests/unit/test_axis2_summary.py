@@ -25,8 +25,6 @@ from axes.axis2_architecture_scaling.core.model_groups import (
 )
 from axes.axis2_architecture_scaling.core.summary_table import (
     EFFECTIVE_BALANCED_ACCURACY_COLUMN,
-    EFFECTIVE_GENERALIZATION_GAP_COLUMNS,
-    EFFECTIVE_GENERALIZATION_GAP_METRICS,
     EFFECTIVE_METRIC_COLUMNS,
     EFFECTIVE_METRICS,
     LONG_TABLE_COLUMNS,
@@ -264,7 +262,7 @@ def test_summarize_end_to_end_writes_csv_json_and_plots(tmp_path):
     plots_dir = root / PLOTS_DIR
     assert (plots_dir / "comparison_f1_mcc_generalization_gap_n10000.png").exists()
     assert (plots_dir / "comparison_f1_mcc_generalization_gap_n100000.png").exists()
-    assert (plots_dir / "comparison_f1_mcc_generalization_gap_effective_n10000.png").exists()
+    assert (plots_dir / "comparison_f1_mcc_effective_n10000.png").exists()
     assert (plots_dir / "dual_heatmap_raw_vs_effective.png").exists()
     assert (plots_dir / "class_recall_matrix.png").exists()
 
@@ -385,13 +383,12 @@ def test_posthoc_columns_present_and_effective_derivation(tmp_path):
     assert kill["effective_mechanism"] == "ccv_p2p"
 
 
-def test_effective_columns_cover_all_four_comparison_panels(tmp_path):
+def test_effective_columns_cover_the_comparison_panels(tmp_path):
     root = build_posthoc_fixture_tree(tmp_path)
     table = build_metric_table(discover_cell_records(root), root)
 
     for column in (
         *EFFECTIVE_METRIC_COLUMNS,
-        *EFFECTIVE_GENERALIZATION_GAP_COLUMNS,
         *POSTHOC_GENERALIZATION_GAP_COLUMNS,
     ):
         assert column in table.columns
@@ -401,26 +398,16 @@ def test_effective_columns_cover_all_four_comparison_panels(tmp_path):
     calibratable = row_for(table, "minirocket", 10_000)
     for metric in EFFECTIVE_METRICS:
         assert calibratable[f"effective_{metric}"] == pytest.approx(calibratable[f"posthoc_test_{metric}"])
-    for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS:
-        assert calibratable[f"effective_generalization_gap_{metric}"] == pytest.approx(
-            calibratable[f"train_{metric}"] - calibratable[f"posthoc_test_{metric}"]
-        )
         assert not pd.isna(calibratable[f"generalization_gap_posthoc_{metric}"])
 
     excluded = row_for(table, "hybrid", 10_000)
     for metric in EFFECTIVE_METRICS:
         assert excluded[f"effective_{metric}"] == pytest.approx(excluded[f"test_{metric}"])
-    for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS:
-        assert excluded[f"effective_generalization_gap_{metric}"] == pytest.approx(
-            excluded[f"train_{metric}"] - excluded[f"test_{metric}"]
-        )
         assert pd.isna(excluded[f"generalization_gap_posthoc_{metric}"])
 
     failed = row_for(table, "quant", 10_000)
     for metric in EFFECTIVE_METRICS:
         assert pd.isna(failed[f"effective_{metric}"])
-    for metric in EFFECTIVE_GENERALIZATION_GAP_METRICS:
-        assert pd.isna(failed[f"effective_generalization_gap_{metric}"])
 
 
 @pytest.mark.parametrize("model", POSTHOC_EXCLUDED_MODELS)
@@ -924,7 +911,7 @@ def test_the_dual_heatmap_compares_the_same_metric_on_a_shared_scale():
 def test_the_registry_carries_exactly_the_expected_figure_set():
     assert {spec.name for spec in figure_registry()} == {
         "comparison_f1_mcc_generalization_gap_n{size}",
-        "comparison_f1_mcc_generalization_gap_effective_n{size}",
+        "comparison_f1_mcc_effective_n{size}",
         "dual_heatmap_raw_vs_effective",
         "class_recall_matrix",
     }
