@@ -95,6 +95,10 @@ CONFUSION_MATRIX_KEYS = (
 )
 AGGREGATE_PREFIX = {"": "test_", "posthoc_": "posthoc_test_", "train_": "train_"}
 GENERALIZATION_GAP_METRICS = ("balanced_accuracy", "mcc")
+GAP_SPECS = (
+    ("test_", "generalization_gap_", GENERALIZATION_GAP_METRICS),
+    ("posthoc_test_", "generalization_gap_posthoc_", EFFECTIVE_METRICS),
+)
 
 BEST_MODEL_METRIC = "test_balanced_accuracy"
 
@@ -188,14 +192,11 @@ def derived_class_metrics(metrics: dict) -> dict[str, float]:
                 derived[f"support_{name}"] = float(np.asarray(matrix, dtype=float)[index].sum())
         for key, value in aggregate_metrics_from_confusion_matrix(matrix).items():
             derived[f"{AGGREGATE_PREFIX[prefix]}{key}"] = value
-    for key in GENERALIZATION_GAP_METRICS:
-        train, test = derived.get(f"train_{key}"), derived.get(f"test_{key}")
-        if train is not None and test is not None:
-            derived[f"generalization_gap_{key}"] = train - test
-    for key in EFFECTIVE_METRICS:
-        train, posthoc = derived.get(f"train_{key}"), derived.get(f"posthoc_test_{key}")
-        if train is not None and posthoc is not None:
-            derived[f"generalization_gap_posthoc_{key}"] = train - posthoc
+    for test_prefix, gap_prefix, keys in GAP_SPECS:
+        for key in keys:
+            train, test = derived.get(f"train_{key}"), derived.get(f"{test_prefix}{key}")
+            if train is not None and test is not None:
+                derived[f"{gap_prefix}{key}"] = train - test
     return derived
 
 
