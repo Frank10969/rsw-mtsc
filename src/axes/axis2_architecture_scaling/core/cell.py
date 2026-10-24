@@ -98,7 +98,7 @@ def build_estimator(model: str, seed: int, train_size: int, context: CellContext
         Random seed passed to the builder.
     train_size : int
         Size of the training subsample.
-    context : CellContext or None, default=None
+    context : CellContext, default=None
         Cell context, passed only to builders that accept it.
 
     Returns
@@ -220,7 +220,7 @@ def persist_model(model: str, estimator: Any, out_dir: Path) -> str | list[str]:
 
 
 def calibration_temperature(calibrator: Any) -> float | None:
-    """Return ``beta_`` of the fitted temperature calibrator, or None."""
+    """Return the calibrator's ``beta_``, the inverse temperature 1/T, or None."""
     try:
         return float(calibrator.calibrated_classifiers_[0].calibrators[0].beta_)
     except (AttributeError, IndexError, TypeError, ValueError):
@@ -249,7 +249,8 @@ def compute_posthoc(
     Returns
     -------
     fields : dict
-        ``posthoc_*`` metrics, per-class recall, calibration temperature, reference prior and runtime.
+        ``posthoc_*`` metrics, per-class recall, inverse calibration temperature (sklearn ``beta_``),
+        reference prior and runtime.
     arrays : dict of str to ndarray
         Validation and test probabilities before and after each step, plus post-hoc test predictions.
 
@@ -554,9 +555,9 @@ def run_cell(
         Size of the frozen training subsample.
     out_dir : str or Path
         Cell output directory.
-    data_dir : str, Path or None, default=None
+    data_dir : str or Path, default=None
         Subsample root; None uses the default axis 2 data directory.
-    split_dir : str, Path or None, default=None
+    split_dir : str or Path, default=None
         Frozen split bundle; None uses the default split directory.
     seed : int, default=RANDOM_STATE
         Random seed.

@@ -65,7 +65,6 @@ def main() -> None:
     train_majority = str(train[GROUP_COL].value_counts().idxmax())
     lookup, tied_points = point_majority_lookup(train, classes)
     predicted = test[POINT_COL].map(lookup)
-    # Test points without train welds get the train majority class.
     orphan_points = sorted(test.loc[predicted.isna(), POINT_COL].unique())
     predicted = predicted.fillna(train_majority).astype(str)
 

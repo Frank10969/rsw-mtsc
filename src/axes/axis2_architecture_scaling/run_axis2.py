@@ -84,7 +84,7 @@ class LaunchSpec:
         Launcher type.
     argv_prefix : tuple of str
         Command before the cell arguments.
-    image : str or None, default=None
+    image : str, default=None
         Container image for ``kind="docker"``.
     """
 
@@ -522,7 +522,7 @@ def run_scaling_experiment(
         Models to run.
     train_sizes : sequence of int, default=DEFAULT_TRAIN_SIZES
         Train sizes; run in ascending order.
-    run_dir : str, Path or None, default=None
+    run_dir : str or Path, default=None
         Run directory; None uses the default run directory.
     seed : int, default=RANDOM_STATE
         Random seed of every cell.

@@ -98,7 +98,7 @@ def restrict_to_classes(cm: ArrayLike, indices: NDArray[np.intp]) -> NDArray[np.
 
 
 def confusion_from_predictions(frame: pd.DataFrame) -> NDArray[np.int64]:
-    """Return the 4x4 confusion matrix of a prediction table, rows true."""
+    """Return the all-class confusion matrix of a prediction table, rows true."""
     return confusion_matrix(frame[TRUE_COLUMN], frame[PREDICTED_COLUMN], labels=CLASS_INDICES)
 
 
@@ -134,7 +134,7 @@ def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> 
 
     Parameters
     ----------
-    cm : array-like of shape (4, 4)
+    cm : array-like of shape (n_classes, n_classes)
         Confusion matrix over ``FOUR_CLASSES``, rows true, columns predicted.
     indices : ndarray of int, default=CLASS_INDICES
         Classes kept before scoring.
@@ -204,13 +204,13 @@ def calibration_record(frame: pd.DataFrame) -> dict[str, float]:
 
 
 def pooled_balanced_accuracy(y_true: ArrayLike, y_pred: ArrayLike) -> float:
-    """Return balanced accuracy computed from the 4x4 confusion matrix."""
+    """Return balanced accuracy computed from the all-class confusion matrix."""
     matrix = confusion_matrix(y_true, y_pred, labels=CLASS_INDICES)
     return scores_from_counts(matrix).aggregate["balanced_accuracy"]
 
 
 def class_recall(y_true: ArrayLike, y_pred: ArrayLike, class_index: int) -> float:
-    """Return the recall of one class from the 4x4 confusion matrix."""
+    """Return the recall of one class from the all-class confusion matrix."""
     matrix = confusion_matrix(y_true, y_pred, labels=CLASS_INDICES)
     return float(scores_from_counts(matrix).recall[class_index])
 
@@ -508,7 +508,7 @@ def level_table(
 
 
 def confusion_records(scope: str, keys: dict[str, Any], cm: ArrayLike) -> list[dict[str, Any]]:
-    """Flatten a 4x4 confusion matrix into one record per (true, predicted) cell."""
+    """Flatten a confusion matrix into one record per (true, predicted) cell."""
     matrix = np.asarray(cm)
     return [
         {
@@ -690,7 +690,7 @@ def run_class_comparison_table(
         y_true = paired[TRUE_COLUMN].to_numpy()
         y_pred_a, y_pred_b = paired[PREDICTED_A].to_numpy(), paired[PREDICTED_B].to_numpy()
         for class_index, class_name in enumerate(FOUR_CLASSES):
-            # Bootstrap only the rows of this class, so resamples keep its support fixed
+            # Bootstrap only the rows of this class, so resamples keep its support fixed.
             rows = y_true == class_index
             if not rows.any():
                 logger.info("%s/%s: no test rows, skip", level, class_name)
@@ -877,7 +877,7 @@ def run_evaluation(
     paired = paired_predictions(frames_by_level)
     logger.info("paired test rows over %d levels: %d", len(frames_by_level), len(paired))
 
-    # Train predictions feed only the generalization gap columns
+    # Train predictions feed only the generalization gap columns.
     frames_train = load_predictions_train(run_dir, frames)
     assert_bottom_up_train_ids(frames_train)
     pooled_train = complete_pooled_train(frames_train, groups)

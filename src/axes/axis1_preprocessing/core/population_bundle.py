@@ -49,7 +49,7 @@ def load_pooled_population(
     ----------
     target_length : int, default=N_TIMEPOINTS
         Length of every series after padding.
-    memmap_dir : Path or None, default=None
+    memmap_dir : Path, default=None
         Directory of the memmap file; None uses ``spill_root()``.
 
     Returns
@@ -139,7 +139,7 @@ def merge_axis1_axis2_population(
     ----------
     dataset_config : dict
         Config with key ``"name"``; only ``POOLED_DATASET`` is supported.
-    memmap_dir : Path or None, default=None
+    memmap_dir : Path, default=None
         Directory of the memmap file; None uses ``spill_root()``.
 
     Returns

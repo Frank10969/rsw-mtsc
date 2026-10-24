@@ -124,7 +124,7 @@ def make_estimator(model: str, seed: int, use_gpu: bool = True, pasting_batch_ro
         Random state of the estimator.
     use_gpu : bool, default=True
         Fit QUANT on the GPU; ignored for MiniRocket.
-    pasting_batch_rows : int or None, default=None
+    pasting_batch_rows : int, default=None
         Rows per pasting batch for QUANT; None fits one classifier on all rows. Ignored for MiniRocket.
 
     Returns

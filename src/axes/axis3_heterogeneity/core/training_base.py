@@ -260,7 +260,7 @@ def load_base_split(
 
 def build_training_base_classifier(seed: int, fit_mode: str) -> Any:
     """Build TabPFN with balanced probabilities and no pretraining row limit."""
-    # Deferred import keeps TabPFN off the baseline path
+    # Deferred import keeps TabPFN off the baseline path.
     from models.tabpfn.models import build_tabpfn_classifier
 
     clf = build_tabpfn_classifier(random_state=seed, balance_probabilities=True)
@@ -398,7 +398,7 @@ def fit_predict(
     fit_seconds = time.perf_counter() - fit_start
     assert_full_context(clf, len(X_train))
 
-    # Contexts above the checkpoint cap run only because ignore_pretraining_limits is set
+    # Contexts above the checkpoint cap run only because ignore_pretraining_limits is set.
     checkpoint_cap = clf.inference_config_.MAX_NUMBER_OF_SAMPLES
     outside_envelope = len(X_train) > checkpoint_cap
     logger.info(
@@ -522,7 +522,7 @@ def load_training_base_frames(
     AssertionError
         If train and test feature columns differ or a column is not numeric.
     """
-    # Levels come from the full D-HI train side, so all bases encode categories alike
+    # Levels come from the full D-HI train side, so all bases encode categories alike.
     encoding = (
         SharedEncoding({}, [])
         if ctx.feature_space == FEATURE_SPACE_CATCH22
@@ -603,7 +603,7 @@ def run_base(
     predict_train : bool, default=False
         Also predict the train side; TabPFN only.
     classes : sequence of str, default=FOUR_CLASSES
-        Classes kept in train and test; baselines need all four.
+        Classes kept in train and test; baselines need all classes.
     estimator : str, default=TABPFN_ESTIMATOR
         ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
 

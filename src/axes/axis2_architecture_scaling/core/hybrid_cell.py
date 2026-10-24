@@ -120,7 +120,7 @@ def build_hybrid_base_learners(seed: int, known_tensors: Any = None) -> list[tup
     ----------
     seed : int
         Random seed of every learner.
-    known_tensors : KnownTensorViews or None, default=None
+    known_tensors : KnownTensorViews, default=None
         Shared map from view to its case tensor, so channel learners skip rebuilding the tensor.
 
     Returns
@@ -168,7 +168,7 @@ class HybridCellEstimator:
         Hard-voting ensemble of the base learners.
     context : CellContext
         Supplies the training and test metadata.
-    known_tensors : KnownTensorViews or None, default=None
+    known_tensors : KnownTensorViews, default=None
         Map shared with the channel learners; None creates an empty one.
 
     Attributes

@@ -263,7 +263,7 @@ def run_experiment(
         t0 = time.perf_counter()
         try:
             base = parse_training_base_id(text)
-            # Without a metrics file a crashed base is never mistaken for a finished one
+            # Without a metrics file a crashed base is never mistaken for a finished one.
             (out_dir / METRICS_FILE).unlink(missing_ok=True)
             metrics, _predictions = run_base_fn(
                 base,

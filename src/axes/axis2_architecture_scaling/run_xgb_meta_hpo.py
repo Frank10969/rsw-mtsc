@@ -1,4 +1,4 @@
-"""Writes grid search scores and best parameters of the XGBoost metadata learner."""
+"""Grid search scores and best parameters of the XGBoost metadata learner."""
 
 from __future__ import annotations
 

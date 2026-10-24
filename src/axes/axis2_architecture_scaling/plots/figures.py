@@ -75,7 +75,7 @@ def draw_metric_grid(
         Column to draw.
     title : str
         Panel title.
-    limits : tuple of (float, float) or None, default=None
+    limits : tuple of (float, float), default=None
         Color range ``(vmin, vmax)``; None scales to the data.
 
     Returns
@@ -128,7 +128,7 @@ def plot_comparison(
         Rows of the metric table for one train size.
     train_size : int
         Train size shown in the title.
-    save_path : str, Path or None, default=None
+    save_path : str or Path, default=None
         Output file; None does not save.
     panels : tuple of (str, str), default=COMPARISON_PANELS
         ``(column, title)`` per panel.

@@ -1,4 +1,4 @@
-"""TabPFN in-context cell on Catch22 features and metadata."""
+"""TabPFN in-context cell on catch22 features and metadata."""
 
 from __future__ import annotations
 
@@ -32,12 +32,12 @@ CatchExtractor = Callable[..., tuple[np.ndarray, list[str]]]
 
 
 def catch22_train_cache_path(data_dir: str | Path, train_size: int) -> Path:
-    """Return the Catch22 cache path of a training subsample."""
+    """Return the catch22 cache path of a training subsample."""
     return catch22_cache_dir(data_dir) / CATCH22_TRAIN_CACHE_TEMPLATE.format(size=train_size)
 
 
 def catch22_test_cache_path(data_dir: str | Path) -> Path:
-    """Return the Catch22 cache path of the test split."""
+    """Return the catch22 cache path of the test split."""
     return catch22_cache_dir(data_dir) / CATCH22_TEST_CACHE_FILE
 
 
@@ -48,7 +48,7 @@ def get_or_extract_catch22(
     progress_desc: str = "Catch22",
     extractor: CatchExtractor = extract_catch22,
 ) -> tuple[np.ndarray, list[str]]:
-    """Load Catch22 features from the cache, or extract and cache them.
+    """Load catch22 features from the cache, or extract and cache them.
 
     Parameters
     ----------
@@ -66,7 +66,7 @@ def get_or_extract_catch22(
     Returns
     -------
     features : ndarray of shape (n_cases, n_features)
-        Catch22 features.
+        catch22 features.
     names : list of str
         Feature names.
     """
@@ -86,7 +86,7 @@ def get_or_extract_catch22(
 
 
 def combine_features(catch22: np.ndarray, catch22_names: list[str], meta_rows: pd.DataFrame) -> pd.DataFrame:
-    """Append the TabPFN metadata features to the Catch22 columns."""
+    """Append the TabPFN metadata features to the catch22 columns."""
     meta = get_metadata_features_for_tabpfn(meta_rows, TARGET_COLUMN, CHANNEL_COLUMNS, metadata_exclusions(axis2=True))
     return pd.concat([pd.DataFrame(catch22, columns=catch22_names), meta.reset_index(drop=True)], axis=1)
 
@@ -119,7 +119,7 @@ def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.Dat
 def build_train_features(
     X: np.ndarray, context: CellContext, extractor: CatchExtractor = extract_catch22
 ) -> pd.DataFrame:
-    """Build Catch22 and metadata features of the training subsample."""
+    """Build catch22 and metadata features of the training subsample."""
     cache_path = catch22_train_cache_path(context.data_dir, context.train_size)
     catch22, names = get_or_extract_catch22(X, cache_path, CHANNEL_COLUMNS, "Catch22 train", extractor)
     meta_rows = load_train_meta_rows(context.split_dir, context.local_indices)
@@ -129,7 +129,7 @@ def build_train_features(
 def build_test_features(
     X: np.ndarray, context: CellContext, extractor: CatchExtractor = extract_catch22
 ) -> pd.DataFrame:
-    """Build Catch22 and metadata features of the test split."""
+    """Build catch22 and metadata features of the test split."""
     cache_path = catch22_test_cache_path(context.data_dir)
     catch22, names = get_or_extract_catch22(X, cache_path, CHANNEL_COLUMNS, "Catch22 test", extractor)
     meta_rows = load_test_meta_rows(context.split_dir)
@@ -146,7 +146,7 @@ class TabPFNCellEstimator:
     context : CellContext
         Supplies the cache root and the metadata.
     extractor : callable, default=extract_catch22
-        Catch22 feature extractor.
+        catch22 feature extractor.
 
     Attributes
     ----------

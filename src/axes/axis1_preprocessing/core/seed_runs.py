@@ -1,4 +1,4 @@
-"""Seed reruns of the axis 1 pipelines with additive, resumable result files."""
+"""Seed reruns of the axis 1 pipelines with resumable result files."""
 
 from __future__ import annotations
 
@@ -261,7 +261,7 @@ def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
 
 
 def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarray, pred_test: np.ndarray) -> None:
-    """Atomically write per-seed predictions as a compressed archive.
+    """Write per-seed predictions atomically as a compressed archive.
 
     Parameters
     ----------

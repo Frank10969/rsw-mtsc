@@ -60,7 +60,7 @@ def build_baseline(estimator: str, y_train: np.ndarray, train_points: np.ndarray
 
 
 def baseline_proba(estimator: str, clf: Any, test_points: np.ndarray) -> np.ndarray:
-    """Return test probabilities of shape (n_test, 4) in the global class order."""
+    """Return (n_test, n_classes) test probabilities in global class order."""
     if estimator == MAJORITY_ESTIMATOR:
         return to_global_proba(clf.predict_proba(np.zeros((len(test_points), 1))), clf.classes_)
     return to_global_proba(clf.proba_for_points(test_points), clf.classes_)

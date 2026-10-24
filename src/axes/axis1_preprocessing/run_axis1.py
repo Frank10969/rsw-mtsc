@@ -67,7 +67,7 @@ NPZ_READ_BLOCK_ROWS = 20_000
 
 
 def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
-    """Read selected rows of one array in an ``.npz`` file without loading it whole.
+    """Read selected rows of one ``.npz`` array without loading it whole.
 
     Parameters
     ----------
@@ -325,9 +325,9 @@ def run(
         Run directory.
     train_size : int
         Train subsample size.
-    pipelines : list of str or None, default=None
+    pipelines : list of str, default=None
         Pipeline ids; None runs all.
-    seeds : list of int or None, default=None
+    seeds : list of int, default=None
         Seeds; None runs all ``MINIROCKET_SEEDS``.
     estimator_factory : callable, default=default_estimator
         Maps a seed to an unfitted estimator.

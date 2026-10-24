@@ -65,10 +65,10 @@ class TrainingBase(NamedTuple):
     ----------
     level : {"D-HI", "D-M", "D-LO"}
         Heterogeneity level.
-    material : str or None
+    material : str, default=None
         Material group; None for D-HI.
-    thickness_bin : str or None
-        Thickness bin; set only for D-LO.
+    thickness_bin : str, default=None
+        Thickness bin; None except for D-LO.
     """
 
     level: str
@@ -177,7 +177,7 @@ def select_side_rows(
     seed : int
         Seed of the subsample.
     restrict_ids : set of str or None
-        Keep exactly these sample ids, ignoring the manifest and ``n_rows``.
+        Keep exactly these sample ids, ignoring the manifest and ``n_rows``; None applies no restriction.
 
     Returns
     -------
@@ -215,10 +215,10 @@ def confusion_metrics(
     Returns
     -------
     dict
-        4x4 confusion matrix, test class counts, recall and F1 per class over all four classes,
+        Confusion matrix, test class counts, recall and F1 per class over all classes,
         and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
     """
-    # Local import avoids a circular import, evaluate imports this module
+    # Local import avoids a circular import, evaluate imports this module.
     from axes.axis3_heterogeneity.core.evaluate import CLASS_INDICES, class_indices, metrics_record
 
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
