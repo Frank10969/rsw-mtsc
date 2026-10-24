@@ -251,6 +251,7 @@ def run_experiment(
 
     records: list[TrainingBaseRecord] = []
     for text in training_bases:
+        # Resume: skip bases already ok unless forced. Refuse to mix outputs of another cut or feature space.
         out_dir = root / text
         assert_matching_provenance(out_dir, text, cut, feature_space)
         should_rerun, skip_record = resolve_training_base_action(out_dir, status_path, text, force)
@@ -259,6 +260,7 @@ def run_experiment(
             records.append(skip_record)
             continue
 
+        # Fit and evaluate the base. A failure is recorded and the run continues with the next base.
         started = now_iso()
         t0 = time.perf_counter()
         try:
@@ -286,6 +288,7 @@ def run_experiment(
             records.append(record)
             continue
 
+        # Record timings of the finished base in the run status.
         record = TrainingBaseRecord(
             text,
             "ok",
@@ -301,6 +304,7 @@ def run_experiment(
         logger.info("%s: ok (duration=%.1fs)", text, record.duration_s)
         records.append(record)
 
+    # Runtime table over all bases of this run.
     write_runtime_overview(root, records, cut, feature_space)
     counts = Counter(r.status for r in records)
     logger.info("Axis 3 done: %d training bases %s (root=%s)", len(records), dict(counts), root)

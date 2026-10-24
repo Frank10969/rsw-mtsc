@@ -158,6 +158,7 @@ def apply_factory_filters(
         if on_step is not None:
             on_step(name, frame)
 
+    # Keep steel welds. A row counts as steel if any steel material type column is positive.
     present_steel_cols = [column for column in STEEL_MATERIAL_TYPE_COLS if column in df.columns]
     if not present_steel_cols:
         raise SplitCreationError(
@@ -174,6 +175,7 @@ def apply_factory_filters(
     )
     step("Non-steel welds (aluminium or unknown material)", df)
 
+    # Drop rows without defect group or defect class.
     before_label_dropna = len(df)
     df = df.dropna(subset=[DEFECT_GROUP_COL, DEFECT_CLASS_COL])
     if len(df) < before_label_dropna:
@@ -184,6 +186,7 @@ def apply_factory_filters(
         )
     step("Missing label (defect_group/defect_class)", df)
 
+    # Merge and exclude defect groups, then consolidate rare defect classes.
     before_harmonize = len(df)
     df = harmonize_labels(df, group_map, excluded_groups)
     if excluded_groups:
@@ -199,11 +202,13 @@ def apply_factory_filters(
     logger.info("%s consolidated defect_class singletons: %s", factory, DEFECT_CLASS_CONSOLIDATION)
     step("Factory-specific defect groups", df)
 
+    # Drop columns that are empty in this factory, so they do not remove every row below.
     all_nan_cols = df.columns[df.isna().all()].tolist()
     if all_nan_cols:
         logger.info("%s dropping %d all-NaN columns: %s", factory, len(all_nan_cols), all_nan_cols)
         df = df.drop(columns=all_nan_cols)
 
+    # Drop rows with missing metadata. Signal columns are checked separately below.
     ts_cols = [column for column in TIMESERIES_PADDING if column in df.columns]
     meta_cols = [column for column in df.columns if column not in ts_cols]
     rows_before = len(df)
@@ -213,6 +218,7 @@ def apply_factory_filters(
         logger.info("%s dropped %d rows with NaN in metadata columns", factory, rows_dropped)
     step("Incomplete metadata", df)
 
+    # Drop rows whose signal arrays contain NaN.
     for column in ts_cols:
         has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
         n_bad = int(has_nan.sum())

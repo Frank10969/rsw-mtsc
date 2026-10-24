@@ -551,7 +551,9 @@ def run_scaling_experiment(
 
     finished_size: int | None = None
 
+    # One cell per model and train size, train sizes in ascending order.
     for model, train_size in plan:
+        # Interim summary once all cells of the previous train size are done.
         if finished_size is not None and train_size != finished_size:
             summarize_after_size_row(root, finished_size)
         finished_size = train_size
@@ -581,6 +583,7 @@ def run_scaling_experiment(
                 logger.info("cell %s: metrics.json, status %s -> rerun", cell, prior.status)
                 rerun_stale_cell = True
 
+        # Launch the cell as a subprocess or container. A launch failure is recorded and the run continues.
         started = now_iso()
         t0 = time.perf_counter()
         try:
@@ -612,12 +615,14 @@ def run_scaling_experiment(
         duration_s = time.perf_counter() - t0
         finished = now_iso()
 
+        # Outcome from exit code, metrics file and log tail. Persisted after every cell so a restart can resume.
         status, error_type = classify(result, out_dir, read_log_tail(log_path))
         record = CellRecord(model, train_size, status, error_type, started, finished, duration_s)
         persist(root, record)
         logger.info("cell %s: %s (error_type=%s, duration=%.1fs)", cell, status, error_type, duration_s)
         records.append(record)
 
+    # Summary of the last train size.
     if finished_size is not None:
         summarize_after_size_row(root, finished_size)
 
