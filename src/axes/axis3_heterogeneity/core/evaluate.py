@@ -152,14 +152,13 @@ def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> 
     record: dict[str, Any] = {"n_test": int(matrix.sum()), **scores.aggregate}
     positions = {int(index): position for position, index in enumerate(indices)}
     for index, tag in enumerate(CLASS_TAGS):
+        keys = (f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")
         position = positions.get(index)
         if position is None:
-            record.update(dict.fromkeys((f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")))
+            record.update(dict.fromkeys(keys))
             continue
-        record[f"recall_{tag}"] = float(recall[position])
-        record[f"precision_{tag}"] = float(precision[position])
-        record[f"f1_{tag}"] = float(f1[position])
-        record[f"support_{tag}"] = int(support[position])
+        values = (float(recall[position]), float(precision[position]), float(f1[position]), int(support[position]))
+        record.update(zip(keys, values, strict=True))
     return record
 
 
@@ -484,6 +483,7 @@ def model_table(
         base = parse_training_base_id(name)
         test_record = metrics_record(confusions[name], indices)
         frame_train = frames_train.get(name)
+        calibration = calibration_record(frame)
         if frame_train is None:
             n_train, confusion_train = float("nan"), None
         else:
@@ -494,7 +494,7 @@ def model_table(
             MATERIAL_GROUP_COL: base.material,
             "thickness_bin": base.thickness_bin,
             **test_record,
-            **calibration_record(frame),
+            **calibration,
             "n_train": n_train,
             **train_generalization_gap_record(test_record, confusion_train, indices),
         }
