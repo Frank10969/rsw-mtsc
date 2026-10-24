@@ -1,3 +1,5 @@
+"""Axis 3 constants and directory layout."""
+
 from pathlib import Path
 
 from lib import paths
@@ -42,13 +44,20 @@ POOLS_KIND = "pools"
 
 
 def axis3_dir() -> Path:
+    """Return the axis 3 output directory below the data directory."""
     return paths.data_dir() / AXIS3_SUBDIR
 
 
 def require_factory_files() -> None:
+    """Raise RuntimeError unless both factory file paths are configured."""
     paths.factory_file("A")
     paths.factory_file("B")
 
 
 def cut_dir(cut: str, kind: str) -> Path:
+    """Return the directory of one cut and kind.
+
+    ``cut`` is a key of ``CUTS``; ``kind`` is ``"pools"``, ``"splits"``, ``"dm"``
+    or ``"dhi"``.
+    """
     return axis3_dir() / cut / kind

@@ -1,3 +1,5 @@
+"""Axis 3 entry point: pools, splits and materialized levels."""
+
 import sys
 
 from lib.logging_setup import configure_root, get_logger
@@ -22,6 +24,7 @@ logger = get_logger(__name__)
 
 
 def main() -> None:
+    """Build pools, splits and levels for both cuts; exit 1 on a failed check."""
     require_factory_files()
     output_dir = axis3_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -37,6 +40,7 @@ def main() -> None:
     global_edges, local_edges = compute_edge_sets(population)
     expected = build_pools_streaming(global_edges, local_edges, whitelist)
 
+    # Streamed pools must hold exactly the curated population
     mismatch = False
     if expected != len(whitelist):
         logger.error("Build population %d != curated population %d rows", expected, len(whitelist))

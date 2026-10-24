@@ -1,3 +1,5 @@
+"""External validation set for axis 2, drawn from the frozen training split."""
+
 from __future__ import annotations
 
 import argparse
@@ -29,6 +31,7 @@ EXCLUDE_TRAIN_SIZE = max(TRAIN_SIZES)
 
 
 def val_dir(output_dir: Path) -> Path:
+    """Return the validation directory inside ``output_dir``."""
     return Path(output_dir) / VAL_SUBDIR
 
 
@@ -42,6 +45,7 @@ def build_val_distribution(
     dataset_name: str,
     seed: int,
 ) -> dict:
+    """Return global, source and validation class distributions."""
     global_dist = global_counts_fractions(priors_global, n_samples_global, classes_raw)
     train_dist = class_counts_fractions(y_train, classes_raw)
     val_dist = class_counts_fractions(y_train[val_local], classes_raw)
@@ -64,6 +68,7 @@ def build_val_distribution(
 
 
 def exclude_indices(y_train: np.ndarray, seed: int, exclude_size: int = EXCLUDE_TRAIN_SIZE) -> np.ndarray:
+    """Return a class-proportional draw of positions kept out of validation."""
     return proportional_subsample(np.arange(len(y_train)), y_train, exclude_size, seed)
 
 
@@ -77,12 +82,44 @@ def create_axis2_val(
     seed: int = RANDOM_STATE,
     exclude_size: int = EXCLUDE_TRAIN_SIZE,
 ) -> dict:
+    """Draw the external validation set from the frozen training split.
+
+    A class-proportional block of ``exclude_size`` positions is reserved for
+    training; validation is drawn class-proportionally from the rest. An existing
+    validation file is reused, while ``CLASS_DISTRIBUTION_FILE`` is rewritten.
+
+    Parameters
+    ----------
+    X_train : ndarray of shape (n_train, n_channels, n_timepoints)
+        Training signals.
+    y_train : ndarray of shape (n_train,)
+        Integer class codes.
+    point_train : ndarray of shape (n_train,)
+        Weld point of each sample.
+    split_meta : dict
+        Frozen split metadata with ``classes_raw``, ``priors_global`` and
+        ``n_samples``.
+    output_dir : Path
+        Axis 2 output directory.
+    val_size : int, default=VAL_SIZE
+        Validation set size.
+    seed : int, default=RANDOM_STATE
+        Seed of both draws.
+    exclude_size : int, default=EXCLUDE_TRAIN_SIZE
+        Size of the reserved training block.
+
+    Returns
+    -------
+    dict
+        Class distribution summary as written to ``CLASS_DISTRIBUTION_FILE``.
+    """
     output_dir = Path(output_dir)
     vdir = val_dir(output_dir)
     classes_raw = [str(raw_class) for raw_class in split_meta["classes_raw"]]
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
+    # Reserve room for the largest training subsample before drawing validation
     exclude_local_indices = exclude_indices(y_train, seed, exclude_size)
     pool_mask = np.ones(len(y_train), dtype=bool)
     pool_mask[np.asarray(exclude_local_indices, dtype=int)] = False
@@ -121,6 +158,10 @@ def create_axis2_val(
 
 
 def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return X, y, point and local indices of the validation set.
+
+    Raises FileNotFoundError if the set has not been created.
+    """
     if output_dir is None:
         output_dir = axis2_output_dir()
     path = val_dir(Path(output_dir)) / VAL_FILE
@@ -134,11 +175,16 @@ def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarr
 
 
 def load_frozen_train(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return X, y and point of the frozen training split."""
     with np.load(Path(split_dir) / SPLIT_TRAIN_FILE) as archive:
         return archive["X"], archive["y"], archive["point"].astype(str)
 
 
 def load_val_indices(output_dir: Path) -> np.ndarray:
+    """Return the validation positions in the frozen training split.
+
+    Raises FileNotFoundError if the set has not been created.
+    """
     path = val_dir(Path(output_dir)) / VAL_FILE
     if not path.exists():
         raise FileNotFoundError(
@@ -150,6 +196,7 @@ def load_val_indices(output_dir: Path) -> np.ndarray:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Create the axis 2 external validation set from the frozen split."""
     parser = argparse.ArgumentParser(description="Axis 2 external validation set (50k).")
     parser.add_argument("--val-size", type=int, default=VAL_SIZE, help="Validation size (default 50000).")
     parser.add_argument("--seed", type=int, default=RANDOM_STATE, help="Seed (default lib.constants.RANDOM_STATE).")

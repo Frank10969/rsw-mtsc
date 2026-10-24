@@ -1,3 +1,5 @@
+"""Frozen split bundle: dataclass, channel materialization and storage."""
+
 from __future__ import annotations
 
 import json
@@ -35,10 +37,12 @@ BUNDLE_SCHEMA_VERSION = 2
 
 
 def frozen_split_dir() -> Path:
+    """Return the directory of the frozen split bundle."""
     return paths.data_dir() / FROZEN_SPLIT_DIRNAME
 
 
 def pooled_datasets() -> dict[str, dict[str, Any]]:
+    """Return the dataset config of the pooled dataset, keyed by name."""
     return {
         POOLED_DATASET: {
             "name": POOLED_DATASET,
@@ -51,6 +55,26 @@ def pooled_datasets() -> dict[str, dict[str, Any]]:
 
 @dataclass
 class SplitBundle:
+    """Train and test arrays of one frozen split.
+
+    Attributes
+    ----------
+    dataset_name : str
+        Name of the source dataset.
+    X_train, X_test : ndarray of shape (n, n_channels, n_timepoints)
+        Signals.
+    y_train, y_test : ndarray of shape (n,)
+        Integer class codes into ``classes_raw``.
+    point_train, point_test : ndarray of str of shape (n,)
+        Weld point of each sample.
+    train_idx, test_idx : ndarray of shape (n,)
+        Row positions in the merged dataset.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names.
+    meta_train, meta_test : DataFrame or None
+        Per-sample metadata, if stored.
+    """
+
     dataset_name: str
     X_train: NDArray[Any]
     y_train: NDArray[Any]
@@ -66,6 +90,7 @@ class SplitBundle:
 
 
 def resolve_point_column(df: pd.DataFrame) -> str:
+    """Return the first name in ``POINT_COLUMN_VARIANTS`` present in ``df``."""
     for name in POINT_COLUMN_VARIANTS:
         if name in df.columns:
             return name
@@ -73,6 +98,7 @@ def resolve_point_column(df: pd.DataFrame) -> str:
 
 
 def drop_channel_nan_rows(df: pd.DataFrame, channel_columns: list[str]) -> pd.DataFrame:
+    """Drop rows with NaN in any channel and reset the index."""
     nan_mask = nan_timeseries_mask(df, channel_columns)
     n_dropped = int(nan_mask.sum())
     if n_dropped > 0:
@@ -88,6 +114,35 @@ def materialize_channels(
     pre_pad_per_col: dict[str, int],
     memmap_path: Path,
 ) -> np.memmap[Any, Any]:
+    """Write signal columns into a float32 memmap, one column at a time.
+
+    Each column is popped from ``df`` after use to keep peak memory low. A series
+    starts after ``pre_pad_per_col[column]`` zeros; the rest of the row stays 0.
+
+    Parameters
+    ----------
+    df : DataFrame
+        Rows to convert; the channel columns are removed in place.
+    channel_columns : list of str
+        Columns in channel order.
+    target_length : int
+        Output length per channel.
+    pre_pad_per_col : dict of str to int
+        Leading zeros per column; absent columns get none.
+    memmap_path : Path
+        File backing the memmap.
+
+    Returns
+    -------
+    memmap of shape (n_samples, n_channels, target_length)
+
+    Raises
+    ------
+    ValueError
+        If a channel column is missing.
+    RuntimeError
+        If padding plus series length exceeds ``target_length``.
+    """
     import gc
 
     n = len(df)
@@ -126,6 +181,11 @@ def materialize_channels(
 
 
 def save_split_bundle(split_dir: Path, bundle: SplitBundle, split_meta: dict[str, Any]) -> None:
+    """Write the bundle as train and test npz files plus metadata.
+
+    ``split_meta`` is stored as JSON with the dataset name, class names and
+    ``BUNDLE_SCHEMA_VERSION``; metadata frames go to parquet if present.
+    """
     split_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         split_dir / SPLIT_TRAIN_FILE,
@@ -154,6 +214,7 @@ def save_split_bundle(split_dir: Path, bundle: SplitBundle, split_meta: dict[str
 
 
 def load_split_bundle(split_dir: Path) -> SplitBundle:
+    """Load a bundle written by ``save_split_bundle``."""
     meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
 
     X_train, y_train, point_train, train_idx = load_npz_members(

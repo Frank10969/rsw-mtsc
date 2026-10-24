@@ -1,3 +1,5 @@
+"""D-M and D-HI level files materialized from pool files and manifests."""
+
 from pathlib import Path
 
 import pandas as pd
@@ -20,10 +22,16 @@ logger = get_logger(__name__)
 
 
 def read_manifest_sample_ids(path: Path) -> set[str]:
+    """Return the sample ids listed in a manifest file."""
     return set(pd.read_parquet(path, columns=[SAMPLE_ID_COL])[SAMPLE_ID_COL])
 
 
 def materialize_level(source_paths: list[Path], sample_ids: set[str], output_path: Path) -> int:
+    """Copy the rows of ``sample_ids`` from pool files into one parquet file.
+
+    Missing source files are skipped with a warning; no file is written if no
+    row matches. Returns the number of rows written.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     writer = None
     n_written = 0
@@ -50,6 +58,7 @@ def materialize_level(source_paths: list[Path], sample_ids: set[str], output_pat
 
 
 def reconcile_row_count(n_written: int, n_expected: int, label: str) -> bool:
+    """Log and return whether written and expected row counts match."""
     if n_written != n_expected:
         logger.error("Reconciliation failed (%s): wrote %d rows, manifest has %d", label, n_written, n_expected)
         return False
@@ -58,10 +67,12 @@ def reconcile_row_count(n_written: int, n_expected: int, label: str) -> bool:
 
 
 def dm_source_paths(cut: str, material: str) -> list[Path]:
+    """Return the pool files of one material group."""
     return [cut_dir(cut, "pools") / f"pool_{material}_{tbin}.parquet" for tbin in THICKNESS_LABELS]
 
 
 def dhi_source_paths(cut: str) -> list[Path]:
+    """Return the pool files of all material groups and thickness bins."""
     return [
         cut_dir(cut, "pools") / f"pool_{material}_{tbin}.parquet"
         for material in MATERIAL_GROUPS
@@ -70,6 +81,10 @@ def dhi_source_paths(cut: str) -> list[Path]:
 
 
 def materialize_cut_levels(cut: str) -> bool:
+    """Write the D-M and D-HI train and test files of one cut.
+
+    Returns False if a row count disagrees with its manifest.
+    """
     ok = True
     for material in MATERIAL_GROUPS:
         for split in (TRAIN_LABEL, TEST_LABEL):

@@ -1,3 +1,5 @@
+"""Nested training subsamples for axis 2, drawn outside the validation set."""
+
 from __future__ import annotations
 
 import argparse
@@ -24,23 +26,28 @@ SUBSAMPLE_SUBDIR = "subsamples"
 
 
 def axis2_output_dir() -> Path:
+    """Return the axis 2 output directory below the data directory."""
     return paths.data_dir() / AXIS2_DATA_SUBDIR
 
 
 def axis2_subsample_dir(output_dir: Path) -> Path:
+    """Return the subsample directory inside ``output_dir``."""
     return Path(output_dir) / SUBSAMPLE_SUBDIR
 
 
 def subsample_npz_path(train_size: int, output_dir: Path | None = None) -> Path:
+    """Return the npz file of one subsample size; None uses the default root."""
     root = axis2_output_dir() if output_dir is None else Path(output_dir)
     return size_dir(axis2_subsample_dir(root), train_size) / SUBSAMPLE_FILE
 
 
 def size_dir(output_dir: Path, train_size: int) -> Path:
+    """Return the directory of one subsample size inside ``output_dir``."""
     return Path(output_dir) / f"n{train_size}"
 
 
 def class_counts_fractions(y: np.ndarray, classes_raw: Sequence[str]) -> dict[str, dict[str, float]]:
+    """Return count and fraction per class name for integer labels ``y``."""
     n = len(y)
     counts = np.bincount(y, minlength=len(classes_raw))
     return {
@@ -52,6 +59,10 @@ def class_counts_fractions(y: np.ndarray, classes_raw: Sequence[str]) -> dict[st
 def global_counts_fractions(
     priors_global: dict[int, float], n_samples_global: int, classes_raw: Sequence[str]
 ) -> dict[str, dict[str, float]]:
+    """Return count and fraction per class name from global priors.
+
+    Counts are reconstructed as ``round(prior * n_samples_global)``.
+    """
     return {
         str(classes_raw[i]): {
             "count": round(priors_global.get(i, 0.0) * n_samples_global),
@@ -62,6 +73,33 @@ def global_counts_fractions(
 
 
 def draw_ce_boosted(pool_local: np.ndarray, y_train: np.ndarray, size: int, ce_code: int, seed: int) -> np.ndarray:
+    """Draw a subsample that keeps every Critical Error sample of the pool.
+
+    The remaining slots are filled class-proportionally from the other classes.
+
+    Parameters
+    ----------
+    pool_local : ndarray of int
+        Candidate positions in ``y_train``.
+    y_train : ndarray of shape (n_train,)
+        Integer class codes.
+    size : int
+        Subsample size.
+    ce_code : int
+        Class code of Critical Error.
+    seed : int
+        Seed of the fill draw.
+
+    Returns
+    -------
+    ndarray
+        Sorted positions in ``y_train``.
+
+    Raises
+    ------
+    ValueError
+        If the pool holds more Critical Error samples than ``size``.
+    """
     y_pool = y_train[pool_local]
     ce_local = pool_local[y_pool == ce_code]
     non_ce_local = pool_local[y_pool != ce_code]
@@ -84,6 +122,7 @@ def build_distribution_entry(
     n_samples_global: int,
     pool_ce_total: int,
 ) -> dict:
+    """Return global, source and subsample class distributions of one size."""
     global_dist = global_counts_fractions(priors_global, n_samples_global, classes_raw)
     train_dist = class_counts_fractions(y_train, classes_raw)
     subsample_dist = class_counts_fractions(y_train[subsample_local], classes_raw)
@@ -113,6 +152,38 @@ def create_axis2_subsamples(
     train_sizes: Sequence[int] = TRAIN_SIZES,
     seed: int = RANDOM_STATE,
 ) -> dict:
+    """Draw nested subsamples from the training pool and write them to disk.
+
+    The pool is the frozen training split without the validation positions. The
+    largest size keeps all Critical Error samples of the pool; each smaller size
+    is a class-proportional subsample of the next larger one. Existing npz files
+    are not overwritten, while ``CLASS_DISTRIBUTION_FILE`` is rewritten.
+
+    Parameters
+    ----------
+    X_train : ndarray of shape (n_train, n_channels, n_timepoints)
+        Training signals.
+    y_train : ndarray of shape (n_train,)
+        Integer class codes.
+    point_train : ndarray of shape (n_train,)
+        Weld point of each sample.
+    split_meta : dict
+        Frozen split metadata with ``classes_raw``, ``priors_global`` and
+        ``n_samples``.
+    val_local_indices : ndarray of int
+        Validation positions in the training split.
+    output_dir : Path
+        Axis 2 output directory.
+    train_sizes : sequence of int, default=TRAIN_SIZES
+        Subsample sizes.
+    seed : int, default=RANDOM_STATE
+        Seed of all draws.
+
+    Returns
+    -------
+    dict
+        Class distribution summary as written to ``CLASS_DISTRIBUTION_FILE``.
+    """
     output_dir = Path(output_dir)
     subsample_dir = axis2_subsample_dir(output_dir)
     classes_raw = [str(raw_class) for raw_class in split_meta["classes_raw"]]
@@ -120,6 +191,7 @@ def create_axis2_subsamples(
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
+    # Validation positions never enter the training pool
     pool_mask = np.ones(len(y_train), dtype=bool)
     pool_mask[np.asarray(val_local_indices, dtype=int)] = False
     pool_local = np.nonzero(pool_mask)[0]
@@ -128,6 +200,7 @@ def create_axis2_subsamples(
     sizes_desc = sorted(train_sizes, reverse=True)
     largest = sizes_desc[0]
     draws = {largest: draw_ce_boosted(pool_local, y_train, largest, ce_code, seed)}
+    # Each smaller size is drawn from the next larger draw, so sizes are nested
     for larger, smaller in itertools.pairwise(sizes_desc):
         draws[smaller] = proportional_subsample(draws[larger], y_train, smaller, seed)
 
@@ -171,6 +244,10 @@ def create_axis2_subsamples(
 def load_axis2_subsample(
     train_size: int, output_dir: Path | None = None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return X, y, point and local indices of a saved subsample.
+
+    Raises FileNotFoundError if the subsample has not been created.
+    """
     path = subsample_npz_path(train_size, output_dir)
     if not path.exists():
         raise FileNotFoundError(
@@ -182,6 +259,7 @@ def load_axis2_subsample(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Create the axis 2 training subsamples from the frozen split."""
     parser = argparse.ArgumentParser(description="Axis 2 nested training subsamples (10k/100k/1M).")
     parser.add_argument(
         "--train-sizes",

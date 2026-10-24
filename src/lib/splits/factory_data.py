@@ -1,3 +1,5 @@
+"""Loading, filtering and label harmonization of the factory datasets."""
+
 from collections.abc import Callable
 
 import numpy as np
@@ -46,10 +48,17 @@ STEEL_MATERIAL_TYPE_COLS = RAW_MATERIAL_COLS
 REDUCED_PARQUET_FILTERS: list[tuple] = [("preimpulse", "==", False)]
 
 
-class SplitCreationError(RuntimeError): ...
+class SplitCreationError(RuntimeError):
+    """Raised when input data break an assumption of split creation."""
+
+    ...
 
 
 def pad_timeseries(df: pd.DataFrame) -> pd.DataFrame:
+    """Zero-pad the signal columns in ``TIMESERIES_PADDING`` in place.
+
+    Returns the modified ``df``.
+    """
     for column, sides in TIMESERIES_PADDING.items():
         if column not in df.columns:
             logger.warning("Padding skipped: column '%s' not present", column)
@@ -72,6 +81,10 @@ def load_single_dataset(
     group_map: dict[str, str],
     excluded_groups: set[str],
 ) -> pd.DataFrame:
+    """Load one factory parquet file and apply ``apply_factory_filters``.
+
+    ``REDUCED_PARQUET_FILTERS`` is applied while reading.
+    """
     logger.info("Loading factory %s", factory)
 
     df = load_parquet_data(
@@ -90,6 +103,10 @@ def load_single_dataset(
 
 
 def harmonize_labels(frame: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
+    """Drop excluded groups, apply ``group_map`` and merge rare defect classes.
+
+    Both label columns are cast to str first.
+    """
     frame[DEFECT_GROUP_COL] = frame[DEFECT_GROUP_COL].astype(str)
     frame[DEFECT_CLASS_COL] = frame[DEFECT_CLASS_COL].astype(str)
     if excluded_groups:
@@ -107,6 +124,35 @@ def apply_factory_filters(
     excluded_groups: set[str],
     on_step: Callable[[str, pd.DataFrame], None] | None = None,
 ) -> pd.DataFrame:
+    """Filter one factory frame to labeled steel welds with complete data.
+
+    The steps run in this order: keep rows with a steel material type, drop rows
+    without labels, harmonize labels, drop all-NaN columns, drop rows with NaN
+    metadata, and drop rows whose padded signal columns contain NaN. The factory
+    code is stored in ``FACTORY_COLUMN``.
+
+    Parameters
+    ----------
+    df : DataFrame
+        Raw rows of one factory.
+    factory : str
+        Factory code.
+    group_map : dict of str to str
+        Defect group merges.
+    excluded_groups : set of str
+        Defect groups to drop.
+    on_step : callable, default=None
+        Called as ``on_step(step_name, frame)`` after each row filter.
+
+    Returns
+    -------
+    DataFrame
+
+    Raises
+    ------
+    SplitCreationError
+        If no steel material type column is present.
+    """
 
     def step(name: str, frame: pd.DataFrame) -> None:
         if on_step is not None:
@@ -188,6 +234,13 @@ def apply_factory_filters(
 
 
 def load_and_merge_datasets() -> pd.DataFrame:
+    """Load both factories and concatenate them on their shared columns.
+
+    Raises
+    ------
+    SplitCreationError
+        If a defect group outside ``FINAL_DEFECT_GROUPS`` remains.
+    """
     factory_b_path = str(paths.factory_file("B"))
     factory_a_path = str(paths.factory_file("A"))
 

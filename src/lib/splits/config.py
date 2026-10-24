@@ -1,3 +1,5 @@
+"""Parquet loading options for split creation."""
+
 CONFIG = {
     "PARQUET_CHUNKED": True,
     "PARQUET_CHUNK_SIZE": 100000,

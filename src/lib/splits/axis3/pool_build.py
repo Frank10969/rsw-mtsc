@@ -1,3 +1,5 @@
+"""Streaming build of homogeneous pools from the factory files."""
+
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -45,14 +47,17 @@ LOG_BATCH_INTERVAL = 5
 
 
 def consolidated_output_columns(base_cols: list[str]) -> list[str]:
+    """Return output columns with mild and IF steel merged into one column."""
     return [CONV_LOW_CARBON_COL if column == MILD_COL else column for column in base_cols if column != IF_COL]
 
 
 def clean_batch(bdf: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
+    """Harmonize the labels of one batch."""
     return factory_data.harmonize_labels(bdf, group_map, excluded_groups)
 
 
 def pad_and_cast_timeseries(bdf: pd.DataFrame) -> pd.DataFrame:
+    """Pad the configured signals and cast the others to float32 arrays."""
     bdf = factory_data.pad_timeseries(bdf)
     for column in TS_COLS:
         if column in bdf.columns and column not in TIMESERIES_PADDING:
@@ -61,6 +66,10 @@ def pad_and_cast_timeseries(bdf: pd.DataFrame) -> pd.DataFrame:
 
 
 def common_columns() -> list[str]:
+    """Return the columns present in both factory files, in factory B order.
+
+    Raises KeyError if a required column is missing.
+    """
     schemas = {factory: pq.ParquetFile(paths.factory_file(factory)).schema_arrow.names for factory, _, _ in FACTORIES}
     factory_b, factory_a = schemas["B"], set(schemas["A"])
     cols = [column for column in factory_b if column in factory_a]
@@ -71,6 +80,7 @@ def common_columns() -> list[str]:
 
 
 def pool_routes(bdf: pd.DataFrame) -> Iterator[tuple[str, tuple[str, str], pd.DataFrame]]:
+    """Yield ``(cut, (material, bin), rows)`` for every non-empty pool of a batch."""
     for cut, bin_col in CUTS.items():
         for (material, tbin), sub in bdf.groupby([MATERIAL_GROUP_COL, bin_col], observed=True):
             if len(sub):
@@ -84,6 +94,7 @@ def write_pool(
     cols: list[str],
     output_dir: Path,
 ) -> None:
+    """Append rows to the pool writer of ``key``, opening it on first use."""
     table = pa.Table.from_pandas(sub[cols], preserve_index=False)
     if key not in writers:
         path = output_dir / f"pool_{key[0]}_{key[1]}.parquet"
@@ -94,6 +105,26 @@ def write_pool(
 
 
 def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list[float]], whitelist: set[str]) -> int:
+    """Stream both factory files into pool parquet files for every cut.
+
+    Only whitelisted sample ids are kept. Each batch gets harmonized labels, a
+    material group, global and local thickness bins and padded signals before it
+    is routed to its pools.
+
+    Parameters
+    ----------
+    global_edges : list of float
+        Thickness bin edges of the global cut.
+    local_edges : dict of str to list of float
+        Thickness bin edges per material group for the local cut.
+    whitelist : set of str
+        Sample ids of the curated population.
+
+    Returns
+    -------
+    int
+        Number of rows kept, which every cut writes once.
+    """
     for cut in CUTS:
         cut_dir(cut, "pools").mkdir(parents=True, exist_ok=True)
     base_cols = common_columns()
@@ -109,6 +140,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
         row_offset = 0
         for bi, batch in enumerate(pf.iter_batches(batch_size=BATCH_SIZE, columns=base_cols)):
             bdf = batch.to_pandas()
+            # Ids from raw row positions before any filter, as in build_population
             bdf[SAMPLE_ID_COL] = assign_sample_ids(bdf, factory, row_offset)
             row_offset += len(bdf)
             bdf = bdf[bdf[SAMPLE_ID_COL].isin(whitelist)]

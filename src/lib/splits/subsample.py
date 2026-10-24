@@ -1,3 +1,5 @@
+"""Class-proportional subsampling of the training split."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,6 +23,7 @@ def save_subsample_npz(
     local_indices: NDArray[Any],
     path: Path,
 ) -> None:
+    """Write a subsample and its positions in the source split to npz."""
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         path,
@@ -33,6 +36,27 @@ def save_subsample_npz(
 
 
 def proportional_subsample(train_idx: NDArray[Any], y: NDArray[Any], size: int, seed: int) -> NDArray[Any]:
+    """Draw a class-proportional subsample of ``train_idx``.
+
+    Class quotas follow the largest remainder method and are capped at the class
+    counts.
+
+    Parameters
+    ----------
+    train_idx : ndarray of int
+        Candidate indices into ``y``.
+    y : ndarray
+        Labels, indexed by ``train_idx``.
+    size : int
+        Target size; ``size >= len(train_idx)`` returns ``train_idx`` unchanged.
+    seed : int
+        Seed of the random draw within each class.
+
+    Returns
+    -------
+    ndarray
+        Subset of ``train_idx`` in its original order.
+    """
     if size >= len(train_idx):
         logger.warning("Requested train size %d >= available %d; using all train.", size, len(train_idx))
         return train_idx
@@ -50,6 +74,7 @@ def proportional_subsample(train_idx: NDArray[Any], y: NDArray[Any], size: int, 
 
 
 def log_prior_match(y_full_train: NDArray[Any], y_sub: NDArray[Any]) -> None:
+    """Log the class priors of the full training split next to the subsample's."""
     full = compute_priors(y_full_train)
     sub = compute_priors(y_sub)
     for cls in sorted(full):

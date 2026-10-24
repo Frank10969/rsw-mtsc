@@ -1,3 +1,5 @@
+"""Pool size, class and thickness statistics and level impurities."""
+
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +23,7 @@ logger = get_logger(__name__)
 
 
 def pool_stats(sub_df: pd.DataFrame) -> dict[str, int | float | bool]:
+    """Return row, point, thickness and class statistics of one pool."""
     n = len(sub_df)
     vc = sub_df[DEFECT_GROUP_COL].value_counts()
     ce = int(vc.get(CRITICAL_ERROR_LABEL, 0))
@@ -41,6 +44,7 @@ def pool_stats(sub_df: pd.DataFrame) -> dict[str, int | float | bool]:
 
 
 def build_report(output_dir: Path) -> pd.DataFrame:
+    """Return statistics of every pool file in ``output_dir``."""
     meta_cols = [DEFECT_GROUP_COL, THICKNESS_COL, POINT_COLUMN]
     frames = [pd.DataFrame(columns=[*meta_cols, MATERIAL_GROUP_COL, THICKNESS_BIN_COL])]
     for material in MATERIAL_GROUPS:
@@ -53,6 +57,10 @@ def build_report(output_dir: Path) -> pd.DataFrame:
 
 
 def build_report_from_frame(df: pd.DataFrame, thickness_bin_col: str) -> pd.DataFrame:
+    """Return one statistics row per material group and thickness bin.
+
+    Pools without rows appear with zero counts.
+    """
     pools = dict(iter(df.groupby([MATERIAL_GROUP_COL, thickness_bin_col], observed=True)))
     empty_pool = df.iloc[0:0]
     rows = []
@@ -64,6 +72,7 @@ def build_report_from_frame(df: pd.DataFrame, thickness_bin_col: str) -> pd.Data
 
 
 def gini_simpson(counts: list[int]) -> float:
+    """Return the Gini-Simpson index ``1 - sum(p**2)`` of counts; 0 if empty."""
     total = float(sum(counts))
     if total <= 0:
         return 0.0
@@ -71,6 +80,11 @@ def gini_simpson(counts: list[int]) -> float:
 
 
 def level_impurities(report: pd.DataFrame) -> dict[str, float]:
+    """Return the Gini-Simpson impurity of pool sizes per level.
+
+    D-HI uses all pools, D-M the row-weighted mean over material groups, and
+    D-LO is 0.
+    """
     total = float(report["rows"].sum())
     dm_impurity = 0.0
     for _, pool_rows in report.groupby(MATERIAL_GROUP_COL, observed=True)["rows"]:

@@ -1,3 +1,5 @@
+"""Axis 3 entry point: rebuild splits and levels on existing pools."""
+
 import argparse
 import shutil
 import sys
@@ -15,6 +17,7 @@ CACHE_LEVEL_KINDS = (DHI_KIND, DM_KIND, POOLS_KIND)
 
 
 def main() -> None:
+    """Rebuild splits and levels of one cut and delete stale feature caches."""
     parser = argparse.ArgumentParser(
         description="Axis 3 split rebuild: splits, invariants and materialized levels on existing pools."
     )
