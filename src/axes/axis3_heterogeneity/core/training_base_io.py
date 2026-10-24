@@ -1,4 +1,10 @@
-"""Training base identity, row selection, metrics and output writing."""
+"""Training base identity, row selection, metrics and output writing.
+
+A training base is the train and test data of one heterogeneity level. D-HI pools all material
+groups, D-M holds one material group and D-LO one material group within one thickness bin.
+A split manifest is a parquet file that lists the sample ids of one split side. The run manifest
+records the inputs, package versions and git revision of one base run.
+"""
 
 from __future__ import annotations
 
@@ -91,7 +97,8 @@ def training_base_id(base: TrainingBase) -> str:
 def base_split_path(base: TrainingBase, split: str, cut: str) -> Path:
     """Return the parquet file holding the given split side of a training base.
 
-    D-LO bases read both sides from one pool file. The manifest selects the rows.
+    A D-LO base reads train and test rows from the same pool file, and its split manifests pick the
+    rows of each side. D-HI and D-M bases have one file per side.
     """
     if base.level == LEVEL_DHI:
         return cut_dir(cut, DHI_KIND) / f"{split}.parquet"
@@ -218,7 +225,7 @@ def confusion_metrics(
         Confusion matrix, test class counts, recall and F1 per class over all classes,
         and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
     """
-    # Local import avoids a circular import, evaluate imports this module.
+    # Local import avoids a circular import, because evaluate imports this module.
     from axes.axis3_heterogeneity.core.evaluate import CLASS_INDICES, class_indices, metrics_record
 
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)

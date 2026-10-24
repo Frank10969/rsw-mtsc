@@ -1,4 +1,8 @@
-"""Temperature calibration and prior shift, fitted on validation data."""
+"""Temperature calibration and prior shift, fitted on validation data.
+
+``ccv`` refers to sklearn's ``CalibratedClassifierCV`` around the frozen estimator. ``p2p`` is the prior
+shift whose reference priors are the mean calibrated validation probabilities per class.
+"""
 
 from __future__ import annotations
 
@@ -73,7 +77,6 @@ def fit_ccv_p2p(estimator: Any, X_val: NDArray[Any], y_val: NDArray[Any]) -> Ccv
     from sklearn.calibration import CalibratedClassifierCV
     from sklearn.frozen import FrozenEstimator
 
-    # Post-hoc temperature calibration on validation data around the frozen estimator.
     calibrator = CalibratedClassifierCV(FrozenEstimator(estimator), method=CALIBRATION_METHOD)
     calibrator.fit(X_val, y_val)
     val_ccv_probas = calibrator.predict_proba(X_val)
@@ -94,7 +97,6 @@ def apply_ccv_p2p(fitted: CcvP2pFitted, X_test: NDArray[Any]) -> CcvP2pApplied:
     -------
     CcvP2pApplied
     """
-    # Post-hoc step on test data: calibrate, then divide out the validation reference prior.
     ccv_probas = fitted.calibrator.predict_proba(X_test)
     probas = prior_shift(ccv_probas, fitted.reference)
     return CcvP2pApplied(ccv_probas, probas, np.asarray(probas).argmax(axis=1))

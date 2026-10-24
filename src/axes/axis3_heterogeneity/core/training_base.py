@@ -522,7 +522,8 @@ def load_training_base_frames(
     AssertionError
         If train and test feature columns differ or a column is not numeric.
     """
-    # Levels come from the full D-HI train side, so all bases encode categories alike.
+    # Categorical metadata uses the levels seen on the full D-HI train side, so every training base
+    # ends up with the same feature columns.
     encoding = (
         SharedEncoding({}, [])
         if ctx.feature_space == FEATURE_SPACE_CATCH22
@@ -627,11 +628,13 @@ def run_base(
     if estimator != TABPFN_ESTIMATOR:
         raise ValueError(f"unknown estimator {estimator!r}: {TABPFN_ESTIMATOR!r}, {BASELINE_MODELS}")
 
+    # Load features and labels of both split sides
     frames = load_training_base_frames(
         base, LoadContext(cut, seed, n_jobs, feature_space), n_train_rows, train_restrict_ids, classes
     )
     X_train, y_train, X_test, y_test = frames.X_train, frames.y_train, frames.X_test, frames.y_test
 
+    # Training entry: TabPFN fit and prediction
     test_sample_ids = frames.test_meta[SAMPLE_ID_COLUMN].to_numpy()
     train_sample_ids = frames.train_meta[SAMPLE_ID_COLUMN].to_numpy() if predict_train else None
     result = fit_predict(
@@ -659,6 +662,7 @@ def run_base(
     metrics["peak_vram_mb"] = peak_vram_mb()
     metrics["peak_vram_reserved_mb"] = peak_vram_reserved_mb()
 
+    # Write predictions, run manifest and metrics
     manifest = build_training_base_manifest(base, cut, feature_space, seed, fit_mode, config, classes)
     write_training_base_artifacts(
         out_dir, predictions, manifest, metrics, context=(X_train, y_train), predictions_train=result.predictions_train

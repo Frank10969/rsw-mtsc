@@ -256,7 +256,8 @@ def compute_posthoc(
 
     Notes
     -----
-    Temperature scaling of the frozen estimator is fitted on the validation set. The mean calibrated
+    Temperature scaling of the frozen estimator is fitted on the validation set only, so test data never
+    reach the calibrator or the reference prior. The mean calibrated
     validation probability is the reference prior. Test probabilities are divided by it and renormalized.
     """
     from lib.splits.axis2.val_creation import load_axis2_val
@@ -264,7 +265,6 @@ def compute_posthoc(
     start = time.perf_counter()
     X_val, y_val = load_axis2_val(data_dir)[:2]
     y_proba_val = estimator.predict_proba(X_val)
-    # Calibrator and reference prior see validation data only.
     fitted = fit_ccv_p2p(estimator, X_val, y_val)
     applied = apply_ccv_p2p(fitted, X_test)
     y_proba_val_ccv = fitted.val_ccv_probas
@@ -568,6 +568,11 @@ def run_cell(
     -------
     record : dict
         Final metrics record, as written to the metrics file.
+
+    Notes
+    -----
+    The raw fit and test prediction come first, and their outputs are written before the post-hoc
+    stage runs, so a failed or slow post-hoc stage leaves valid raw outputs.
     """
     data_dir = axis2_output_dir() if data_dir is None else Path(data_dir)
     split_dir = frozen_split_dir() if split_dir is None else Path(split_dir)
