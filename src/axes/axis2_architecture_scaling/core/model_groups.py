@@ -1,9 +1,13 @@
+"""Model name groups and labels for axis 2 cells and summaries."""
+
 BASELINE_MODELS = ("baseline_majority", "baseline_point")
 AXIS2_MODELS = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl", *BASELINE_MODELS)
+# Scored without validation calibration and prior shift.
 POSTHOC_EXCLUDED_MODELS = ("hybrid", "tabpfn_icl", *BASELINE_MODELS)
 PROBABILITY_FREE_MODELS = ("hybrid",)
 DOCKER_MODELS = ("litemv", "fcnn")
 
+# Imbalance handling behind each model's effective metrics.
 EFFECTIVE_MECHANISM = {
     "tabpfn_icl": "native_balanced",
     "hybrid": "raw_hard_vote",
