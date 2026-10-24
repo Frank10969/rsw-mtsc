@@ -1,3 +1,5 @@
+"""Axis 2 scaling grid: one subprocess per cell, with timeouts and resume."""
+
 from __future__ import annotations
 
 import argparse
@@ -74,6 +76,18 @@ DOCKER_RESULTS_MOUNT = "/results"
 
 @dataclass(frozen=True)
 class LaunchSpec:
+    """How a cell process starts.
+
+    Parameters
+    ----------
+    kind : {"native", "docker"}
+        Launcher type.
+    argv_prefix : tuple of str
+        Command before the cell arguments.
+    image : str or None, default=None
+        Container image for ``kind="docker"``.
+    """
+
     kind: str
     argv_prefix: tuple[str, ...]
     image: str | None = None
@@ -81,12 +95,40 @@ class LaunchSpec:
 
 @dataclass(frozen=True)
 class LaunchResult:
+    """Exit state of a cell process.
+
+    Parameters
+    ----------
+    returncode : int
+        Exit code; negative for a signal.
+    timed_out : bool
+        Whether the launcher stopped the process after the timeout.
+    """
+
     returncode: int
     timed_out: bool
 
 
 @dataclass
 class CellRecord:
+    """Status row of one cell in the run status file and results CSV.
+
+    Parameters
+    ----------
+    model : str
+        Model name.
+    train_size : int
+        Size of the training subsample.
+    status : {"ok", "timeout", "oom", "error"}
+        Outcome of the cell.
+    error_type : str or None
+        Failure detail; None for a clean run.
+    timestamp_start, timestamp_end : str
+        ISO timestamps of the launch.
+    duration_s : float
+        Wall time in seconds.
+    """
+
     model: str
     train_size: int
     status: str
@@ -105,6 +147,7 @@ LAUNCH_SPECS: dict[str, LaunchSpec] = {
 
 
 def docker_container_name(model: str, train_size: int) -> str:
+    """Return the container name of a cell."""
     return f"{CONTAINER_NAME_PREFIX}{model}_{train_size}"
 
 
@@ -112,10 +155,12 @@ def build_plan(
     models: Sequence[str],
     train_sizes: Sequence[int],
 ) -> list[tuple[str, int]]:
+    """Return ``(model, train_size)`` pairs ordered by ascending train size."""
     return [(model, size) for size in sorted(train_sizes) for model in models]
 
 
 def compose_command(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
+    """Return the command line that runs one cell."""
     if spec.kind == "docker":
         return compose_docker_argv(spec, model, train_size, out_dir, seed)
     return [
@@ -132,6 +177,16 @@ def compose_command(spec: LaunchSpec, model: str, train_size: int, out_dir: str 
 
 
 def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: str | Path, seed: int) -> list[str]:
+    """Return the ``docker run`` command for one cell.
+
+    Repository, data and results directories are mounted into the container, and ``out_dir`` is mapped into
+    the results mount.
+
+    Raises
+    ------
+    ValueError
+        If ``out_dir`` does not lie under the results directory.
+    """
     results_dir = paths.results_dir().resolve()
     relative_out_dir = Path(out_dir).resolve().relative_to(results_dir)
     return [
@@ -176,6 +231,7 @@ def compose_docker_argv(spec: LaunchSpec, model: str, train_size: int, out_dir: 
 
 
 def read_log_tail(log_path: str | Path, n_lines: int = LOG_TAIL_LINES) -> str:
+    """Return the last lines of a log file, or an empty string if it is missing."""
     path = Path(log_path)
     if not path.exists():
         return ""
@@ -188,11 +244,31 @@ def read_log_tail(log_path: str | Path, n_lines: int = LOG_TAIL_LINES) -> str:
 
 
 def has_oom_marker(log_tail: str) -> bool:
+    """Return whether a log excerpt mentions an out-of-memory error."""
     lowered = log_tail.lower()
     return any(marker in lowered for marker in OOM_LOG_MARKERS)
 
 
 def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, str | None]:
+    # Metrics are written before the post-hoc stage, so a late timeout keeps them.
+    """Map the exit state of a cell to status and error type.
+
+    Parameters
+    ----------
+    result : LaunchResult
+        Exit state of the cell process.
+    out_dir : Path
+        Cell output directory.
+    log_tail : str
+        End of the cell log.
+
+    Returns
+    -------
+    status : {"ok", "timeout", "oom", "error"}
+        Outcome of the cell.
+    error_type : str or None
+        Failure detail; None for a clean run.
+    """
     if result.timed_out:
         if (out_dir / METRICS_FILE).exists():
             return "ok", "posthoc_timeout"
@@ -209,6 +285,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
 
 
 def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRACE_S) -> None:
+    """Send SIGTERM to the process group, then SIGKILL after a grace period."""
     try:
         process_group = os.getpgid(process.pid)
         os.killpg(process_group, signal.SIGTERM)
@@ -228,6 +305,10 @@ def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRA
 
 
 def native_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
+    """Run a cell as a local subprocess in its own session.
+
+    Output goes to ``log_path``. On timeout or interruption the whole process group is terminated.
+    """
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w", encoding="utf-8") as log_file:
         process = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=True)
@@ -245,10 +326,12 @@ def native_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
 
 
 def docker_kill(container: str) -> None:
+    """Kill a container, ignoring errors."""
     run_docker_quietly(["kill", container])
 
 
 def run_tool_quietly(binary: str, args: list[str]) -> str:
+    """Run a tool and return its stdout; empty on timeout or missing binary."""
     try:
         completed = subprocess.run([binary, *args], capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
@@ -261,14 +344,17 @@ def run_tool_quietly(binary: str, args: list[str]) -> str:
 
 
 def run_docker_quietly(args: list[str]) -> str:
+    """Run a docker subcommand and return its stdout."""
     return run_tool_quietly("docker", args)
 
 
 def docker_remove(container: str) -> None:
+    """Force-remove a container, ignoring errors."""
     run_docker_quietly(["rm", "-f", container])
 
 
 def install_shutdown_handler() -> None:
+    """Turn SIGTERM into SystemExit so cleanup code runs."""
 
     def raise_on_sigterm(signum: int, frame: object) -> None:
         raise SystemExit(f"signal {signum}")
@@ -277,6 +363,7 @@ def install_shutdown_handler() -> None:
 
 
 def sweep_stale_containers() -> None:
+    """Remove cell containers left over from earlier runs."""
     stale = run_docker_quietly(["ps", "-aq", "--filter", f"name=^{CONTAINER_NAME_PREFIX}"]).split()
     if not stale:
         return
@@ -285,6 +372,11 @@ def sweep_stale_containers() -> None:
 
 
 def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
+    """Run a cell in a docker container with a timeout.
+
+    The container is removed before and after the run. On timeout the container is killed first, then the
+    docker client.
+    """
     container = cmd[cmd.index("--name") + 1]
     log_path.parent.mkdir(parents=True, exist_ok=True)
     docker_remove(container)
@@ -312,12 +404,14 @@ def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
 
 
 def default_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:
+    """Launch a cell natively or in docker, as the spec says."""
     if spec.kind == "docker":
         return docker_launch(spec, cmd, log_path, timeout_s)
     return native_launch(spec, cmd, log_path, timeout_s)
 
 
 def free_ram_mb() -> float | None:
+    """Return available RAM in MB, or None if unreadable."""
     try:
         for line in MEMINFO_PATH.read_text(encoding="utf-8").splitlines():
             if line.startswith("MemAvailable:"):
@@ -328,6 +422,7 @@ def free_ram_mb() -> float | None:
 
 
 def free_vram_mb() -> float | None:
+    """Return the smallest free VRAM over all GPUs in MB, or None."""
     values = [int(line) for line in run_tool_quietly("nvidia-smi", NVIDIA_SMI_FREE_QUERY).split() if line.isdigit()]
     return float(min(values)) if values else None
 
@@ -336,6 +431,17 @@ def wait_for_free_memory(
     max_wait_s: float = MEMORY_WAIT_MAX_S,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
+    """Wait until free RAM and VRAM reach their minimums or the wait runs out.
+
+    After ``max_wait_s`` the caller proceeds anyway. An unreadable reading does not block.
+
+    Parameters
+    ----------
+    max_wait_s : float, default=MEMORY_WAIT_MAX_S
+        Upper bound on the total wait in seconds.
+    sleep : callable, default=time.sleep
+        Sleep function, replaceable in tests.
+    """
     waited = 0.0
     while waited < max_wait_s:
         ram, vram = free_ram_mb(), free_vram_mb()
@@ -353,6 +459,7 @@ def wait_for_free_memory(
 
 
 def restore_prior_record(entry: object) -> CellRecord | None:
+    """Rebuild a CellRecord from a status entry; None if malformed."""
     if not isinstance(entry, dict):
         return None
     try:
@@ -362,12 +469,14 @@ def restore_prior_record(entry: object) -> CellRecord | None:
 
 
 def upsert_run_status(status_path: Path, record: CellRecord) -> None:
+    """Insert or replace the entry of a cell in the run status file."""
     data = load_run_status(status_path)
     data[cell_name(record.model, record.train_size)] = serialize(asdict(record))
     write_text_atomic(status_path, json.dumps(data, indent=2))
 
 
 def upsert_results_csv(csv_path: Path, record: CellRecord) -> None:
+    """Insert or replace the row of a cell in the results CSV."""
     key = (record.model, str(record.train_size))
     rows: list[dict[str, str]] = []
     if csv_path.exists():
@@ -382,11 +491,13 @@ def upsert_results_csv(csv_path: Path, record: CellRecord) -> None:
 
 
 def persist(run_dir: Path, record: CellRecord) -> None:
+    """Write a cell record to the results CSV and the run status file."""
     upsert_results_csv(run_dir / RESULTS_CSV_FILE, record)
     upsert_run_status(run_dir / RUN_STATUS_FILE, record)
 
 
 def summarize_after_size_row(root: Path, train_size: int) -> None:
+    """Write an interim summary; log and continue on failure."""
     try:
         summarize(root)
         logger.info("interim summary n=%d", train_size)
@@ -403,6 +514,36 @@ def run_scaling_experiment(
     launch: Callable[[LaunchSpec, list[str], Path, float], LaunchResult] = default_launch,
     launch_specs: dict[str, LaunchSpec] = LAUNCH_SPECS,
 ) -> list[CellRecord]:
+    """Run every model at every train size, one subprocess per cell.
+
+    Parameters
+    ----------
+    models : sequence of str, default=AXIS2_MODELS
+        Models to run.
+    train_sizes : sequence of int, default=DEFAULT_TRAIN_SIZES
+        Train sizes; run in ascending order.
+    run_dir : str, Path or None, default=None
+        Run directory; None uses the default run directory.
+    seed : int, default=RANDOM_STATE
+        Random seed of every cell.
+    timeout_s : float, default=CELL_TIMEOUT_S
+        Per-cell timeout in seconds; the launcher adds ``POSTHOC_GRACE_S``.
+    launch : callable, default=default_launch
+        Called as ``(spec, cmd, log_path, timeout_s)``, returns a LaunchResult.
+    launch_specs : dict of str to LaunchSpec, default=LAUNCH_SPECS
+        Launcher per model.
+
+    Returns
+    -------
+    records : list of CellRecord
+        One record per cell, in plan order.
+
+    Notes
+    -----
+    Resume rules: a cell with a metrics file and status ok is skipped; a metrics file without a status entry
+    is recorded as ok; any other status or an unusable entry reruns the cell. An interim summary is written
+    after each train size.
+    """
     root = default_run_dir() if run_dir is None else Path(run_dir)
     plan = build_plan(models, train_sizes)
     status_path = root / RUN_STATUS_FILE
@@ -417,6 +558,7 @@ def run_scaling_experiment(
         cell = cell_name(model, train_size)
         out_dir = cell_out_dir(root, model, train_size)
 
+        # Resume: metrics file and recorded status decide skip or rerun.
         rerun_stale_cell = False
         if (out_dir / METRICS_FILE).exists():
             recorded = load_run_status(status_path)
@@ -448,8 +590,10 @@ def run_scaling_experiment(
             log_path = out_dir / TRAINING_LOG_FILE
             wait_for_free_memory()
             if rerun_stale_cell:
+                # Stale metrics would make classify report this run as ok.
                 (out_dir / METRICS_FILE).unlink(missing_ok=True)
             logger.info("cell %s: launching (%s), timeout=%ss", cell, spec.kind, timeout_s)
+            # Grace period on top of the cell timeout for the post-hoc stage.
             result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)
         except Exception as exc:
             record = CellRecord(
@@ -483,6 +627,7 @@ def run_scaling_experiment(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the axis 2 scaling grid from the command line."""
     matplotlib.use("Agg")
     parser = argparse.ArgumentParser(description="Axis 2 scaling (subprocess cells, timeout, resume).")
     parser.add_argument(

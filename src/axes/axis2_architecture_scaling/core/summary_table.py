@@ -1,3 +1,5 @@
+"""Metric tables and run summary built from axis 2 cell outputs."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -98,11 +100,13 @@ BEST_MODEL_METRIC = "test_balanced_accuracy"
 
 
 def discover_cell_records(run_dir: Path) -> list[dict]:
+    """Return run status records sorted by train size and model."""
     data = load_run_status(run_dir / RUN_STATUS_FILE)
     return sorted(data.values(), key=lambda r: (int(r["train_size"]), r["model"]))
 
 
 def load_cell_metrics(run_dir: Path, model: str, train_size: int) -> dict | None:
+    """Load the metrics file of a cell, or None if it is missing."""
     path = cell_out_dir(run_dir, model, train_size) / METRICS_FILE
     if not path.exists():
         logger.warning("cell %s@%d: status ok, %s missing: %s", model, train_size, METRICS_FILE, path)
@@ -111,6 +115,11 @@ def load_cell_metrics(run_dir: Path, model: str, train_size: int) -> dict | None
 
 
 def derived_soft_metrics(run_dir: Path, model: str, train_size: int) -> dict[str, float]:
+    """Compute probability-based test metrics from the stored arrays of a cell.
+
+    For raw, ``ccv_`` and ``posthoc_`` probabilities: macro ROC AUC, macro PR AUC, classwise ECE and Brier
+    score. Empty for probability-free models and for missing or unreadable arrays.
+    """
     if model in PROBABILITY_FREE_MODELS:
         return {}
     path = cell_out_dir(run_dir, model, train_size) / PROBAS_FILE
@@ -137,6 +146,15 @@ def derived_soft_metrics(run_dir: Path, model: str, train_size: int) -> dict[str
 
 
 def safe_pr_auc_macro(y_true: np.ndarray, proba: np.ndarray) -> float:
+    """Return macro PR AUC over the classes present in ``y_true``, or NaN.
+
+    Parameters
+    ----------
+    y_true : ndarray of shape (n_samples,)
+        Encoded labels.
+    proba : ndarray of shape (n_samples, n_classes)
+        Class probabilities, columns in label-code order.
+    """
     try:
         present = np.unique(y_true)
         binary = label_binarize(y_true, classes=present)
@@ -146,6 +164,7 @@ def safe_pr_auc_macro(y_true: np.ndarray, proba: np.ndarray) -> float:
 
 
 def stored_matrices(metrics: dict) -> list[tuple[str, list, list]]:
+    """Return ``(prefix, matrix, class_names)`` for each stored confusion matrix."""
     class_names = metrics.get("class_names") or []
     if not class_names:
         return []
@@ -153,6 +172,10 @@ def stored_matrices(metrics: dict) -> list[tuple[str, list, list]]:
 
 
 def derived_class_metrics(metrics: dict) -> dict[str, float]:
+    """Derive per-class metrics, aggregates and gaps from confusion matrices.
+
+    Generalization gaps are train minus test, for raw and post-hoc test metrics.
+    """
     derived: dict[str, float] = {}
     for prefix, matrix, class_names in stored_matrices(metrics):
         f1, precision, recall = metrics_from_confusion_matrix(matrix)
@@ -177,6 +200,7 @@ def derived_class_metrics(metrics: dict) -> dict[str, float]:
 
 
 def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
+    """Return scalar metric fields; stored values override derived ones."""
     scalars = {
         key: value
         for key, value in metrics.items()
@@ -186,6 +210,7 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
 
 
 def cell_fields(run_dir: Path, record: dict) -> tuple[dict | None, dict]:
+    """Return the metrics and flat fields of a cell; ``(None, {})`` unless it is ok."""
     if record["status"] != "ok":
         return None, {}
     model, train_size = record["model"], int(record["train_size"])
@@ -196,10 +221,30 @@ def cell_fields(run_dir: Path, record: dict) -> tuple[dict | None, dict]:
 
 
 def effective_value(model: str, raw: float, posthoc: float) -> float:
+    """Return the raw value for post-hoc-excluded models, else the post-hoc value."""
     return raw if model in POSTHOC_EXCLUDED_MODELS else posthoc
 
 
 def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
+    """Build the wide metric table, one row per cell.
+
+    Parameters
+    ----------
+    records : list of dict
+        Run status records.
+    run_dir : Path
+        Run directory.
+
+    Returns
+    -------
+    table : DataFrame
+        Identity, status, metric and derived columns, any further scalar fields in sorted order, and a
+        ``<column>_text`` column per memory column; sorted by train size and model.
+
+    Notes
+    -----
+    ``effective_*`` columns hold the metric under the imbalance mechanism each model is evaluated with.
+    """
     loaded = [(record, *cell_fields(run_dir, record)) for record in records]
     extra_columns = sorted({key for _, _, fields in loaded for key in fields} - set(TABLE_COLUMNS))
 
@@ -226,6 +271,7 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
 
 
 def confusion_entries(metrics: dict) -> dict[str, float]:
+    """Flatten the stored confusion matrices into named counts."""
     entries: dict[str, float] = {}
     for prefix, matrix, class_names in stored_matrices(metrics):
         for true_index, matrix_row in enumerate(matrix):
@@ -238,6 +284,10 @@ def confusion_entries(metrics: dict) -> dict[str, float]:
 
 
 def build_long_table(metric_table: pd.DataFrame, run_dir: Path) -> pd.DataFrame:
+    """Build the long table with one row per cell and metric.
+
+    Numeric columns of ``metric_table`` and all confusion counts become rows; string columns are left out.
+    """
     per_cell: list[tuple[dict[str, Any], dict[str, float]]] = []
     for _, table_row in metric_table.iterrows():
         model, train_size, status = table_row["model"], int(table_row["train_size"]), table_row["status"]
@@ -269,10 +319,12 @@ def build_long_table(metric_table: pd.DataFrame, run_dir: Path) -> pd.DataFrame:
 
 
 def status_counts(metric_table: pd.DataFrame) -> dict[str, int]:
+    """Count cells per status."""
     return {str(k): int(v) for k, v in metric_table["status"].value_counts().items()}
 
 
 def best_model_per_size(metric_table: pd.DataFrame, metric: str = BEST_MODEL_METRIC) -> dict[int, str | None]:
+    """Return the best ok model per train size by a metric; None if unscored."""
     best: dict[int, str | None] = {}
     for size, group in metric_table.groupby("train_size"):
         ok = group[group["status"] == "ok"]
@@ -284,12 +336,14 @@ def best_model_per_size(metric_table: pd.DataFrame, metric: str = BEST_MODEL_MET
 
 
 def format_memory(value: float | None) -> str | None:
+    """Format megabytes as an MB or GB string; None for missing values."""
     if pd.isna(value):
         return None
     return f"{value / MB_PER_GB:.1f} GB" if value >= MB_PER_GB else f"{value:.0f} MB"
 
 
 def build_summary(metric_table: pd.DataFrame) -> dict:
+    """Return run-level status counts, best models per size and coverage."""
     effective_best = best_model_per_size(metric_table, EFFECTIVE_BALANCED_ACCURACY_COLUMN)
     return {
         "generated_at": now_iso(),
