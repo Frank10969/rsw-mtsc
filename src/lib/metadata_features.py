@@ -1,3 +1,5 @@
+"""Tabular metadata features fitted on train and applied to other splits."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -18,6 +20,11 @@ def is_metadata_column(
     exclude_columns: set[str],
     exclude_keywords: list[str],
 ) -> bool:
+    """Return True for a scalar, non-datetime column that is not excluded.
+
+    Keywords match case-insensitively as substrings. The first row decides
+    whether a column holds arrays or timestamps.
+    """
     if column in exclude_columns:
         return False
     col_upper = column.upper()
@@ -35,6 +42,33 @@ def fit_metadata_features(
     config: dict[str, Any] | ModelConfig | None = None,
     native_category_columns: list[str] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Select and encode metadata columns on the training frame.
+
+    Object and category columns are one-hot encoded with the first level dropped,
+    except ``native_category_columns``, which become pandas categoricals with the
+    levels seen in training. Numeric NaNs become 0.
+
+    Parameters
+    ----------
+    df_train : DataFrame
+        Training rows.
+    target_column : str
+        Label column, always excluded.
+    channel_columns : list of str
+        Signal columns, always excluded.
+    config : dict or ModelConfig, default=None
+        Source of ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``;
+        None reads them with ``metadata_exclusions()``.
+    native_category_columns : list of str, default=None
+        Categorical columns kept as categoricals for models with native support.
+
+    Returns
+    -------
+    df_meta : DataFrame
+        Encoded training features.
+    fit_state : dict
+        Columns and levels for ``transform_metadata_features``.
+    """
     exclude_columns = set(ALWAYS_EXCLUDED_COLUMNS) | {target_column}
     exclude_keywords: list[str] = []
 
@@ -84,6 +118,11 @@ def fit_metadata_features(
 
 
 def transform_metadata_features(df_test: pd.DataFrame, fit_state: dict[str, Any]) -> pd.DataFrame:
+    """Encode ``df_test`` with the columns and levels fixed in ``fit_state``.
+
+    Dummy columns absent from ``df_test`` are added as 0 and unseen ones dropped,
+    so the output columns match the training output.
+    """
     df_meta = df_test[fit_state["metadata_cols"]].copy()
     for column, levels in fit_state.get("category_levels", {}).items():
         df_meta[column] = pd.Categorical(df_meta[column], categories=levels)

@@ -1,3 +1,5 @@
+"""Post-hoc calibration and prior shift of classifier probabilities."""
+
 from __future__ import annotations
 
 from lib.imbalance.pipeline import (

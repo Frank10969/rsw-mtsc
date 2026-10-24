@@ -1,3 +1,5 @@
+"""Shared column names, split defaults, unit factors and callback settings."""
+
 from __future__ import annotations
 
 DEFECT_CLASS_COLUMN = "defect_class"

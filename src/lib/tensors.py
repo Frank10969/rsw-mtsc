@@ -1,3 +1,5 @@
+"""Conversion of signal columns to 3-D arrays and per-series scaling."""
+
 from __future__ import annotations
 
 from typing import Any, cast
@@ -14,6 +16,11 @@ logger = get_logger(__name__)
 
 
 def normalize_series(series: NDArray[Any], norm_type: str | None) -> NDArray[Any]:
+    """Scale one series by ``norm_type``.
+
+    ``"z-norm"`` and ``"min-max"`` are supported; any other value returns
+    ``series`` unchanged.
+    """
     if norm_type == "z-norm":
         return cast("NDArray[Any]", apply_znorm_to_series(series))
     if norm_type == "min-max":
@@ -22,6 +29,7 @@ def normalize_series(series: NDArray[Any], norm_type: str | None) -> NDArray[Any
 
 
 def pad_or_truncate(series: NDArray[Any], target_len: int) -> NDArray[Any]:
+    """Zero-pad at the end or truncate a 1-D series to ``target_len``."""
     current_len = len(series)
     if current_len == target_len:
         return series
@@ -38,6 +46,28 @@ def build_tensor(
     target_len: int,
     apply_znorm: bool = True,
 ) -> NDArray[Any]:
+    """Stack signal columns into a float32 array.
+
+    Parameters
+    ----------
+    df : DataFrame
+        One row per sample; each channel cell holds a 1-D series.
+    channel_columns : list of str
+        Columns in channel order.
+    target_len : int
+        Required series length.
+    apply_znorm : bool, default=True
+        Z-normalize each series on its own.
+
+    Returns
+    -------
+    ndarray of shape (n_samples, n_channels, target_len)
+
+    Raises
+    ------
+    ValueError
+        If a series length differs from ``target_len``.
+    """
     n_samples = len(df)
     X = np.zeros((n_samples, len(channel_columns), target_len), dtype=np.float32)
     for ch_idx, channel in enumerate(channel_columns):
@@ -53,6 +83,12 @@ def build_tensor(
 
 
 def convert_to_3d_array(df: pd.DataFrame, feature_columns: list[str], norm_type: str | None = None) -> NDArray[Any]:
+    """Stack signal columns into a float32 3-D array with optional scaling.
+
+    The first series of ``feature_columns[0]`` sets the length; other series are
+    zero-padded or truncated to it. ``norm_type`` is passed to
+    ``normalize_series``.
+    """
     n_samples = len(df)
     n_channels = len(feature_columns)
     n_timepoints = len(df[feature_columns[0]].iloc[0])
@@ -68,12 +104,17 @@ def convert_to_3d_array(df: pd.DataFrame, feature_columns: list[str], norm_type:
 
 
 def validate_and_convert_series(series_data: NDArray[Any] | list[Any]) -> NDArray[np.float64] | None:
+    """Return the series as a float array, or None if empty or not array-like."""
     if not isinstance(series_data, (list, np.ndarray)) or len(series_data) == 0:
         return None
     return np.array(series_data, dtype=float)
 
 
 def apply_znorm_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any] | list[Any]:
+    """Z-normalize one series.
+
+    Constant series become zeros; empty or non-array input is returned unchanged.
+    """
     series_array = validate_and_convert_series(series_data)
     if series_array is None:
         return series_data
@@ -83,6 +124,10 @@ def apply_znorm_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any]
 
 
 def apply_minmax_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any] | list[Any]:
+    """Scale one series to [0, 1].
+
+    Constant series become zeros; empty or non-array input is returned unchanged.
+    """
     series_array = validate_and_convert_series(series_data)
     if series_array is None:
         return series_data
@@ -94,11 +139,24 @@ def apply_minmax_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any
 
 
 class TimeSeriesScaler:
+    """Standardize each channel with statistics pooled over samples and time.
+
+    Input arrays have shape (n_samples, n_channels, n_timepoints).
+
+    Attributes
+    ----------
+    scalers : list of StandardScaler or None
+        One scaler per channel; None before ``fit``.
+    n_channels : int or None
+        Number of channels seen in ``fit``.
+    """
+
     def __init__(self) -> None:
         self.scalers: list[StandardScaler] | None = None
         self.n_channels: int | None = None
 
     def fit(self, X: NDArray[Any]) -> TimeSeriesScaler:
+        """Fit one ``StandardScaler`` per channel."""
         self.n_channels = X.shape[1]
         self.scalers = []
 
@@ -111,6 +169,7 @@ class TimeSeriesScaler:
         return self
 
     def transform(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return the scaled array as float32."""
         if self.scalers is None or self.n_channels is None:
             raise ValueError("Scaler not fitted. Call fit() first.")
 
@@ -125,4 +184,5 @@ class TimeSeriesScaler:
         return X_scaled
 
     def fit_transform(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Fit on ``X`` and return it scaled."""
         return self.fit(X).transform(X)

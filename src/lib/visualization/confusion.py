@@ -1,3 +1,5 @@
+"""Confusion matrix heatmaps."""
+
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -16,6 +18,22 @@ def plot_confusion_matrix(
     title_suffix: str = "",
     save_path: str | None = None,
 ) -> None:
+    """Plot absolute and row-normalized confusion matrices side by side.
+
+    Parameters
+    ----------
+    y_test : ndarray of shape (n_samples,)
+        True labels.
+    y_pred : ndarray of shape (n_samples,)
+        Predicted labels.
+    class_names : list of str
+        Tick labels, one per label in the sorted union of ``y_test`` and
+        ``y_pred``.
+    title_suffix : str, default=""
+        Appended to both panel titles.
+    save_path : str, default=None
+        Output file; None shows the figure instead.
+    """
     cm = confusion_matrix(y_test, y_pred)
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))

@@ -1,3 +1,5 @@
+"""TensorFlow GPU setup and compatibility patches for Keras and aeon."""
+
 import functools
 import os
 import time
@@ -13,6 +15,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 
 def setup_blackwell_env() -> None:
+    """Point XLA and PATH at the pip-installed CUDA ``ptxas`` if present."""
     try:
         import nvidia.cuda_nvcc as nvcc
 
@@ -29,6 +32,7 @@ def setup_blackwell_env() -> None:
 
 
 def patch_cast_for_blackwell() -> None:
+    """Make ``tf.cast`` retry on the CPU when the GPU kernel fails."""
     import tensorflow as tf
 
     original_cast = tf.cast
@@ -44,6 +48,7 @@ def patch_cast_for_blackwell() -> None:
 
 
 def patch_tfkeras_randint() -> None:
+    """Cast ``random.Random.randint`` bounds to int for callers passing floats."""
     import random
 
     orig_randint = random.Random.randint
@@ -55,6 +60,7 @@ def patch_tfkeras_randint() -> None:
 
 
 def patch_aeon_seed_cast() -> None:
+    """Cast seeds to int in ``tf.keras.utils.set_random_seed``; idempotent."""
     import tensorflow as tf
 
     if getattr(tf.keras.utils.set_random_seed, "rsw_int_cast", False):
@@ -69,6 +75,10 @@ def patch_aeon_seed_cast() -> None:
 
 
 def patch_aeon_fit_retry(classifier_cls: Any) -> None:
+    """Retry ``classifier_cls._fit`` once after an OSError; idempotent.
+
+    Before the retry, the classifier's ``file_path`` directory is recreated.
+    """
     if getattr(classifier_cls, "rsw_patched", False):
         return
     original_fit = classifier_cls._fit
@@ -87,6 +97,19 @@ def patch_aeon_fit_retry(classifier_cls: Any) -> None:
 
 
 def configure_gpu(config: dict[str, Any]) -> None:
+    """Configure TensorFlow devices, mixed precision and XLA.
+
+    Also binds ``tf.keras`` to standalone Keras when installed and applies
+    ``setup_blackwell_env`` and ``patch_tfkeras_randint``.
+
+    Parameters
+    ----------
+    config : dict
+        ``USE_GPU`` (default True; False hides all GPUs), ``GPU_MEMORY_GROWTH``
+        (default True), ``MIXED_PRECISION_POLICY`` (Keras policy name, applied if
+        set), ``MIXED_PRECISION`` (default False; True without a policy name
+        selects ``mixed_float16``) and ``USE_XLA`` (default False).
+    """
     setup_blackwell_env()
 
     import tensorflow as tf
@@ -117,6 +140,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
             for gpu in gpus:
                 details = tf.config.experimental.get_device_details(gpu)
                 cc = details.get("compute_capability", (0, 0))
+                # Compute capability 12 (Blackwell): some cast kernels fail on the GPU
                 if cc[0] >= 12:
                     patch_cast_for_blackwell()
                     logger.info(f"Blackwell GPU detected (CC {cc[0]}.{cc[1]}). Cast CPU-fallback enabled.")

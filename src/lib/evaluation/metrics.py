@@ -1,3 +1,5 @@
+"""Classification, calibration and confusion matrix metrics."""
+
 from __future__ import annotations
 
 from typing import Any, cast
@@ -25,6 +27,7 @@ def safe_roc_auc(
     multi_class: str,
     average: str,
 ) -> float:
+    """Return ``roc_auc_score``, or NaN when sklearn cannot compute it."""
     try:
         return cast("float", roc_auc_score(y_true, y_proba, multi_class=multi_class, average=average))
     except (ValueError, TypeError) as exc:
@@ -37,6 +40,23 @@ def calculate_metrics(
     y_pred: NDArray[Any],
     y_proba: NDArray[Any] | None = None,
 ) -> dict[str, float]:
+    """Return accuracy, F1, precision, recall and ROC AUC scores.
+
+    Parameters
+    ----------
+    y_test : ndarray of shape (n_samples,)
+        True labels.
+    y_pred : ndarray of shape (n_samples,)
+        Predicted labels.
+    y_proba : ndarray of shape (n_samples, n_classes), default=None
+        Class probabilities. None sets the ROC AUC entries to NaN.
+
+    Returns
+    -------
+    dict of str to float
+        Accuracy, macro and weighted F1, precision and recall, and
+        ``roc_auc_macro``, ``roc_auc_weighted`` (one-vs-rest) and ``roc_auc_ovo``.
+    """
     metrics = {}
 
     metrics["accuracy"] = accuracy_score(y_test, y_pred)
@@ -60,6 +80,29 @@ def calculate_metrics(
 
 
 def classwise_ece(y_true: NDArray[Any], y_proba: NDArray[Any], n_bins: int = CALIBRATION_ECE_BINS_DEFAULT) -> float:
+    """Return the class-wise expected calibration error.
+
+    Each class is scored one-vs-rest with ``n_bins`` equal-width confidence bins;
+    the result is the unweighted mean over classes.
+
+    Parameters
+    ----------
+    y_true : ndarray of shape (n_samples,)
+        Integer labels in ``range(n_classes)``.
+    y_proba : ndarray of shape (n_samples, n_classes)
+        Predicted probabilities.
+    n_bins : int, default=CALIBRATION_ECE_BINS_DEFAULT
+        Number of bins on [0, 1].
+
+    Returns
+    -------
+    float
+
+    References
+    ----------
+    Kull et al., "Beyond temperature scaling: Obtaining well-calibrated multiclass
+    probabilities with Dirichlet calibration", NeurIPS 2019.
+    """
     y_true = np.asarray(y_true)
     y_proba = np.asarray(y_proba, dtype=float)
     if y_proba.ndim != 2:
@@ -86,6 +129,22 @@ def classwise_ece(y_true: NDArray[Any], y_proba: NDArray[Any], n_bins: int = CAL
 
 
 def class_averaged_brier(y_true: NDArray[Any], y_proba: NDArray[Any]) -> float:
+    """Return the Brier score averaged over classes.
+
+    The squared error to the one-hot target is averaged over samples per class,
+    then over classes.
+
+    Parameters
+    ----------
+    y_true : ndarray of shape (n_samples,)
+        Integer labels in ``range(n_classes)``.
+    y_proba : ndarray of shape (n_samples, n_classes)
+        Predicted probabilities.
+
+    Returns
+    -------
+    float
+    """
     y_true = np.asarray(y_true)
     y_proba = np.asarray(y_proba, dtype=float)
     if y_proba.ndim != 2:
@@ -102,6 +161,18 @@ def class_averaged_brier(y_true: NDArray[Any], y_proba: NDArray[Any]) -> float:
 def metrics_from_confusion_matrix(
     cm: ArrayLike,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Return per-class F1, precision and recall from a confusion matrix.
+
+    Parameters
+    ----------
+    cm : array-like of shape (n_classes, n_classes)
+        Rows are true classes, columns predicted classes.
+
+    Returns
+    -------
+    f1, precision, recall : ndarray of shape (n_classes,)
+        Ratios with a zero denominator are 0.
+    """
     matrix = np.asarray(cm, dtype=float)
     true_positive = np.diag(matrix)
     with np.errstate(invalid="ignore"):
@@ -112,6 +183,20 @@ def metrics_from_confusion_matrix(
 
 
 def aggregate_metrics_from_confusion_matrix(cm: ArrayLike) -> dict[str, float]:
+    """Return aggregate scores computed from a confusion matrix.
+
+    Parameters
+    ----------
+    cm : array-like of shape (n_classes, n_classes)
+        Rows are true classes, columns predicted classes.
+
+    Returns
+    -------
+    dict of str to float
+        Accuracy, balanced accuracy and worst-class recall over classes with
+        support, macro and weighted F1, macro precision, multiclass MCC and the
+        number of predicted classes. Undefined scores are 0.
+    """
     matrix = np.asarray(cm, dtype=float)
     f1, precision, recall = metrics_from_confusion_matrix(matrix)
     support = matrix.sum(axis=1)
@@ -119,6 +204,7 @@ def aggregate_metrics_from_confusion_matrix(cm: ArrayLike) -> dict[str, float]:
     total = matrix.sum()
     present = support > 0
 
+    # Multiclass MCC (Gorodkin, 2004)
     covariance = np.trace(matrix) * total - support @ predicted
     spread = np.sqrt((total**2 - predicted @ predicted) * (total**2 - support @ support))
 
@@ -135,6 +221,23 @@ def aggregate_metrics_from_confusion_matrix(cm: ArrayLike) -> dict[str, float]:
 
 
 def metric_record(name: str, matrix: NDArray[Any], classes: list[str]) -> dict[str, Any]:
+    """Return a JSON-ready record of aggregate and per-class metrics.
+
+    Parameters
+    ----------
+    name : str
+        Label stored under ``reference``.
+    matrix : ndarray of shape (n_classes, n_classes)
+        Confusion matrix, rows true and columns predicted.
+    classes : list of str
+        Class names in matrix order.
+
+    Returns
+    -------
+    dict
+        Keys ``reference``, ``n_test``, ``class_names``, ``metrics``,
+        ``per_defect_group`` and ``confusion_matrix``.
+    """
     f1, precision, recall = metrics_from_confusion_matrix(matrix)
     return {
         "reference": name,
