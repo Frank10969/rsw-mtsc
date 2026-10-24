@@ -65,45 +65,20 @@ logger = get_logger(__name__)
 POSTHOC_ERROR_MAXLEN = 500
 
 
-def build_minirocket(seed: int, train_size: int) -> Any:
-    """Build the MiniRocket estimator."""
-    return make_estimator("minirocket", seed)
-
-
 def build_quant(seed: int, train_size: int) -> Any:
     """Build the GPU QUANT estimator with batched pasting."""
     return make_estimator("quant", seed, use_gpu=True, pasting_batch_rows=QUANT_PASTING_BATCH_ROWS)
 
 
-def build_litemv_cell(seed: int, train_size: int) -> Any:
-    """Build the LITEMV network."""
-    return build_litemv(seed)
-
-
-def build_fcnn_cell(seed: int, train_size: int) -> Any:
-    """Build the FCNN network."""
-    return build_fcnn(seed)
-
-
-def build_majority_baseline(seed: int, train_size: int) -> DummyClassifier:
-    """Build the majority-class baseline."""
-    return DummyClassifier(strategy="most_frequent")
-
-
-def build_point_baseline(seed: int, train_size: int, context: CellContext) -> PointMajorityCellEstimator:
-    """Build the point-majority baseline on the cell context."""
-    return PointMajorityCellEstimator(context)
-
-
 MODEL_BUILDERS: dict[str, Callable[..., Any]] = {
-    "minirocket": build_minirocket,
+    "minirocket": lambda seed, train_size: make_estimator("minirocket", seed),
     "quant": build_quant,
-    "litemv": build_litemv_cell,
-    "fcnn": build_fcnn_cell,
+    "litemv": lambda seed, train_size: build_litemv(seed),
+    "fcnn": lambda seed, train_size: build_fcnn(seed),
     "tabpfn_icl": build_tabpfn_icl,
     "hybrid": build_hybrid,
-    "baseline_majority": build_majority_baseline,
-    "baseline_point": build_point_baseline,
+    "baseline_majority": lambda seed, train_size: DummyClassifier(strategy="most_frequent"),
+    "baseline_point": lambda seed, train_size, context: PointMajorityCellEstimator(context),
 }
 
 
