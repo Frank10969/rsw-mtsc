@@ -118,6 +118,31 @@ def load_cell_metrics(run_dir: Path, model: str, train_size: int) -> dict | None
     return read_json(path)
 
 
+def soft_metrics_of_state(prefix: str, y_test: np.ndarray, proba: np.ndarray) -> dict[str, float]:
+    """Return ROC AUC, PR AUC, classwise ECE and Brier of one state.
+
+    Parameters
+    ----------
+    prefix : {"", "ccv_", "posthoc_"}
+        Key prefix of the probability state.
+    y_test : ndarray of shape (n_samples,)
+        Encoded test labels.
+    proba : ndarray of shape (n_samples, n_classes)
+        Test probabilities, columns in label-code order.
+
+    Returns
+    -------
+    soft : dict of str to float
+        Macro ROC AUC, macro PR AUC, classwise ECE and Brier score, keys prefixed with ``prefix``.
+    """
+    return {
+        f"{prefix}test_roc_auc_macro": safe_roc_auc(y_test, proba, "ovr", "macro"),
+        f"{prefix}test_pr_auc_macro": safe_pr_auc_macro(y_test, proba),
+        f"{prefix}test_classwise_ece": float(classwise_ece(y_test, proba)),
+        f"{prefix}test_brier": float(class_averaged_brier(y_test, proba)),
+    }
+
+
 def derived_soft_metrics(run_dir: Path, model: str, train_size: int) -> dict[str, float]:
     """Compute probability-based test metrics from the stored arrays of a cell.
 
@@ -136,13 +161,8 @@ def derived_soft_metrics(run_dir: Path, model: str, train_size: int) -> dict[str
                 return {}
             y_test = data["y_test"]
             for prefix, key in PROBABILITY_STATES:
-                if key not in data:
-                    continue
-                proba = data[key]
-                soft[f"{prefix}test_roc_auc_macro"] = safe_roc_auc(y_test, proba, "ovr", "macro")
-                soft[f"{prefix}test_pr_auc_macro"] = safe_pr_auc_macro(y_test, proba)
-                soft[f"{prefix}test_classwise_ece"] = float(classwise_ece(y_test, proba))
-                soft[f"{prefix}test_brier"] = float(class_averaged_brier(y_test, proba))
+                if key in data:
+                    soft.update(soft_metrics_of_state(prefix, y_test, data[key]))
     except (OSError, ValueError) as exc:
         logger.warning("cell %s@%d: soft metrics unavailable (%s)", model, train_size, exc)
         return {}
