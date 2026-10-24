@@ -198,7 +198,7 @@ class MonsterRidgeClassifier:
     References
     ----------
     Dempster, A., et al. (2025). MONSTER: Monash Scalable Time Series Evaluation
-    Repository. arXiv preprint.
+    Repository.
     """
 
     def __init__(
