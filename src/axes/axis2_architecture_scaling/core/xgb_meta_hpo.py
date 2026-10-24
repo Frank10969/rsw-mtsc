@@ -12,6 +12,7 @@ from sklearn.model_selection import ParameterGrid
 from axes.axis2_architecture_scaling.core.cell_layout import load_train_meta_rows
 from axes.axis2_architecture_scaling.core.hybrid_cell import build_xgb_meta_estimator
 from lib import paths
+from lib.constants import JSON_INDENT
 from lib.logging_setup import get_logger
 from lib.splits.axis2.subsample_creation import load_axis2_subsample
 from lib.splits.axis2.val_creation import load_axis2_val
@@ -78,6 +79,6 @@ def run_hpo(
     best = scores.loc[[scores[SCORE_COLUMN].idxmax()], list(grid)].to_dict("records")[0]
     out_dir.mkdir(parents=True, exist_ok=True)
     scores.to_csv(out_dir / GRID_SCORES_FILE, index=False)
-    (out_dir / BEST_PARAMS_FILE).write_text(json.dumps(best, indent=2), encoding="utf-8")
+    (out_dir / BEST_PARAMS_FILE).write_text(json.dumps(best, indent=JSON_INDENT), encoding="utf-8")
     logger.info("best %s=%.4f %s", SCORE_COLUMN, scores[SCORE_COLUMN].max(), best)
     return best
