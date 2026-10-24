@@ -79,7 +79,7 @@ def create_axis2_val(
 ) -> dict:
     output_dir = Path(output_dir)
     vdir = val_dir(output_dir)
-    classes_raw = [str(c) for c in split_meta["classes_raw"]]
+    classes_raw = [str(raw_class) for raw_class in split_meta["classes_raw"]]
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
@@ -89,8 +89,8 @@ def create_axis2_val(
     remaining_local = np.nonzero(pool_mask)[0]
     npz_path = vdir / VAL_FILE
     if npz_path.exists():
-        with np.load(npz_path) as d:
-            val_local = d["local_indices"]
+        with np.load(npz_path) as archive:
+            val_local = archive["local_indices"]
         logger.info("External validation set exists at %s; not overwriting (n=%d frozen)", npz_path, len(val_local))
     else:
         val_local = proportional_subsample(remaining_local, y_train, val_size, seed)
@@ -129,13 +129,13 @@ def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarr
             f"Axis 2 external validation set not found at {path}. Create it first: "
             "python -m lib.splits.axis2.val_creation"
         )
-    with np.load(path) as d:
-        return d["X"], d["y"], d["point"].astype(str), d["local_indices"]
+    with np.load(path) as archive:
+        return archive["X"], archive["y"], archive["point"].astype(str), archive["local_indices"]
 
 
 def load_frozen_train(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    with np.load(Path(split_dir) / SPLIT_TRAIN_FILE) as d:
-        return d["X"], d["y"], d["point"].astype(str)
+    with np.load(Path(split_dir) / SPLIT_TRAIN_FILE) as archive:
+        return archive["X"], archive["y"], archive["point"].astype(str)
 
 
 def load_val_indices(output_dir: Path) -> np.ndarray:
@@ -145,8 +145,8 @@ def load_val_indices(output_dir: Path) -> np.ndarray:
             f"Axis 2 external validation set not found at {path}. Create it first: "
             "python -m lib.splits.axis2.val_creation"
         )
-    with np.load(path) as d:
-        return d["local_indices"]
+    with np.load(path) as archive:
+        return archive["local_indices"]
 
 
 def main(argv: list[str] | None = None) -> None:

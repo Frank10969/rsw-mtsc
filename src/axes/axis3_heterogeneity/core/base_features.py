@@ -206,6 +206,6 @@ def assert_shared_feature_space(
 
 
 def assert_numeric_frame(features: pd.DataFrame, label: str) -> None:
-    offenders = [str(col) for col in features.columns if not pd.api.types.is_numeric_dtype(features[col])]
+    offenders = [str(column) for column in features.columns if not pd.api.types.is_numeric_dtype(features[column])]
     if offenders:
         raise AssertionError(f"{label}: {len(offenders)} non-numeric columns after encoding: {offenders[:5]}")

@@ -10,6 +10,8 @@ from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+METRICS_FILE = "metrics.json"
+
 
 def write_text_atomic(path: str | Path, text: str) -> None:
     path = Path(path)
@@ -20,6 +22,10 @@ def write_text_atomic(path: str | Path, text: str) -> None:
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def write_metrics(out_dir: Path, record: dict[str, Any]) -> None:
+    write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=2))
 
 
 def serialize(obj: object) -> object:

@@ -30,11 +30,13 @@ def get_metadata_features_for_tabpfn(
 
     exclude_columns.update(channel_columns)
 
-    metadata_cols = [col for col in df.columns if is_metadata_column(col, df, exclude_columns, exclude_keywords)]
+    metadata_cols = [
+        column for column in df.columns if is_metadata_column(column, df, exclude_columns, exclude_keywords)
+    ]
     df_meta = df[metadata_cols].copy()
 
     cat_cols = df_meta.select_dtypes(include=["object", "category"]).columns
-    for col in cat_cols:
-        df_meta[col] = df_meta[col].astype("category")
+    for column in cat_cols:
+        df_meta[column] = df_meta[column].astype("category")
 
     return df_meta

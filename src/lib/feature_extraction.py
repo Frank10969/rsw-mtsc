@@ -41,12 +41,12 @@ def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> 
 
     n_channels = sample_channels.shape[0]
     row = np.zeros(n_channels * N_CATCH22_FEATURES)
-    for c in range(n_channels):
-        ts = np.nan_to_num(sample_channels[c], nan=0.0, posinf=0.0, neginf=0.0)
+    for channel in range(n_channels):
+        ts = np.nan_to_num(sample_channels[channel], nan=0.0, posinf=0.0, neginf=0.0)
         try:
             result = catch22_all(ts.tolist())
             feat_values = result["values"]
-            row[c * N_CATCH22_FEATURES : (c + 1) * N_CATCH22_FEATURES] = [
+            row[channel * N_CATCH22_FEATURES : (channel + 1) * N_CATCH22_FEATURES] = [
                 0.0 if np.isnan(v) or np.isinf(v) else v for v in feat_values
             ]
         except Exception:

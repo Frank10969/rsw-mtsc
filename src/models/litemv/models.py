@@ -114,13 +114,13 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
 
     interval = config.CHECKPOINT_EVERY_N_EPOCHS
     if interval > 0:
-        ckpt_dir = config.CHECKPOINT_DIR
-        os.makedirs(ckpt_dir, exist_ok=True)
+        checkpoint_dir = config.CHECKPOINT_DIR
+        os.makedirs(checkpoint_dir, exist_ok=True)
 
         class EpochCheckpoint(tf.keras.callbacks.Callback):  # type: ignore[misc]
             def on_epoch_end(self, epoch: int, logs: dict[str, Any] | None = None) -> None:
                 if (epoch + 1) % interval == 0:
-                    self.model.save(os.path.join(ckpt_dir, f"ckpt_epoch_{epoch + 1:03d}.keras"))
+                    self.model.save(os.path.join(checkpoint_dir, f"ckpt_epoch_{epoch + 1:03d}.keras"))
 
         callbacks.append(EpochCheckpoint())
 

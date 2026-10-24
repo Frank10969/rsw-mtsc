@@ -48,10 +48,10 @@ def load_pooled_population(
 
     point_col = resolve_point_column(frame)
     required = [TARGET_COLUMN, point_col, *CHANNEL_COLUMNS]
-    missing = [c for c in required if c not in frame.columns]
+    missing = [column for column in required if column not in frame.columns]
     if missing:
         raise ValueError(f"Merged DataFrame missing required columns: {missing}")
-    meta_cols = [c for c in frame.columns if c not in CHANNEL_COLUMNS]
+    meta_cols = [column for column in frame.columns if column not in CHANNEL_COLUMNS]
     frame = frame[[*meta_cols, *CHANNEL_COLUMNS]].reset_index(drop=True)
     gc.collect()
     log_rss(f"after keep {len(meta_cols)} meta + {len(CHANNEL_COLUMNS)} channel cols")
@@ -69,7 +69,7 @@ def load_pooled_population(
         memmap_dir = spill_root()
     memmap_path = Path(memmap_dir) / f"axis1_X_{os.getpid()}.dat"
 
-    pre_pad = {col: int(TIMESERIES_PADDING.get(col, {}).get("pre", 0)) for col in CHANNEL_COLUMNS}
+    pre_pad = {channel: int(TIMESERIES_PADDING.get(channel, {}).get("pre", 0)) for channel in CHANNEL_COLUMNS}
     X = materialize_channels(frame, CHANNEL_COLUMNS, target_length, pre_pad, memmap_path)
     gc.collect()
     malloc_trim()

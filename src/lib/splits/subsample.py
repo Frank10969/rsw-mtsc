@@ -8,7 +8,6 @@ from numpy.typing import NDArray
 
 from lib.logging_setup import get_logger
 from lib.splits.frozen import compute_priors
-from lib.splits.split_bundle import SplitBundle
 
 logger = get_logger(__name__)
 
@@ -55,23 +54,3 @@ def log_prior_match(y_full_train: NDArray[Any], y_sub: NDArray[Any]) -> None:
     sub = compute_priors(y_sub)
     for cls in sorted(full):
         logger.info("  class %s: train_prior=%.4f sub_prior=%.4f", cls, full[cls], sub.get(cls, 0.0))
-
-
-def draw_and_save_subsample(bundle: SplitBundle, train_size: int, seed: int, subsample_dir: Path) -> NDArray[Any]:
-    local_train_idx = np.arange(len(bundle.y_train))
-    sub_local = proportional_subsample(local_train_idx, bundle.y_train, train_size, seed)
-    logger.info(
-        "Train subsample: %d of %d train welds (size target %d)", len(sub_local), len(bundle.y_train), train_size
-    )
-    log_prior_match(bundle.y_train, bundle.y_train[sub_local])
-
-    subsample_path = subsample_dir / SUBSAMPLE_FILE
-    if not subsample_path.exists():
-        save_subsample_npz(
-            bundle.X_train[sub_local],
-            bundle.y_train[sub_local],
-            bundle.point_train[sub_local],
-            sub_local,
-            subsample_path,
-        )
-    return sub_local

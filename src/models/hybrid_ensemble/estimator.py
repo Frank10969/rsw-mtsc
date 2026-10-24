@@ -29,7 +29,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         return False
 
     def resolve_base_learners(self) -> list[tuple[str, Any]]:
-        return [(name, est) for name, est in self.base_learners]
+        return [(name, estimator) for name, estimator in self.base_learners]
 
     def fit(
         self,

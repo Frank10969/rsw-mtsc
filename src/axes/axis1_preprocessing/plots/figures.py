@@ -40,8 +40,8 @@ def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None
         ax.set_xticks(x)
         ax.set_xticklabels(pipelines, rotation=30, ha="right")
         ax.set_title(label, fontweight="bold")
-        for xi, value in zip(x, values):
-            ax.text(xi, value, f"{value:.3f}", ha="center", va="bottom", fontsize=8)
+        for position, value in zip(x, values):
+            ax.text(position, value, f"{value:.3f}", ha="center", va="bottom", fontsize=8)
     fig.suptitle(f"Preprocessing pipelines x MiniROCKET (train n={train_size})", fontweight="bold")
     finish_plot(fig, str(save_path))
 
@@ -68,7 +68,7 @@ def plot_case_upset(
         return
     pipeline_columns = list(membership.columns)
     frame = membership.copy()
-    frame["true_class"] = [class_names[int(c)] for c in np.asarray(y_test)[membership.index]]
+    frame["true_class"] = [class_names[int(class_code)] for class_code in np.asarray(y_test)[membership.index]]
     upset = UpSet(
         frame.set_index(pipeline_columns),
         sort_by="cardinality",

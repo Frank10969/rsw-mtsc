@@ -3,6 +3,19 @@ import pytest
 from lib import paths
 
 
+def pytest_addoption(parser):
+    parser.addoption("--run-setup", action="store_true", default=False, help="run the readiness checks in tests/setup")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--run-setup"):
+        return
+    skip_setup = pytest.mark.skip(reason="use --run-setup to check the environment")
+    for item in items:
+        if "requires_env" in item.keywords:
+            item.add_marker(skip_setup)
+
+
 @pytest.fixture(autouse=True)
 def isolated_env_file(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "ENV_FILE", tmp_path / ".env")

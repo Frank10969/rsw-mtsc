@@ -30,7 +30,7 @@ def hydra_forward_on_device(
 
     z_parts: list[torch_types.Tensor] = []
     for dilation_index in range(hydra.num_dilations):
-        d = hydra.dilations[dilation_index].item()
+        dilation = hydra.dilations[dilation_index].item()
         p = hydra.paddings[dilation_index].item()
 
         for diff_index in range(hydra.divisor):
@@ -40,7 +40,7 @@ def hydra_forward_on_device(
                 conv_out = F.conv1d(
                     conv_in,
                     weights[dilation_index][diff_index],
-                    dilation=d,
+                    dilation=dilation,
                     padding=p,
                     groups=hydra.h,
                 ).view(n_examples, hydra.h, hydra.k, -1)
@@ -48,7 +48,7 @@ def hydra_forward_on_device(
                 conv_out = F.conv1d(
                     source,
                     weights[dilation_index, diff_index],
-                    dilation=d,
+                    dilation=dilation,
                     padding=p,
                 ).view(n_examples, hydra.h, hydra.k, -1)
 

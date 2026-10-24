@@ -50,19 +50,19 @@ class SplitCreationError(RuntimeError): ...
 
 
 def pad_timeseries(df: pd.DataFrame) -> pd.DataFrame:
-    for col, sides in TIMESERIES_PADDING.items():
-        if col not in df.columns:
-            logger.warning("Padding skipped: column '%s' not present", col)
+    for column, sides in TIMESERIES_PADDING.items():
+        if column not in df.columns:
+            logger.warning("Padding skipped: column '%s' not present", column)
             continue
         pre = sides["pre"]
         post = sides["post"]
         if pre == 0 and post == 0:
-            logger.info("Padded '%s' with 0 zeros (no-op). Length unchanged.", col)
+            logger.info("Padded '%s' with 0 zeros (no-op). Length unchanged.", column)
             continue
-        arr = np.stack([np.asarray(row, dtype=np.float32) for row in df[col].values])
+        arr = np.stack([np.asarray(row, dtype=np.float32) for row in df[column].values])
         padded = np.pad(arr, ((0, 0), (pre, post)))
-        df[col] = list(padded)
-        logger.info("Padded '%s' with pre=%d post=%d zeros. New length: %d", col, pre, post, padded.shape[1])
+        df[column] = list(padded)
+        logger.info("Padded '%s' with pre=%d post=%d zeros. New length: %d", column, pre, post, padded.shape[1])
     return df
 
 
@@ -112,7 +112,7 @@ def apply_factory_filters(
         if on_step is not None:
             on_step(name, frame)
 
-    present_steel_cols = [c for c in STEEL_MATERIAL_TYPE_COLS if c in df.columns]
+    present_steel_cols = [column for column in STEEL_MATERIAL_TYPE_COLS if column in df.columns]
     if not present_steel_cols:
         raise SplitCreationError(
             f"{factory}: none of the steel material_type columns present: {STEEL_MATERIAL_TYPE_COLS}"
@@ -158,8 +158,8 @@ def apply_factory_filters(
         logger.info("%s dropping %d all-NaN columns: %s", factory, len(all_nan_cols), all_nan_cols)
         df = df.drop(columns=all_nan_cols)
 
-    ts_cols = [c for c in TIMESERIES_PADDING if c in df.columns]
-    meta_cols = [c for c in df.columns if c not in ts_cols]
+    ts_cols = [column for column in TIMESERIES_PADDING if column in df.columns]
+    meta_cols = [column for column in df.columns if column not in ts_cols]
     rows_before = len(df)
     df = df.dropna(subset=meta_cols)
     rows_dropped = rows_before - len(df)
@@ -167,8 +167,8 @@ def apply_factory_filters(
         logger.info("%s dropped %d rows with NaN in metadata columns", factory, rows_dropped)
     step("Incomplete metadata", df)
 
-    for col in ts_cols:
-        has_nan = df[col].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
+    for column in ts_cols:
+        has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
         n_bad = int(has_nan.sum())
         if n_bad > 0:
             df = df.loc[~has_nan].copy()
@@ -176,7 +176,7 @@ def apply_factory_filters(
                 "%s dropped %d rows with NaN in timeseries column '%s' (%d remaining)",
                 factory,
                 n_bad,
-                col,
+                column,
                 len(df),
             )
     step("Incomplete signals", df)

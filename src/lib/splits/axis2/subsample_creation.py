@@ -115,7 +115,7 @@ def create_axis2_subsamples(
 ) -> dict:
     output_dir = Path(output_dir)
     subsample_dir = axis2_subsample_dir(output_dir)
-    classes_raw = [str(c) for c in split_meta["classes_raw"]]
+    classes_raw = [str(raw_class) for raw_class in split_meta["classes_raw"]]
     ce_code = classes_raw.index(CRITICAL_ERROR_LABEL)
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
@@ -177,8 +177,8 @@ def load_axis2_subsample(
             f"Axis 2 subsample n={train_size} not found at {path}. Create it first: "
             "python -m lib.splits.axis2.subsample_creation"
         )
-    with np.load(path) as d:
-        return d["X"], d["y"], d["point"].astype(str), d["local_indices"]
+    with np.load(path) as archive:
+        return archive["X"], archive["y"], archive["point"].astype(str), archive["local_indices"]
 
 
 def main(argv: list[str] | None = None) -> None:

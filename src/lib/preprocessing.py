@@ -19,12 +19,12 @@ POST_PHASE_LENGTH = 150
 
 def nan_timeseries_mask(df: pd.DataFrame, channel_columns: list[str]) -> NDArray[np.bool_]:
     nan_mask = np.zeros(len(df), dtype=bool)
-    for col in channel_columns:
-        if col not in df.columns:
+    for column in channel_columns:
+        if column not in df.columns:
             continue
-        for idx, arr in enumerate(df[col].values):
+        for row_index, arr in enumerate(df[column].values):
             if np.any(np.isnan(arr)):
-                nan_mask[idx] = True
+                nan_mask[row_index] = True
     return nan_mask
 
 

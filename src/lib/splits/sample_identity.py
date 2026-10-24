@@ -17,8 +17,8 @@ CONV_LOW_CARBON_COL = "material_type_Conventional Low-Carbon Steels"
 RAW_MATERIAL_COLS = [PHS_COL, AHSS_COL, MILD_COL, IF_COL, *HSLA_COLS]
 
 
-def material_present(df: pd.DataFrame, col: str) -> pd.Series:
-    return df[col].fillna(0) > 0
+def material_present(df: pd.DataFrame, column: str) -> pd.Series:
+    return df[column].fillna(0) > 0
 
 
 def assign_material_group(df: pd.DataFrame) -> pd.Series:

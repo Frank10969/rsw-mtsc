@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from axes.axis2_architecture_scaling.core.cell_layout import load_test_meta_rows, load_train_meta_rows
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
 from lib.feature_extraction import catch22_cache_dir, extract_catch22
 from lib.logging_setup import get_logger
-from lib.splits.split_bundle import SPLIT_TEST_META_FILE, SPLIT_TRAIN_META_FILE
 from models.tabpfn.features import get_metadata_features_for_tabpfn
 
 if TYPE_CHECKING:
@@ -59,34 +59,27 @@ def get_or_extract_catch22(
     return features, names
 
 
-def load_train_meta_rows(split_dir: str | Path, local_indices: np.ndarray) -> pd.DataFrame:
-    meta_train = pd.read_parquet(Path(split_dir) / SPLIT_TRAIN_META_FILE)
-    return meta_train.iloc[local_indices].reset_index(drop=True)
-
-
-def load_test_meta_rows(split_dir: str | Path) -> pd.DataFrame:
-    return pd.read_parquet(Path(split_dir) / SPLIT_TEST_META_FILE)
-
-
 def combine_features(catch22: np.ndarray, catch22_names: list[str], meta_rows: pd.DataFrame) -> pd.DataFrame:
     meta = get_metadata_features_for_tabpfn(meta_rows, TARGET_COLUMN, CHANNEL_COLUMNS, metadata_exclusions(axis2=True))
     return pd.concat([pd.DataFrame(catch22, columns=catch22_names), meta.reset_index(drop=True)], axis=1)
 
 
 def category_levels(features: pd.DataFrame) -> dict[str, list]:
-    return {col: list(series.cat.categories) for col, series in features.select_dtypes(include="category").items()}
+    return {
+        column: list(series.cat.categories) for column, series in features.select_dtypes(include="category").items()
+    }
 
 
 def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list]) -> pd.DataFrame:
     out = features.copy()
-    for col, lv in levels.items():
-        codes = pd.Categorical(out[col], categories=lv).codes.astype("float32")
+    for column, categories in levels.items():
+        codes = pd.Categorical(out[column], categories=categories).codes.astype("float32")
         codes[codes == -1] = np.nan
-        out[col] = codes
-    for col in out.columns:
-        dtype = out[col].dtype
+        out[column] = codes
+    for column in out.columns:
+        dtype = out[column].dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype) and not isinstance(dtype, pd.CategoricalDtype):
-            out[col] = out[col].astype("float64")
+            out[column] = out[column].astype("float64")
     return out
 
 

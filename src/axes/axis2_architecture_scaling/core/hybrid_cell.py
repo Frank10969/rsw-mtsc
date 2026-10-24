@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.utils.class_weight import compute_sample_weight
 
-from axes.axis2_architecture_scaling.core.tabpfn_cell import load_test_meta_rows, load_train_meta_rows
+from axes.axis2_architecture_scaling.core.cell_layout import load_test_meta_rows, load_train_meta_rows
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
 from lib.logging_setup import get_logger
 

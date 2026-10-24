@@ -93,14 +93,18 @@ class PastingQuantClassifier:
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)
         trees_added = 0
-        for i, idx in enumerate(batches):
+        for i, batch_indices in enumerate(batches):
             is_last = i == num_batches - 1
             k = QUANT_N_ESTIMATORS - trees_added if is_last else per_batch
             self.estimator_.n_estimators += k
             trees_added += k
-            x_batch = X[idx]
-            z = self.transformer_.fit_transform(x_batch, y[idx]) if i == 0 else self.transformer_.transform(x_batch)
-            self.estimator_.fit(z, y[idx])
+            x_batch = X[batch_indices]
+            z = (
+                self.transformer_.fit_transform(x_batch, y[batch_indices])
+                if i == 0
+                else self.transformer_.transform(x_batch)
+            )
+            self.estimator_.fit(z, y[batch_indices])
             del z, x_batch
         self.classes_ = self.estimator_.classes_
         return self

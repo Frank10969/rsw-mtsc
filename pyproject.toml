@@ -73,7 +73,6 @@ ignore = ["E501", "E402", "B008", "B023", "B028", "B904", "B905", "B007"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["T20"]
-"tests/test_seeding.py" = ["NPY002"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -133,4 +132,5 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = ["requires_env: checks of .env, data paths, GPU and Docker image; run with --run-setup"]

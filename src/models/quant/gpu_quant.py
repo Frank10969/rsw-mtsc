@@ -45,9 +45,9 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         )
 
         parts: list[Any] = []
-        for idx, fn in enumerate(reps):
+        for rep_index, fn in enumerate(reps):
             Z = fn(X_t)
-            features = [self.find_quantiles_gpu(Z[..., a:b]).squeeze(1) for a, b in self.intervals_[idx]]
+            features = [self.find_quantiles_gpu(Z[..., a:b]).squeeze(1) for a, b in self.intervals_[rep_index]]
             parts.append(torch.cat(features, -1))
             del Z, features
 

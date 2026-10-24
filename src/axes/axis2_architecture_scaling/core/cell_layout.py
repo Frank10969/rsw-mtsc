@@ -4,12 +4,19 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from lib import paths
+from lib.io import METRICS_FILE as METRICS_FILE
 from lib.io import load_npz_members, read_json
-from lib.splits.split_bundle import POOLED_DATASET, SPLIT_META_FILE, SPLIT_TEST_FILE
+from lib.splits.split_bundle import (
+    POOLED_DATASET,
+    SPLIT_META_FILE,
+    SPLIT_TEST_FILE,
+    SPLIT_TEST_META_FILE,
+    SPLIT_TRAIN_META_FILE,
+)
 
-METRICS_FILE = "metrics.json"
 PROBAS_FILE = "probas.npz"
 MODEL_FILE = "model.joblib"
 MODEL_KERAS_FILE = "model.keras"
@@ -40,3 +47,12 @@ def default_run_dir() -> Path:
 def load_run_status(status_path: Path) -> dict:
     data = read_json(status_path, default={})
     return data if isinstance(data, dict) else {}
+
+
+def load_train_meta_rows(split_dir: str | Path, local_indices: np.ndarray) -> pd.DataFrame:
+    meta_train = pd.read_parquet(Path(split_dir) / SPLIT_TRAIN_META_FILE)
+    return meta_train.iloc[local_indices].reset_index(drop=True)
+
+
+def load_test_meta_rows(split_dir: str | Path) -> pd.DataFrame:
+    return pd.read_parquet(Path(split_dir) / SPLIT_TEST_META_FILE)

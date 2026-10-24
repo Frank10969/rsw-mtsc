@@ -100,26 +100,26 @@ def materialize_channels(
     )
     X = np.memmap(memmap_path, dtype=np.float32, mode="w+", shape=(n, n_ch, target_length))
 
-    for i, col in enumerate(channel_columns):
-        if col not in df.columns:
-            raise ValueError(f"Channel column {col!r} missing from DataFrame")
-        col_values = df.pop(col).values
+    for i, column in enumerate(channel_columns):
+        if column not in df.columns:
+            raise ValueError(f"Channel column {column!r} missing from DataFrame")
+        col_values = df.pop(column).values
         gc.collect()
-        log_rss(f"popped {col!r}")
+        log_rss(f"popped {column!r}")
 
-        pre = int(pre_pad_per_col.get(col, 0))
+        pre = int(pre_pad_per_col.get(column, 0))
         for j in range(n):
             a = np.asarray(col_values[j], dtype=np.float32)
             L = a.shape[0]
             if pre + L > target_length:
                 raise RuntimeError(
-                    f"Channel {col!r} row {j}: pre-pad {pre} + length {L} exceeds target {target_length}"
+                    f"Channel {column!r} row {j}: pre-pad {pre} + length {L} exceeds target {target_length}"
                 )
             X[j, i, pre : pre + L] = a
 
         del col_values
         gc.collect()
-        log_rss(f"wrote channel {i} ({col!r}) to X memmap")
+        log_rss(f"wrote channel {i} ({column!r}) to X memmap")
 
     X.flush()
     return X
@@ -147,7 +147,7 @@ def save_split_bundle(split_dir: Path, bundle: SplitBundle, split_meta: dict[str
         bundle.meta_test.to_parquet(split_dir / SPLIT_TEST_META_FILE)
     meta_out = dict(split_meta)
     meta_out["dataset_name"] = bundle.dataset_name
-    meta_out["classes_raw"] = [str(c) for c in bundle.classes_raw]
+    meta_out["classes_raw"] = [str(raw_class) for raw_class in bundle.classes_raw]
     meta_out["bundle_schema_version"] = BUNDLE_SCHEMA_VERSION
     (split_dir / SPLIT_META_FILE).write_text(json.dumps(meta_out, indent=2), encoding="utf-8")
     logger.info("Saved split bundle to %s (train=%d, test=%d)", split_dir, len(bundle.y_train), len(bundle.y_test))
