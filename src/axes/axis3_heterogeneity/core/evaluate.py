@@ -306,6 +306,11 @@ def load_predictions_train(run_dir: Path, frames: dict[str, pd.DataFrame]) -> di
     return frames_train
 
 
+def names_at_level(frames: dict[str, pd.DataFrame], level: str) -> list[str]:
+    """Return the training base ids of ``frames`` at ``level``, in input order."""
+    return [name for name in frames if parse_training_base_id(name).level == level]
+
+
 def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
     """Check that the D-HI train side equals the union of all D-LO train sides.
 
@@ -316,8 +321,8 @@ def assert_bottom_up_train_ids(frames_train: dict[str, pd.DataFrame]) -> None:
     ValueError
         If the sample id sets differ.
     """
-    dlo_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DLO]
-    dhi_names = [name for name in frames_train if parse_training_base_id(name).level == LEVEL_DHI]
+    dlo_names = names_at_level(frames_train, LEVEL_DLO)
+    dhi_names = names_at_level(frames_train, LEVEL_DHI)
     expected_dlo = sum(1 for base in all_bases() if base.level == LEVEL_DLO)
     if not dhi_names or len(dlo_names) < expected_dlo:
         return
@@ -339,13 +344,11 @@ def material_by_sample(frames: dict[str, pd.DataFrame]) -> pd.Series:
     ValueError
         If a sample id appears under several material groups.
     """
-    pairs = [
-        pd.DataFrame(
-            {SAMPLE_ID_COLUMN: frame[SAMPLE_ID_COLUMN], MATERIAL_GROUP_COL: parse_training_base_id(name).material}
-        )
-        for name, frame in frames.items()
-        if parse_training_base_id(name).material is not None
-    ]
+    pairs = []
+    for name, frame in frames.items():
+        base = parse_training_base_id(name)
+        if base.material is not None:
+            pairs.append(pd.DataFrame({SAMPLE_ID_COLUMN: frame[SAMPLE_ID_COLUMN], MATERIAL_GROUP_COL: base.material}))
     if not pairs:
         logger.info("no D-M/D-LO outputs: no material rows")
         return pd.Series(dtype=object, name=MATERIAL_GROUP_COL)
