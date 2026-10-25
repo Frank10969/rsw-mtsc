@@ -106,11 +106,9 @@ RC_PARAMS: dict[Any, Any] = {
 }
 
 # Relative luminance after WCAG 2.2. At 0.179 black and white text have equal contrast on the cell colour.
-# Weights and knee are given in percent.
-PERCENT = 100
-LUMINANCE_WEIGHTS = tuple(weight / PERCENT for weight in (21.26, 71.52, 7.22))
+LUMINANCE_WEIGHTS = (0.2126, 0.7152, 0.0722)
 LUMINANCE_FLIP = 0.179
-SRGB_KNEE = 3.928 / PERCENT
+SRGB_KNEE = 0.03928
 SRGB_SLOPE = 12.92
 SRGB_OFFSET = 0.055
 SRGB_GAMMA = 2.4

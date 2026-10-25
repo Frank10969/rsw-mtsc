@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import string
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -92,7 +91,7 @@ NOTE_PROBE = f"{PROBE_MARK} LITEMV at {style.format_int(LARGEST)}: additional ru
 # Class recall figure.
 CELL_DECIMALS = 2
 HEATMAP_LABEL_ROOM_IN = 0.6
-SUPERSCRIPT_DIGITS = str.maketrans(string.digits, "⁰¹²³⁴⁵⁶⁷⁸⁹")
+SUPERSCRIPT_DIGITS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 RECALL_XLABEL = "Quality class"
 RECALL_COLORBAR = "Recall corrected"
 RECALL_RAW_NOTE = "(value in brackets): recall uncorrected"
