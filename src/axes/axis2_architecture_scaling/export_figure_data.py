@@ -21,8 +21,6 @@ logger = get_logger(__name__)
 SUMMARY_FILE = "summary.csv"
 RUN_MODEL_COLUMN = "run_model"
 RUN_DIR_COLUMN = "run_dir"
-# Run tables may name the TabPFN cell after its version.
-MODEL_ALIASES = {"tabpfn3_icl": "tabpfn_icl"}
 
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
@@ -63,7 +61,6 @@ def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
         if probe:
             table = table[table[rf.STATUS_COLUMN] == rf.STATUS_OK]
         table[RUN_MODEL_COLUMN] = table[rf.MODEL_COLUMN]
-        table[rf.MODEL_COLUMN] = table[rf.MODEL_COLUMN].replace(MODEL_ALIASES)
         table[RUN_DIR_COLUMN] = str(directory)
         table[rf.PROBE_COLUMN] = probe
         tables.append(table)
@@ -258,10 +255,7 @@ def export(
         Written files.
     """
     cells = read_cells(run_dir, probe_run_dir)
-    sites = None
-    if site_table is not None:
-        sites = pd.read_csv(site_table)
-        sites[rf.MODEL_COLUMN] = sites[rf.MODEL_COLUMN].replace(MODEL_ALIASES)
+    sites = pd.read_csv(site_table) if site_table is not None else None
     return [
         write_csv(training_size_table(cells), data_dir, rf.STEM_TRAINING_SIZE),
         write_csv(class_recall_table(cells), data_dir, rf.STEM_CLASS_RECALL),

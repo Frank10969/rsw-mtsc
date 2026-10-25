@@ -54,7 +54,7 @@ ARCHITECTURE_COLORS = {
     "quant": OKABE_ITO_ORANGE,
     "litemv": OKABE_ITO_SKY_BLUE,
     "fcnn": OKABE_ITO_PURPLE,
-    "tabpfn3_icl": OKABE_ITO_BLUE,
+    "tabpfn_icl": OKABE_ITO_BLUE,
     "hybrid": OKABE_ITO_VERMILLION,
 }
 ARCHITECTURE_MARKERS = {
@@ -62,7 +62,7 @@ ARCHITECTURE_MARKERS = {
     "quant": "s",
     "litemv": "^",
     "fcnn": "D",
-    "tabpfn3_icl": "v",
+    "tabpfn_icl": "v",
     "hybrid": "P",
 }
 ARCHITECTURE_NAMES = {
@@ -70,7 +70,7 @@ ARCHITECTURE_NAMES = {
     "quant": "QUANT",
     "litemv": "LITEMV",
     "fcnn": "FCNN",
-    "tabpfn3_icl": "TabPFNv3-ICL",
+    "tabpfn_icl": "TabPFN",
     "hybrid": "Hybrid-Ensemble",
 }
 

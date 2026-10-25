@@ -52,10 +52,6 @@ STATUS_TIMEOUT = "timeout"
 STATUS_LABELS = {STATUS_OOM: "OOM error", STATUS_TIMEOUT: "Time limit"}
 PROBE_MARK = "*"
 
-# The shared style keys the TabPFN cell as tabpfn3_icl, the axis-2 runs as tabpfn_icl.
-STYLE_KEYS = {"tabpfn_icl": "tabpfn3_icl"}
-ARCHITECTURE_NAMES = {"minirocket": "MINIROCKET", "quant": "QUANT", "litemv": "LITEMV", "fcnn": "FCNN"}
-ARCHITECTURE_NAMES |= {"tabpfn_icl": "TabPFN", "hybrid": "Hybrid-Ensemble"}
 REFERENCE_NAMES = {"baseline_majority": "Majority class", "baseline_point": "Majority class per weld point"}
 RECALL_REFERENCE_NAMES = {
     "baseline_majority": "Majority class\nclassifier",
@@ -134,16 +130,6 @@ def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
     return pd.read_csv(Path(data_dir) / f"{stem}{CSV_SUFFIX}")
 
 
-def color(model: str) -> str:
-    """Return the colour of an architecture."""
-    return style.ARCHITECTURE_COLORS[STYLE_KEYS.get(model, model)]
-
-
-def marker(model: str) -> str:
-    """Return the marker of an architecture."""
-    return style.ARCHITECTURE_MARKERS[STYLE_KEYS.get(model, model)]
-
-
 def cell(table: pd.DataFrame, model: str, size: int) -> pd.DataFrame:
     """Return the rows of one cell, empty if the table has none."""
     return table[(table[MODEL_COLUMN] == model) & (table[SIZE_COLUMN] == size)]
@@ -198,14 +184,20 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
     for model in ARCHITECTURES:
         for segment in ok_segments(table, model):
             values = [float(cell(table, model, size)[metric].iloc[0]) for size in segment]
-            ax.plot(segment, values, color=color(model), linewidth=CURVE_WIDTH)
+            ax.plot(segment, values, color=style.ARCHITECTURE_COLORS[model], linewidth=CURVE_WIDTH)
         for size in SIZES:
             rows = cell(table, model, size)
             if not is_ok(rows):
                 continue
             value = float(rows[metric].iloc[0])
             lowest, highest = min(lowest, value), max(highest, value)
-            ax.plot([size], [value], marker=marker(model), color=color(model), linestyle="none")
+            ax.plot(
+                [size],
+                [value],
+                marker=style.ARCHITECTURE_MARKERS[model],
+                color=style.ARCHITECTURE_COLORS[model],
+                linestyle="none",
+            )
             ends[model] = (size, value, bool(rows[PROBE_COLUMN].iloc[0]))
     for key in REFERENCES:
         sizes = [size for size in SIZES if is_ok(cell(table, key, size))]
@@ -242,7 +234,7 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
             zorder=LEADER_ZORDER,
             arrowprops={
                 "arrowstyle": "-",
-                "color": color(model),
+                "color": style.ARCHITECTURE_COLORS[model],
                 "linewidth": LEADER_WIDTH,
                 "linestyle": LEADER_STYLE,
                 "relpos": (0.0, 0.5),
@@ -255,7 +247,13 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
 def training_size_handles() -> list[Line2D]:
     """Return the legend entries: architectures, baselines and the two notes."""
     architectures = [
-        Line2D([], [], marker=marker(model), color=color(model), label=ARCHITECTURE_NAMES[model])
+        Line2D(
+            [],
+            [],
+            marker=style.ARCHITECTURE_MARKERS[model],
+            color=style.ARCHITECTURE_COLORS[model],
+            label=style.ARCHITECTURE_NAMES[model],
+        )
         for model in ARCHITECTURES
     ]
     references = [layout.reference_handle(key, label=REFERENCE_NAMES[key]) for key in REFERENCES]
@@ -311,7 +309,7 @@ def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
                 raw_texts[i][j] = f"({style.format_number(row[RECALL_RAW_COLUMN], CELL_DECIMALS)})"
             supports[name] = int(row[SUPPORT_COLUMN])
     columns = [f"{name}\nn = {style.format_int(supports[name])}" if name in supports else name for name in CLASSES]
-    labels = [ARCHITECTURE_NAMES.get(model) or RECALL_REFERENCE_NAMES[model] for model in models]
+    labels = [style.ARCHITECTURE_NAMES.get(model) or RECALL_REFERENCE_NAMES[model] for model in models]
     image = layout.heatmap_panel(ax, values, texts, labels, columns, missing, raw_texts)
     ax.tick_params(axis="x", labelrotation=90)
     ax.set_xlabel(RECALL_XLABEL)
@@ -370,7 +368,7 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
     ax.plot(
         SIZES,
         rows[TEST_RAW_COLUMN],
-        color=color(model),
+        color=style.ARCHITECTURE_COLORS[model],
         linestyle="-",
         linewidth=LINE_WIDTH,
         marker="o",
@@ -381,7 +379,7 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
     ax.plot(
         SIZES,
         rows[TEST_EFFECTIVE_COLUMN],
-        color=color(model),
+        color=style.ARCHITECTURE_COLORS[model],
         linestyle="--",
         linewidth=LINE_WIDTH,
         marker="s",
@@ -447,7 +445,7 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
                 ax = axes[r, c]
                 train_test_panel(ax, table, model, metric)
                 if r == 0:
-                    ax.set_title(ARCHITECTURE_NAMES[model], pad=TITLE_PAD)
+                    ax.set_title(style.ARCHITECTURE_NAMES[model], pad=TITLE_PAD)
                 if c == 0:
                     ax.set_ylabel(TRAIN_TEST_LABELS[metric])
         handles = [
