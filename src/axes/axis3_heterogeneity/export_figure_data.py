@@ -39,7 +39,7 @@ def read_pooled(run_dir: Path, name: str) -> pd.DataFrame:
 
 
 def pooled_level_rows(run_dir: Path) -> pd.DataFrame:
-    """Return the level rows pooled over all material groups, indexed by level in level order."""
+    """Return the level rows over all material groups in level order."""
     table = read_pooled(run_dir, LEVEL_TABLE)
     return table[table["material_group"] == ALL_MATERIALS].set_index("level").loc[list(LEVEL_ORDER)]
 
@@ -52,7 +52,7 @@ def level_confusion_long(run_dir: Path) -> pd.DataFrame:
 
 
 def metric_comparison_data(run_dir: Path, baseline_run_dir: Path) -> pd.DataFrame:
-    """Return ``level, metric, value, baseline_point`` from the main and the point baseline run."""
+    """Return ``level, metric, value, baseline_point`` of main and baseline run."""
     main, baseline = pooled_level_rows(run_dir), pooled_level_rows(baseline_run_dir)
     return pd.DataFrame(
         [
@@ -69,7 +69,7 @@ def metric_comparison_data(run_dir: Path, baseline_run_dir: Path) -> pd.DataFram
 
 
 def confusion_data(run_dir: Path) -> pd.DataFrame:
-    """Return counts and row shares per level with the level balanced accuracy and partition count."""
+    """Return per-level counts, row shares, balanced accuracy and partitions."""
     levels = pooled_level_rows(run_dir)
     rows = level_confusion_long(run_dir)
     rows = rows.assign(row_share=rows["count"] / rows.groupby(["level", "true_class"])["count"].transform("sum"))
@@ -101,13 +101,13 @@ def gap_data(run_dir: Path) -> pd.DataFrame:
 
 
 def material_data(run_dir: Path) -> pd.DataFrame:
-    """Return ``scope, level, balanced_accuracy`` aggregated and per material group."""
+    """Return ``scope, level, balanced_accuracy``, aggregated and per material."""
     table = read_pooled(run_dir, LEVEL_TABLE).rename(columns={"material_group": "scope"})
     return table[["scope", "level", "balanced_accuracy"]]
 
 
 def ablation_data(ablation_run_dir: Path) -> pd.DataFrame:
-    """Return ``level, feature_space, balanced_accuracy`` from the run comparison of the ablation run."""
+    """Return ``level, feature_space, balanced_accuracy`` of the ablation run."""
     path = Path(ablation_run_dir) / POOLED_SUBDIR / RUN_COMPARISON_SUBDIR / f"{RUN_LEVEL_COMPARISON_TABLE}{CSV_SUFFIX}"
     table = pd.read_csv(path).set_index("level")
     spaces = {figures.FEATURE_SPACE_FULL: "balanced_accuracy_a", figures.FEATURE_SPACE_CATCH22: "balanced_accuracy_b"}
@@ -121,14 +121,14 @@ def ablation_data(ablation_run_dir: Path) -> pd.DataFrame:
 
 
 def ladder_data(ladder_points: Path, run_dir: Path) -> pd.DataFrame:
-    """Return the ladder curve points with the main run balanced accuracy of each level."""
+    """Return the ladder curve points with the main-run balanced accuracy."""
     points = pd.read_csv(ladder_points)[LADDER_COLUMNS]
     main_run = pooled_level_rows(run_dir)["balanced_accuracy"]
     return points.assign(main_run=points["level"].map(main_run))
 
 
 def critical_error_table(run_dir: Path) -> pd.DataFrame:
-    """Return the Critical Error counts and class metrics of the argmax rule per level.
+    """Return Critical Error counts and class metrics of the argmax rule.
 
     Parameters
     ----------

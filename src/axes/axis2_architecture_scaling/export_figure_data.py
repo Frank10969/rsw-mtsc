@@ -41,7 +41,7 @@ UNREPORTED_TRAIN_TIMES = {("quant", rf.LARGEST)}
 
 
 def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
-    """Return the cells of ``run_dir``, cells finished in ``probe_run_dir`` replacing their main-run row.
+    """Return the run cells, finished probe cells replacing main-run rows.
 
     Parameters
     ----------
@@ -99,7 +99,7 @@ def training_size_table(cells: pd.DataFrame) -> pd.DataFrame:
 
 
 def class_recall_table(cells: pd.DataFrame) -> pd.DataFrame:
-    """Return the effective and raw recall per cell and class, architectures and baselines."""
+    """Return effective and raw recall per cell and class."""
     rows = []
     for _, row in cells[cells[rf.MODEL_COLUMN].isin([*rf.ARCHITECTURES, *rf.REFERENCES])].iterrows():
         ok = is_ok(row)
@@ -120,7 +120,7 @@ def class_recall_table(cells: pd.DataFrame) -> pd.DataFrame:
 
 
 def train_test_table(cells: pd.DataFrame) -> pd.DataFrame:
-    """Return train, raw test and effective test value per architecture cell and metric."""
+    """Return train, raw test and effective test value per cell and metric."""
     rows = []
     for _, row in cells[cells[rf.MODEL_COLUMN].isin(rf.ARCHITECTURES)].iterrows():
         ok = is_ok(row)
@@ -140,7 +140,7 @@ def train_test_table(cells: pd.DataFrame) -> pd.DataFrame:
 
 
 def critical_error_counts(row: pd.Series) -> dict:
-    """Return true and false positive Critical Error predictions and the precision of one cell.
+    """Return Critical Error true and false positives and precision of a cell.
 
     The matrix is the one behind the effective metrics: raw for post-hoc-excluded models, else post-hoc.
     Rows of the stored matrix are true classes, columns predicted classes.
@@ -154,7 +154,7 @@ def critical_error_counts(row: pd.Series) -> dict:
 
 
 def site_recall(sites: pd.DataFrame | None, model: str, source: str) -> float:
-    """Return the Critical Error recall of ``model`` at one site, NaN without a site table."""
+    """Return the Critical Error recall of ``model`` at one site or NaN."""
     if sites is None:
         return np.nan
     rows = sites[(sites[rf.MODEL_COLUMN] == model) & (sites[SITE_SOURCE_COLUMN] == source)]
@@ -162,7 +162,7 @@ def site_recall(sites: pd.DataFrame | None, model: str, source: str) -> float:
 
 
 def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a: str, site_b: str) -> pd.DataFrame:
-    """Return the Critical Error counts at the largest size and the recall per site.
+    """Return Critical Error counts at the largest size and recall per site.
 
     Parameters
     ----------
@@ -197,7 +197,7 @@ def minutes(seconds: float) -> float:
 
 
 def compute_time_table(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
-    """Return train and predict time in minutes per main-run cell, then the probe cells.
+    """Return train and predict minutes per main-run cell, then probe cells.
 
     Times of cells without a result are empty; their status gives the reason.
     """

@@ -379,7 +379,7 @@ def figure_material_groups(data: pd.DataFrame, out_dir: Path) -> Path:
 
 
 def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
-    """Draw the balanced accuracy of the full and the Catch22-only feature space per level.
+    """Draw the balanced accuracy per level, full and Catch22-only features.
 
     Parameters
     ----------
@@ -426,7 +426,7 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
 
 
 def figure_context_ladder(data: pd.DataFrame, out_dir: Path, stem: str = LADDER_STEM) -> Path:
-    """Draw the balanced accuracy over the context rows with the spread over draws as a band.
+    """Draw the balanced accuracy over context rows with the spread as a band.
 
     Parameters
     ----------
@@ -450,7 +450,7 @@ def figure_context_ladder(data: pd.DataFrame, out_dir: Path, stem: str = LADDER_
             curve = data[data["level"] == level].sort_values("n_train_rows")
             color = style.LEVEL_COLORS[level]
             ax.fill_between(curve["n_train_rows"], curve["low"], curve["high"], color=color, alpha=SPREAD_ALPHA)
-            # ponytail: one polyline through neighbouring rungs; a ladder with a missing rung would need segments.
+            # One polyline through neighbouring rungs; a ladder with a missing rung would need segments.
             ax.plot(curve["n_train_rows"], curve["mean"], color=color)
             ax.plot(
                 curve["n_train_rows"],

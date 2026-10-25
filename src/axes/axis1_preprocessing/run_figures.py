@@ -20,7 +20,7 @@ FIGURES_DIR = AXIS_RESULTS_DIR / "figures"
 
 
 def render_figures(data_dir: Path, out_dir: Path) -> list[Path]:
-    """Render every axis 1 result figure from ``data_dir`` into ``out_dir`` and return the PNG paths."""
+    """Render every axis 1 result figure and return the PNG paths."""
     return [save(draw(read_table(data_dir, stem)), out_dir, stem) for stem, draw in FIGURES.items()]
 
 

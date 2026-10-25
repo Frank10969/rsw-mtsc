@@ -65,7 +65,7 @@ def cell_table(summary: dict, key: str) -> pd.DataFrame:
 
 
 def confusion_table(summary: dict) -> pd.DataFrame:
-    """Return count and row share of the seed sum and the share range over seeds per cell and class pair."""
+    """Return seed-sum count, row share and seed share range per class pair."""
     classes = summary["class_names"]
     rows = []
     for record in summary["results"]:

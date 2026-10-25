@@ -99,7 +99,10 @@ def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
 
 
 def reference_is_far(low: float, high: float, reference: float) -> bool:
-    """Return whether ``reference`` lies more than ``REFERENCE_FAR_SPANS`` ranges outside [low, high]."""
+    """Return whether ``reference`` lies far outside [low, high].
+
+    Far means more than ``REFERENCE_FAR_SPANS`` times the range away.
+    """
     distance = max(low - reference, reference - high, 0.0)
     return distance > REFERENCE_FAR_SPANS * (high - low)
 
@@ -166,7 +169,7 @@ def trim_handles() -> list[Line2D | Patch]:
 
 
 def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
-    """Draw one bar panel per metric with normalization on x and a truncated y axis.
+    """Draw one bar panel per metric over normalization, y axis truncated.
 
     Parameters
     ----------
@@ -225,7 +228,7 @@ def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
 
 
 def draw_primary_metrics(table: pd.DataFrame) -> Figure:
-    """Draw test Balanced Accuracy, F1-macro and MCC per cell against the point baseline."""
+    """Draw test Balanced Accuracy, F1-macro and MCC against the point baseline."""
     return draw_cell_panels(table, [style.METRIC_LABELS[metric] for metric in METRICS])
 
 
@@ -242,13 +245,12 @@ def seed_span_text(low: float, high: float) -> str:
 
 
 def confusion_panel(ax: Axes, cell: pd.DataFrame, classes: Sequence[str]) -> AxesImage:
-    """Draw one row-normalized matrix with the seed range of the recall on the diagonal."""
-    n_classes = len(classes)
-
-    def matrix(column: str) -> np.ndarray:
-        return cell[column].to_numpy(dtype=float).reshape(n_classes, n_classes)
-
-    shares, low, high = matrix(SHARE_COLUMN), matrix(SHARE_MIN_COLUMN), matrix(SHARE_MAX_COLUMN)
+    """Draw one row-normalized matrix with the seed range on the diagonal."""
+    shape = (len(classes), len(classes))
+    shares, low, high = (
+        cell[column].to_numpy(dtype=float).reshape(shape)
+        for column in (SHARE_COLUMN, SHARE_MIN_COLUMN, SHARE_MAX_COLUMN)
+    )
     image = ax.imshow(shares, cmap="Blues", vmin=0.0, vmax=1.0)
     for (i, j), share in np.ndenumerate(shares):
         text = f"{style.format_number(share * PERCENT, SHARE_DECIMALS)} %"

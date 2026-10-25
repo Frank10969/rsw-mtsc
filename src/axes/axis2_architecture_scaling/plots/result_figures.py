@@ -177,7 +177,7 @@ def ok_segments(table: pd.DataFrame, model: str) -> list[list[int]]:
 
 
 def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
-    """Return label heights from top to bottom, each at least ``min_gap`` below the previous one."""
+    """Return label heights top down, each at least ``min_gap`` below the last."""
     placed: dict[str, float] = {}
     previous = None
     for key in sorted(values, key=lambda key: values[key], reverse=True):
@@ -188,7 +188,7 @@ def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
 
 
 def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
-    """Draw ``metric`` of every architecture over the training size, with baselines and end labels.
+    """Draw ``metric`` per architecture over training size with end labels.
 
     Lines connect neighbouring sizes of the same run. The majority-class baseline is a horizontal line at its
     value for the largest size, the per-weld-point baseline a dashed line with marks. End values stand in one
@@ -320,7 +320,7 @@ def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
 
 
 def size_power(size: int) -> str:
-    """Return ``size`` as a power of ten with a superscript exponent, for example 10⁴."""
+    """Return ``size`` as a power of ten with a superscript exponent."""
     return f"10{str(len(str(size)) - 1).translate(SUPERSCRIPT_DIGITS)}"
 
 
@@ -356,7 +356,7 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
 
 
 def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> None:
-    """Draw train, raw test and corrected test values of one model and metric over the training size."""
+    """Draw train, raw and corrected test values of one model and metric."""
     rows = table[(table[MODEL_COLUMN] == model) & (table[METRIC_COLUMN] == metric)].set_index(SIZE_COLUMN)
     rows = rows.reindex(list(SIZES))
     ax.plot(
@@ -420,7 +420,7 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
 
 
 def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
-    """Draw train and test values per architecture and metric over the training size.
+    """Draw train and test values per architecture and metric over size.
 
     Parameters
     ----------

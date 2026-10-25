@@ -168,6 +168,7 @@ def text_color(rgba: tuple[float, float, float, float]) -> str:
     """Return black or white, whichever has more contrast on ``rgba``."""
 
     def linear(channel: float) -> float:
+        """Return the linear-light value of one sRGB channel."""
         if channel <= SRGB_KNEE:
             return channel / SRGB_SLOPE
         return float(((channel + SRGB_OFFSET) / (1.0 + SRGB_OFFSET)) ** SRGB_GAMMA)
