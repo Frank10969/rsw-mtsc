@@ -1,4 +1,5 @@
 import itertools
+import json
 from pathlib import Path
 
 import matplotlib
@@ -8,7 +9,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis1_preprocessing.core.pipelines import NORM_LEVELS, TRIM_LEVELS
+from axes.axis1_preprocessing import export_figure_data
+from axes.axis1_preprocessing.core.pipelines import NORM_LEVELS, PIPELINE_LEVELS, TRIM_LEVELS
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import render_figures
 from lib.visualization.layout import read_table
@@ -66,6 +68,12 @@ def data_dir(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize("stem", list(rf.FIGURES))
+def test_figure_renders_from_csv(data_dir: Path, stem: str) -> None:
+    fig = rf.FIGURES[stem](read_table(data_dir, stem))
+    assert fig.axes
+
+
 def test_render_figures_writes_one_png_per_figure(data_dir: Path, tmp_path: Path) -> None:
     paths = render_figures(data_dir, tmp_path / "figures")
     assert sorted(path.stem for path in paths) == sorted(rf.FIGURES)
@@ -87,3 +95,32 @@ def test_confusion_panels_show_seed_range_on_diagonal(data_dir: Path) -> None:
     diagonal = [text.get_text() for text in first.texts if "\n" in text.get_text() and "%" in text.get_text()]
     assert len(diagonal) == len(CLASS_NAMES)
     assert rf.seed_span_text(0.3, 0.3) == f"30{rf.EN_DASH}30"
+
+
+def test_export_writes_the_three_figure_tables(tmp_path: Path) -> None:
+    n_classes = len(CLASS_NAMES)
+    seeds = [
+        {
+            **{f"rerun_test_{metric}": 0.5 + 0.1 * seed for metric in rf.METRICS},
+            **{f"rerun_generalization_gap_{metric}": 0.1 * seed for metric in rf.METRICS},
+            "rerun_test_confusion_matrix": (np.eye(n_classes, dtype=int) * (seed + 1) + 1).tolist(),
+        }
+        for seed in range(2)
+    ]
+    summary = {
+        "class_names": CLASS_NAMES,
+        "n_test": 10,
+        "results": [{"pipeline": pipeline, "per_seed": seeds} for pipeline in PIPELINE_LEVELS],
+    }
+    reference = {"n_test": 10, "metrics": dict.fromkeys(rf.METRICS, 0.3)}
+    (tmp_path / export_figure_data.SUMMARY_FILE).write_text(json.dumps(summary), encoding="utf-8")
+    (tmp_path / export_figure_data.POINT_REFERENCE_FILE).write_text(json.dumps(reference), encoding="utf-8")
+
+    paths = export_figure_data.export_figure_data(tmp_path, tmp_path / "data")
+    assert sorted(path.stem for path in paths) == sorted(rf.FIGURES)
+    primary = read_table(tmp_path / "data", rf.STEM_PRIMARY)
+    assert primary[[rf.MEAN_COLUMN, rf.MIN_COLUMN, rf.MAX_COLUMN]].iloc[0].tolist() == pytest.approx([0.55, 0.5, 0.6])
+    assert (primary[rf.BASELINE_COLUMN] == 0.3).all()
+    confusion = read_table(tmp_path / "data", rf.STEM_CONFUSION)
+    row_sums = confusion.groupby([rf.TRIM_COLUMN, rf.NORM_COLUMN, rf.TRUE_COLUMN])[rf.SHARE_COLUMN].sum()
+    assert row_sums.tolist() == pytest.approx([1.0] * len(row_sums))
