@@ -86,10 +86,7 @@ ABLATION_HEADROOM = 0.18
 FEATURE_SPACE_FULL = "full"
 FEATURE_SPACE_CATCH22 = "catch22"
 FEATURE_SPACE_COLORS = {FEATURE_SPACE_FULL: style.OKABE_ITO_BLUE, FEATURE_SPACE_CATCH22: style.OKABE_ITO_YELLOW}
-FEATURE_SPACE_LABELS = {
-    FEATURE_SPACE_FULL: "all features (185 columns)",
-    FEATURE_SPACE_CATCH22: "Catch22 only (66 columns)",
-}
+FEATURE_SPACE_LABELS = {FEATURE_SPACE_FULL: "all features", FEATURE_SPACE_CATCH22: "Catch22 only"}
 
 LADDER_FIGURE_HEIGHT_IN = 4.0
 LADDER_LOG_BASE = 2
@@ -384,8 +381,8 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
     Parameters
     ----------
     data : DataFrame
-        Columns ``level, feature_space, balanced_accuracy``; ``feature_space`` is ``FEATURE_SPACE_FULL``
-        or ``FEATURE_SPACE_CATCH22``.
+        Columns ``level, feature_space, n_features, balanced_accuracy``; ``feature_space`` is
+        ``FEATURE_SPACE_FULL`` or ``FEATURE_SPACE_CATCH22``.
     out_dir : Path
         Output directory.
 
@@ -396,6 +393,7 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
     """
     positions = np.arange(len(LEVEL_ORDER), dtype=float)
     table = data.set_index(["feature_space", "level"])["balanced_accuracy"]
+    n_features = data.groupby("feature_space")["n_features"].first()
     with style.context():
         fig, ax = plt.subplots(figsize=ABLATION_FIGSIZE)
         plotted: list[float] = []
@@ -407,7 +405,7 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
                 values,
                 width=ABLATION_BAR_WIDTH,
                 color=FEATURE_SPACE_COLORS[space],
-                label=FEATURE_SPACE_LABELS[space],
+                label=f"{FEATURE_SPACE_LABELS[space]} ({n_features[space]} columns)",
                 edgecolor="white",
                 linewidth=BAR_EDGE_WIDTH,
             )

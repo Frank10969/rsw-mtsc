@@ -8,7 +8,7 @@ import pytest
 from lib.visualization import layout, style
 from lib.visualization.confusion import confusion_cell_text, confusion_row_shares, draw_confusion_panel
 
-COUNTS = np.array([[2599.0, 1835.0], [0.0, 0.0]])
+COUNTS = np.array([[1000.0, 7000.0], [0.0, 0.0]])
 CLASS_NAMES = ["class_A", "class_B"]
 N_PANELS = 3
 
@@ -36,7 +36,7 @@ def test_text_color_flips_on_luminance() -> None:
 def test_confusion_shares_and_cell_text() -> None:
     shares = confusion_row_shares(COUNTS)
     assert shares[1].tolist() == [0.0, 0.0]
-    assert confusion_cell_text(COUNTS, shares)[0][0] == "58.6 %\n2,599"
+    assert confusion_cell_text(COUNTS, shares)[0][0] == "12.5 %\n1,000"
 
 
 def test_panels_render_and_save_png(tmp_path) -> None:

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import matplotlib
@@ -6,6 +7,7 @@ matplotlib.use("Agg")
 import pandas as pd
 import pytest
 
+from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity import export_figure_data, run_figures
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
@@ -15,6 +17,8 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     LEVEL_SCOPE,
     LEVEL_TABLE,
     POOLED_SUBDIR,
+    RUN_COMPARISON_SUBDIR,
+    RUN_LEVEL_COMPARISON_TABLE,
 )
 from axes.axis3_heterogeneity.plots import figures
 
@@ -78,8 +82,11 @@ def synthetic_figure_data() -> dict[str, pd.DataFrame]:
         ),
         figures.ABLATION_STEM: pd.DataFrame(
             [
-                {"level": level, "feature_space": space, "balanced_accuracy": value(level, offset)}
-                for space, offset in ((figures.FEATURE_SPACE_FULL, 0.0), (figures.FEATURE_SPACE_CATCH22, -0.05))
+                {"level": level, "feature_space": space, "n_features": n, "balanced_accuracy": value(level, offset)}
+                for space, offset, n in (
+                    (figures.FEATURE_SPACE_FULL, 0.0, 12),
+                    (figures.FEATURE_SPACE_CATCH22, -0.05, 5),
+                )
                 for level in LEVEL_ORDER
             ]
         ),
@@ -139,3 +146,22 @@ def test_export_writes_confusion_and_critical_error_table(tmp_path: Path) -> Non
     confusion = export_figure_data.confusion_data(tmp_path)
     assert confusion["true_class"].iloc[0] == "Critical Error"
     assert confusion.groupby(["level", "true_class"])["row_share"].sum().tolist() == pytest.approx([1.0] * 6)
+
+
+def test_ablation_data_takes_feature_counts_from_the_runs(tmp_path: Path) -> None:
+    main, ablation = tmp_path / "main", tmp_path / "ablation"
+    for run, n_features in ((main, 12), (ablation, 5)):
+        for base in ("base_a", "base_b"):
+            (run / base).mkdir(parents=True)
+            (run / base / METRICS_FILE).write_text(json.dumps({"n_features": n_features}), encoding="utf-8")
+    comparison = ablation / POOLED_SUBDIR / RUN_COMPARISON_SUBDIR
+    comparison.mkdir(parents=True)
+    pd.DataFrame(
+        [{"level": level, "balanced_accuracy_a": 0.7, "balanced_accuracy_b": 0.6} for level in LEVEL_ORDER]
+    ).to_csv(comparison / f"{RUN_LEVEL_COMPARISON_TABLE}.csv", index=False)
+
+    table = export_figure_data.ablation_data(main, ablation)
+    assert table.groupby("feature_space")["n_features"].unique().to_dict() == {
+        figures.FEATURE_SPACE_CATCH22: [5],
+        figures.FEATURE_SPACE_FULL: [12],
+    }

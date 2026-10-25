@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
 
+from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
     COMPARISON_METRICS,
@@ -106,15 +108,51 @@ def material_data(run_dir: Path) -> pd.DataFrame:
     return table[["scope", "level", "balanced_accuracy"]]
 
 
-def ablation_data(ablation_run_dir: Path) -> pd.DataFrame:
-    """Return ``level, feature_space, balanced_accuracy`` of the ablation run."""
+def feature_count(run_dir: Path) -> int:
+    """Return the feature count shared by all training bases of ``run_dir``.
+
+    Raises
+    ------
+    ValueError
+        If the training bases differ in their feature count or none has metrics.
+    """
+    paths = Path(run_dir).glob(f"*/{METRICS_FILE}")
+    counts = {json.loads(path.read_text(encoding="utf-8"))["n_features"] for path in paths}
+    if len(counts) != 1:
+        raise ValueError(f"{run_dir}: expected one feature count, found {sorted(counts)}")
+    return int(counts.pop())
+
+
+def ablation_data(run_dir: Path, ablation_run_dir: Path) -> pd.DataFrame:
+    """Return ``level, feature_space, n_features, balanced_accuracy`` per space.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Main run folder, the full feature space and reference side of the comparison.
+    ablation_run_dir : Path
+        Catch22-only run folder with the run comparison against ``run_dir``.
+
+    Returns
+    -------
+    DataFrame
+        One row per feature space and level.
+    """
     path = Path(ablation_run_dir) / POOLED_SUBDIR / RUN_COMPARISON_SUBDIR / f"{RUN_LEVEL_COMPARISON_TABLE}{CSV_SUFFIX}"
     table = pd.read_csv(path).set_index("level")
-    spaces = {figures.FEATURE_SPACE_FULL: "balanced_accuracy_a", figures.FEATURE_SPACE_CATCH22: "balanced_accuracy_b"}
+    spaces = {
+        figures.FEATURE_SPACE_FULL: ("balanced_accuracy_a", feature_count(run_dir)),
+        figures.FEATURE_SPACE_CATCH22: ("balanced_accuracy_b", feature_count(ablation_run_dir)),
+    }
     return pd.DataFrame(
         [
-            {"level": level, "feature_space": space, "balanced_accuracy": table.loc[level, column]}
-            for space, column in spaces.items()
+            {
+                "level": level,
+                "feature_space": space,
+                "n_features": n_features,
+                "balanced_accuracy": table.loc[level, column],
+            }
+            for space, (column, n_features) in spaces.items()
             for level in LEVEL_ORDER
         ]
     )
@@ -198,7 +236,7 @@ def main(argv: list[str] | None = None) -> None:
             metric_comparison_data(run_dir, Path(args.baseline_run_dir)), data_dir, figures.METRIC_COMPARISON_STEM
         )
     if args.ablation_run_dir:
-        write_csv(ablation_data(Path(args.ablation_run_dir)), data_dir, figures.ABLATION_STEM)
+        write_csv(ablation_data(run_dir, Path(args.ablation_run_dir)), data_dir, figures.ABLATION_STEM)
     if args.ladder_points:
         write_csv(ladder_data(Path(args.ladder_points), run_dir), data_dir, figures.LADDER_STEM)
     if args.no_ce_run_dir and args.no_ce_ladder_points:

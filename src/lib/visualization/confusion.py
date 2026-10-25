@@ -36,7 +36,7 @@ def confusion_cell_text(counts: NDArray[Any], shares: NDArray[Any]) -> list[list
     -------
     list of list of str
         Share with one decimal and a space before the percent sign, then the count with thousands
-        separators, for example 58.6 % above 2,599.
+        separators, for example 12.5 % above 1,000.
     """
     return [
         [f"{share * PERCENT:.1f} %\n{count:,.0f}" for count, share in zip(count_row, share_row, strict=True)]
