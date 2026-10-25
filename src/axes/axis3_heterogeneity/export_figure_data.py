@@ -21,15 +21,13 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
 )
 from axes.axis3_heterogeneity.plots import figures
-from lib.logging_setup import configure_root, get_logger
+from lib.logging_setup import configure_root
 from lib.paths import DEFAULT_RESULTS_DIR
-
-logger = get_logger(__name__)
+from lib.visualization.layout import CSV_SUFFIX, write_table
 
 AXIS_RESULTS_DIR = DEFAULT_RESULTS_DIR / "axis3"
 DATA_SUBDIR = "data"
 TABLES_SUBDIR = "tables"
-CSV_SUFFIX = ".csv"
 CRITICAL_ERROR_TABLE = "critical_error_argmax"
 CRITICAL_ERROR_CLASS = "Critical Error"
 LADDER_COLUMNS = ["level", "n_train_rows", "mean", "low", "high", "n_draws"]
@@ -204,14 +202,6 @@ def critical_error_table(run_dir: Path) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
-def write_csv(frame: pd.DataFrame, out_dir: Path, stem: str) -> None:
-    """Write ``frame`` as ``<out_dir>/<stem>.csv``."""
-    path = out_dir / f"{stem}{CSV_SUFFIX}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    frame.to_csv(path, index=False)
-    logger.info("Figure data written: %s", path)
-
-
 def main(argv: list[str] | None = None) -> None:
     """Parse arguments and write the figure data and table CSVs."""
     parser = argparse.ArgumentParser(description="Axis 3 figure data and table CSVs from pooled run tables.")
@@ -227,21 +217,21 @@ def main(argv: list[str] | None = None) -> None:
 
     run_dir, out_dir = Path(args.run_dir), Path(args.out_dir)
     data_dir = out_dir / DATA_SUBDIR
-    write_csv(confusion_data(run_dir), data_dir, figures.CONFUSION_STEM)
-    write_csv(gap_data(run_dir), data_dir, figures.GAP_STEM)
-    write_csv(material_data(run_dir), data_dir, figures.MATERIAL_STEM)
-    write_csv(critical_error_table(run_dir), out_dir / TABLES_SUBDIR, CRITICAL_ERROR_TABLE)
+    write_table(confusion_data(run_dir), data_dir, figures.CONFUSION_STEM)
+    write_table(gap_data(run_dir), data_dir, figures.GAP_STEM)
+    write_table(material_data(run_dir), data_dir, figures.MATERIAL_STEM)
+    write_table(critical_error_table(run_dir), out_dir / TABLES_SUBDIR, CRITICAL_ERROR_TABLE)
     if args.baseline_run_dir:
-        write_csv(
+        write_table(
             metric_comparison_data(run_dir, Path(args.baseline_run_dir)), data_dir, figures.METRIC_COMPARISON_STEM
         )
     if args.ablation_run_dir:
-        write_csv(ablation_data(run_dir, Path(args.ablation_run_dir)), data_dir, figures.ABLATION_STEM)
+        write_table(ablation_data(run_dir, Path(args.ablation_run_dir)), data_dir, figures.ABLATION_STEM)
     if args.ladder_points:
-        write_csv(ladder_data(Path(args.ladder_points), run_dir), data_dir, figures.LADDER_STEM)
+        write_table(ladder_data(Path(args.ladder_points), run_dir), data_dir, figures.LADDER_STEM)
     if args.no_ce_run_dir and args.no_ce_ladder_points:
         ladder = ladder_data(Path(args.no_ce_ladder_points), Path(args.no_ce_run_dir))
-        write_csv(ladder, data_dir, figures.LADDER_NO_CE_STEM)
+        write_table(ladder, data_dir, figures.LADDER_NO_CE_STEM)
 
 
 if __name__ == "__main__":

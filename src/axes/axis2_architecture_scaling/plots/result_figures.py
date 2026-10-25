@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -17,8 +16,6 @@ from matplotlib.ticker import NullLocator
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
-
-CSV_SUFFIX = ".csv"
 
 MODEL_COLUMN = "model"
 SIZE_COLUMN = "train_size"
@@ -123,11 +120,6 @@ CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
 PROBE_OFFSET_PT = (-6, 2)
 TRAIN_TEST_XLABEL = "Training welds"
-
-
-def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
-    """Return the figure table ``<stem>.csv`` from ``data_dir``."""
-    return pd.read_csv(Path(data_dir) / f"{stem}{CSV_SUFFIX}")
 
 
 def cell(table: pd.DataFrame, model: str, size: int) -> pd.DataFrame:

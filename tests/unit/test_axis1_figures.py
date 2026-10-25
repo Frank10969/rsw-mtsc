@@ -11,6 +11,7 @@ import pytest
 from axes.axis1_preprocessing.core.pipelines import NORM_LEVELS, TRIM_LEVELS
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import render_figures
+from lib.visualization.layout import read_table
 from tests.unit.axis1_fakes import CLASS_NAMES
 
 FAR_BASELINE = 0.1
@@ -81,7 +82,7 @@ def test_far_baseline_is_edge_mark_and_near_baseline_a_line() -> None:
 
 
 def test_confusion_panels_show_seed_range_on_diagonal(data_dir: Path) -> None:
-    figure = rf.draw_confusion_matrices(rf.read_table(data_dir, rf.STEM_CONFUSION))
+    figure = rf.draw_confusion_matrices(read_table(data_dir, rf.STEM_CONFUSION))
     first = figure.axes[0]
     diagonal = [text.get_text() for text in first.texts if "\n" in text.get_text() and "%" in text.get_text()]
     assert len(diagonal) == len(CLASS_NAMES)

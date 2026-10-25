@@ -10,6 +10,7 @@ import pytest
 
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import render_figures
+from lib.visualization.layout import CSV_SUFFIX, read_table
 
 MODELS = (*rf.ARCHITECTURES, *rf.REFERENCES)
 FAILED = {("minirocket", rf.LARGEST): rf.STATUS_OOM, ("litemv", rf.SIZES[1]): rf.STATUS_TIMEOUT}
@@ -79,14 +80,14 @@ TABLES = {
 
 @pytest.mark.parametrize("stem", list(rf.FIGURES))
 def test_figure_renders_from_csv(tmp_path: Path, stem: str) -> None:
-    TABLES[stem]().to_csv(tmp_path / f"{stem}{rf.CSV_SUFFIX}", index=False)
-    fig = rf.FIGURES[stem](rf.read_table(tmp_path, stem))
+    TABLES[stem]().to_csv(tmp_path / f"{stem}{CSV_SUFFIX}", index=False)
+    fig = rf.FIGURES[stem](read_table(tmp_path, stem))
     assert fig.axes
 
 
 def test_render_figures_writes_every_png(tmp_path: Path) -> None:
     for stem, table in TABLES.items():
-        table().to_csv(tmp_path / f"{stem}{rf.CSV_SUFFIX}", index=False)
+        table().to_csv(tmp_path / f"{stem}{CSV_SUFFIX}", index=False)
     paths = render_figures(tmp_path, tmp_path / "figures")
     assert sorted(path.stem for path in paths) == sorted(rf.FIGURES)
     assert all(path.stat().st_size > 0 for path in paths)

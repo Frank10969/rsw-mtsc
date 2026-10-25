@@ -9,10 +9,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from axes.axis1_preprocessing.plots.result_figures import FIGURES, read_table
+from axes.axis1_preprocessing.plots.result_figures import FIGURES
 from lib.logging_setup import configure_root
 from lib.paths import DEFAULT_RESULTS_DIR
-from lib.visualization.layout import save
+from lib.visualization.layout import read_table, save
 
 AXIS_RESULTS_DIR = DEFAULT_RESULTS_DIR / "axis1"
 DATA_DIR = AXIS_RESULTS_DIR / "data"

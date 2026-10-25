@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -22,7 +21,6 @@ from lib.visualization.layout import REFERENCE_WIDTH, bottom_legend, panel_lette
 STEM_PRIMARY = "primary_metrics"
 STEM_GAP = "generalization_gap"
 STEM_CONFUSION = "confusion_matrices"
-CSV_SUFFIX = ".csv"
 
 METRICS = ("balanced_accuracy", "f1_macro", "mcc")
 POINT_REFERENCE = "baseline_point"
@@ -91,11 +89,6 @@ SHARE_DECIMALS = 1
 SPAN_GUARD_DECIMALS = 6
 PERCENT = 100
 EN_DASH = "\N{EN DASH}"
-
-
-def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
-    """Return the figure table ``<stem>.csv`` from ``data_dir``."""
-    return pd.read_csv(Path(data_dir) / f"{stem}{CSV_SUFFIX}")
 
 
 def reference_is_far(low: float, high: float, reference: float) -> bool:

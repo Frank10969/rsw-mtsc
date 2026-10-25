@@ -14,10 +14,9 @@ from axes.axis1_preprocessing.core.pipelines import PIPELINE_LEVELS
 from axes.axis1_preprocessing.core.point_reference import OUTPUT_FILE as POINT_REFERENCE_FILE
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import DATA_DIR
-from lib.logging_setup import configure_root, get_logger
+from lib.logging_setup import configure_root
 from lib.visualization.confusion import confusion_row_shares
-
-logger = get_logger(__name__)
+from lib.visualization.layout import write_table
 
 # Keys as written by core.seed_runs, which imports the POSIX-only resource module and so is not imported here.
 SUMMARY_FILE = "summary.json"
@@ -121,14 +120,7 @@ def export_figure_data(run_dir: Path, out_dir: Path) -> list[Path]:
         rf.STEM_GAP: cell_table(summary, GAP_KEY),
         rf.STEM_CONFUSION: confusion_table(summary),
     }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for stem, table in tables.items():
-        path = out_dir / f"{stem}{rf.CSV_SUFFIX}"
-        table.to_csv(path, index=False)
-        logger.info("Figure table written: %s", path)
-        paths.append(path)
-    return paths
+    return [write_table(table, out_dir, stem) for stem, table in tables.items()]
 
 
 def main() -> None:

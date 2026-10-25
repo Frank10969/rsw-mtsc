@@ -8,6 +8,7 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.figure import Figure
@@ -23,6 +24,7 @@ from lib.visualization import style
 logger = get_logger(__name__)
 
 PNG_SUFFIX = ".png"
+CSV_SUFFIX = ".csv"
 PANEL_LETTERS = "abcdef"
 PANEL_LABEL_Y = 1.02
 LEGEND_OFFSET = -0.02
@@ -152,6 +154,20 @@ def save(fig: Figure, out_dir: Path, stem: str, dpi: int = DEFAULT_DPI) -> Path:
     fig.savefig(path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
     logger.info("Figure written: %s", path)
+    return path
+
+
+def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
+    """Return the figure table ``<stem>.csv`` from ``data_dir``."""
+    return pd.read_csv(Path(data_dir) / f"{stem}{CSV_SUFFIX}")
+
+
+def write_table(table: pd.DataFrame, out_dir: Path, stem: str) -> Path:
+    """Write ``table`` as ``<stem>.csv`` into ``out_dir`` and return the path."""
+    path = Path(out_dir) / f"{stem}{CSV_SUFFIX}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(path, index=False)
+    logger.info("Table written: %s", path)
     return path
 
 

@@ -9,11 +9,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from axes.axis2_architecture_scaling.plots.result_figures import FIGURE_DPI, FIGURES, read_table
+from axes.axis2_architecture_scaling.plots.result_figures import FIGURE_DPI, FIGURES
 from lib.constants import DEFAULT_DPI
 from lib.logging_setup import configure_root
 from lib.paths import DEFAULT_RESULTS_DIR
-from lib.visualization.layout import save
+from lib.visualization.layout import read_table, save
 
 AXIS_RESULTS_DIR = DEFAULT_RESULTS_DIR / "axis2"
 DATA_DIR = AXIS_RESULTS_DIR / "data"

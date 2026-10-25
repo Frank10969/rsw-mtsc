@@ -104,10 +104,10 @@ def test_each_figure_renders_from_synthetic_csv(tmp_path: Path, stem: str) -> No
     assert path.stat().st_size > 0
 
 
-def test_render_all_writes_every_figure(tmp_path: Path) -> None:
+def test_render_figures_writes_every_figure(tmp_path: Path) -> None:
     for stem, frame in synthetic_figure_data().items():
         frame.to_csv(tmp_path / f"{stem}.csv", index=False)
-    paths = run_figures.render_all(tmp_path, tmp_path / "figures")
+    paths = run_figures.render_figures(tmp_path, tmp_path / "figures")
     assert sorted(path.stem for path in paths) == sorted(run_figures.FIGURES)
 
 

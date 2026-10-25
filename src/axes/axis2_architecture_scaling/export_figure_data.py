@@ -14,9 +14,8 @@ from axes.axis2_architecture_scaling.core.summary_table import effective_value
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
 from lib.io import METRICS_FILE, read_json
-from lib.logging_setup import configure_root, get_logger
-
-logger = get_logger(__name__)
+from lib.logging_setup import configure_root
+from lib.visualization.layout import write_table
 
 SUMMARY_FILE = "summary.csv"
 RUN_MODEL_COLUMN = "run_model"
@@ -219,15 +218,6 @@ def compute_time_table(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
-def write_csv(table: pd.DataFrame, out_dir: Path, stem: str) -> Path:
-    """Write ``table`` as ``<stem>.csv`` into ``out_dir`` and return the path."""
-    path = Path(out_dir) / f"{stem}{rf.CSV_SUFFIX}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(path, index=False)
-    logger.info("Table written: %s", path)
-    return path
-
-
 def export(
     run_dir: Path,
     probe_run_dir: Path | None,
@@ -260,11 +250,11 @@ def export(
     cells = read_cells(run_dir, probe_run_dir)
     sites = pd.read_csv(site_table) if site_table is not None else None
     return [
-        write_csv(training_size_table(cells), data_dir, rf.STEM_TRAINING_SIZE),
-        write_csv(class_recall_table(cells), data_dir, rf.STEM_CLASS_RECALL),
-        write_csv(train_test_table(cells), data_dir, rf.STEM_TRAIN_TEST),
-        write_csv(critical_error_table(cells, sites, site_a, site_b), tables_dir, STEM_CRITICAL_ERROR),
-        write_csv(compute_time_table(run_dir, probe_run_dir), tables_dir, STEM_COMPUTE_TIME),
+        write_table(training_size_table(cells), data_dir, rf.STEM_TRAINING_SIZE),
+        write_table(class_recall_table(cells), data_dir, rf.STEM_CLASS_RECALL),
+        write_table(train_test_table(cells), data_dir, rf.STEM_TRAIN_TEST),
+        write_table(critical_error_table(cells, sites, site_a, site_b), tables_dir, STEM_CRITICAL_ERROR),
+        write_table(compute_time_table(run_dir, probe_run_dir), tables_dir, STEM_COMPUTE_TIME),
     ]
 
 

@@ -1,4 +1,4 @@
-"""Axis 3 result figures as PNG from the figure data CSVs."""
+"""Result figures of axis 3 as PNG, rendered from the figure tables."""
 
 from __future__ import annotations
 
@@ -12,11 +12,13 @@ matplotlib.use("Agg")
 
 import pandas as pd
 
-from axes.axis3_heterogeneity.export_figure_data import AXIS_RESULTS_DIR, CSV_SUFFIX, DATA_SUBDIR
+from axes.axis3_heterogeneity.export_figure_data import AXIS_RESULTS_DIR, DATA_SUBDIR
 from axes.axis3_heterogeneity.plots import figures
 from lib.logging_setup import configure_root
+from lib.visualization.layout import read_table
 
-FIGURES_SUBDIR = "figures"
+DATA_DIR = AXIS_RESULTS_DIR / DATA_SUBDIR
+FIGURES_DIR = AXIS_RESULTS_DIR / "figures"
 FIGURES: dict[str, Callable[[pd.DataFrame, Path], Path]] = {
     figures.METRIC_COMPARISON_STEM: figures.figure_metric_comparison,
     figures.CONFUSION_STEM: figures.figure_confusion_matrices,
@@ -30,19 +32,19 @@ FIGURES: dict[str, Callable[[pd.DataFrame, Path], Path]] = {
 }
 
 
-def render_all(data_dir: Path, out_dir: Path) -> list[Path]:
-    """Render every figure from ``<data_dir>/<stem>.csv`` into ``out_dir``."""
-    return [draw(pd.read_csv(data_dir / f"{stem}{CSV_SUFFIX}"), out_dir) for stem, draw in FIGURES.items()]
+def render_figures(data_dir: Path, out_dir: Path) -> list[Path]:
+    """Render every axis 3 result figure and return the PNG paths."""
+    return [draw(read_table(data_dir, stem), out_dir) for stem, draw in FIGURES.items()]
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Parse arguments and render the figures."""
-    parser = argparse.ArgumentParser(description="Axis 3 result figures from the figure data CSVs.")
-    parser.add_argument("--data-dir", default=str(AXIS_RESULTS_DIR / DATA_SUBDIR), help="Folder of the figure CSVs.")
-    parser.add_argument("--out-dir", default=str(AXIS_RESULTS_DIR / FIGURES_SUBDIR), help="Folder of the PNGs.")
-    args = parser.parse_args(argv)
+def main() -> None:
+    """Render the axis 3 result figures from the command line."""
     configure_root()
-    render_all(Path(args.data_dir), Path(args.out_dir))
+    parser = argparse.ArgumentParser(description="Render the axis 3 result figures from their CSV tables.")
+    parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder with the figure CSV tables")
+    parser.add_argument("--out-dir", type=Path, default=FIGURES_DIR, help="folder for the PNG files")
+    args = parser.parse_args()
+    render_figures(args.data_dir, args.out_dir)
 
 
 if __name__ == "__main__":
