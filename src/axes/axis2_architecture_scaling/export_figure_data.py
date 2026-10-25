@@ -24,7 +24,7 @@ RUN_DIR_COLUMN = "run_dir"
 
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
-CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn", "minirocket")
+CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
@@ -174,18 +174,21 @@ def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a
     Returns
     -------
     DataFrame
-        One row per architecture in ``CRITICAL_ERROR_ORDER``.
+        One row per architecture in ``CRITICAL_ERROR_ORDER``; ``probe`` marks a cell of the probe run.
     """
     rows = []
     for model in CRITICAL_ERROR_ORDER:
         row = cells[(cells[rf.MODEL_COLUMN] == model) & (cells[rf.SIZE_COLUMN] == rf.LARGEST)].iloc[0]
-        counts = critical_error_counts(row) if is_ok(row) else {"tp": np.nan, "fp": np.nan, "precision": np.nan}
-        recalls = {
-            "recall_site_a": site_recall(sites, model, site_a) if is_ok(row) else np.nan,
-            "recall_site_b": site_recall(sites, model, site_b) if is_ok(row) else np.nan,
-        }
-        rows.append({**identity(row), **counts, **recalls})
-    return pd.DataFrame(rows).astype({"tp": "Int64", "fp": "Int64"})
+        rows.append(
+            {
+                rf.MODEL_COLUMN: model,
+                rf.PROBE_COLUMN: row[rf.PROBE_COLUMN],
+                **critical_error_counts(row),
+                "recall_site_a": site_recall(sites, model, site_a),
+                "recall_site_b": site_recall(sites, model, site_b),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def minutes(seconds: float) -> float:
