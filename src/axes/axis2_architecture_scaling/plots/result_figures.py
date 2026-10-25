@@ -1,0 +1,488 @@
+"""Result figures of axis 2, drawn from the figure tables."""
+
+from __future__ import annotations
+
+import string
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.ticker import NullLocator
+
+from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
+from lib.splits.axis2.subsample_creation import TRAIN_SIZES
+from lib.visualization import layout, style
+
+CSV_SUFFIX = ".csv"
+
+MODEL_COLUMN = "model"
+SIZE_COLUMN = "train_size"
+STATUS_COLUMN = "status"
+PROBE_COLUMN = "probe"
+CORRECTED_COLUMN = "corrected"
+METRIC_COLUMN = "metric"
+CLASS_COLUMN = "quality_class"
+RECALL_EFFECTIVE_COLUMN = "recall_effective"
+RECALL_RAW_COLUMN = "recall_raw"
+SUPPORT_COLUMN = "support"
+TRAIN_COLUMN = "train"
+TEST_RAW_COLUMN = "test_raw"
+TEST_EFFECTIVE_COLUMN = "test_effective"
+
+STEM_TRAINING_SIZE = "a2_training_size_metrics"
+STEM_CLASS_RECALL = "a2_class_recall"
+STEM_TRAIN_TEST = "a2_generalization_train_test"
+
+SIZES = TRAIN_SIZES
+LARGEST = SIZES[-1]
+METRICS = ("balanced_accuracy", "f1_macro", "mcc")
+CRITICAL_ERROR = "Critical Error"
+CLASSES = ("OK", "Surface Defect", "Burnt Spot", CRITICAL_ERROR)
+ARCHITECTURES = ("minirocket", "quant", "litemv", "fcnn", "tabpfn_icl", "hybrid")
+REFERENCES = BASELINE_MODELS
+
+STATUS_OK = "ok"
+STATUS_OOM = "oom"
+STATUS_TIMEOUT = "timeout"
+STATUS_LABELS = {STATUS_OOM: "OOM error", STATUS_TIMEOUT: "Time limit"}
+PROBE_MARK = "*"
+
+# The shared style keys the TabPFN cell as tabpfn3_icl, the axis-2 runs as tabpfn_icl.
+STYLE_KEYS = {"tabpfn_icl": "tabpfn3_icl"}
+ARCHITECTURE_NAMES = {"minirocket": "MINIROCKET", "quant": "QUANT", "litemv": "LITEMV", "fcnn": "FCNN"}
+ARCHITECTURE_NAMES |= {"tabpfn_icl": "TabPFN", "hybrid": "Hybrid-Ensemble"}
+REFERENCE_NAMES = {"baseline_majority": "Majority class", "baseline_point": "Majority class per weld point"}
+RECALL_REFERENCE_NAMES = {
+    "baseline_majority": "Majority class\nclassifier",
+    "baseline_point": "Per-weld-point\nmajority classifier",
+}
+
+# Training-size figure: wide panels, end values in one column right of the largest size.
+WIDE_WIDTH_IN = 11.4
+WIDE_HEIGHT_IN = 3.9
+WIDE_LEGEND_COLUMNS = 4
+# Arial has no subscript digits for the log axis label, DejaVu Sans fills in.
+SUBSCRIPT_FONTS = ["Arial", "DejaVu Sans"]
+AXIS_TRAINING_SIZE = "Training welds (log\N{SUBSCRIPT ONE}\N{SUBSCRIPT ZERO} axis)"
+CURVE_WIDTH = 1.2
+CURVE_Y_PAD = 0.02
+Y_HEADROOM = 1.15
+LOG_X_MARGIN = 2
+LABEL_COLUMN_FACTOR = 2.2
+LABEL_COLUMN_ROOM = 9
+# Smallest vertical gap between two end labels, as a fraction of the y range.
+LABEL_MIN_GAP = 0.06
+LEADER_WIDTH = 0.6
+LEADER_SHRINK_PT = 2.5
+LEADER_STYLE = ":"
+# Leaders lie below curves and marks (zorder 2), so none hides a mark of another architecture.
+LEADER_ZORDER = 1.5
+REFERENCE_MARKER = "o"
+REFERENCE_MARKER_SIZE = 3
+VALUE_DECIMALS = 4
+NOTE_OOM = f"MINIROCKET at {style.format_int(LARGEST)}: OOM error"
+NOTE_PROBE = f"{PROBE_MARK} LITEMV at {style.format_int(LARGEST)}: additional run without time limit"
+
+# Class recall figure.
+CELL_DECIMALS = 2
+HEATMAP_LABEL_ROOM_IN = 0.6
+SUPERSCRIPT_DIGITS = str.maketrans(string.digits, "⁰¹²³⁴⁵⁶⁷⁸⁹")
+RECALL_XLABEL = "Quality class"
+RECALL_COLORBAR = "Recall corrected"
+RECALL_RAW_NOTE = "(value in brackets): recall uncorrected"
+
+# Train and test figure: metrics by row, architectures by column.
+TRAIN_TEST_HEIGHT_IN = 3.9
+TRAIN_TEST_DPI = 240
+TEXT_PT = 6
+COMPARE_TEXT_PT = 6.5
+# An explicit family, because a generic one resolves against the rcParams active at save time.
+TRAIN_TEST_RC = {
+    "font.family": ["DejaVu Sans"],
+    "font.size": COMPARE_TEXT_PT,
+    "axes.titlesize": COMPARE_TEXT_PT,
+    "axes.labelsize": COMPARE_TEXT_PT,
+    "xtick.labelsize": TEXT_PT,
+    "ytick.labelsize": TEXT_PT,
+}
+TRAIN_TEST_LABELS = {"balanced_accuracy": "Balanced\nAccuracy", "f1_macro": "F1-Macro", "mcc": "MCC"}
+SIZE_LABELS = tuple(f"$10^{len(str(size)) - 1}$" for size in SIZES)
+EDGE_PAD = 0.025
+Y_TICKS = (0.0, 0.5, 1.0)
+STATUS_Y = 0.2
+TITLE_PAD = 5
+GREY = "#666666"
+DARK = "#333333"
+LINE_WIDTH = 1
+TRAIN_MARKER_SIZE = 3
+TEST_MARKER_SIZE = 4
+TEST_EDGE_WIDTH = 0.7
+CORRECTED_MARKER_SIZE = 2.5
+CORRECTED_EDGE_WIDTH = 0.4
+CORRECTED_LEGEND_MARKER_SIZE = 3
+PROBE_OFFSET_PT = (-6, 2)
+TRAIN_TEST_XLABEL = "Training welds"
+
+
+def read_table(data_dir: Path, stem: str) -> pd.DataFrame:
+    """Return the figure table ``<stem>.csv`` from ``data_dir``."""
+    return pd.read_csv(Path(data_dir) / f"{stem}{CSV_SUFFIX}")
+
+
+def color(model: str) -> str:
+    """Return the colour of an architecture."""
+    return style.ARCHITECTURE_COLORS[STYLE_KEYS.get(model, model)]
+
+
+def marker(model: str) -> str:
+    """Return the marker of an architecture."""
+    return style.ARCHITECTURE_MARKERS[STYLE_KEYS.get(model, model)]
+
+
+def cell(table: pd.DataFrame, model: str, size: int) -> pd.DataFrame:
+    """Return the rows of one cell, empty if the table has none."""
+    return table[(table[MODEL_COLUMN] == model) & (table[SIZE_COLUMN] == size)]
+
+
+def is_ok(rows: pd.DataFrame) -> bool:
+    """Return whether the cell has a result."""
+    return not rows.empty and rows[STATUS_COLUMN].iloc[0] == STATUS_OK
+
+
+def status_text(rows: pd.DataFrame) -> str:
+    """Return the label of the cell status, empty for a missing cell."""
+    status = str(rows[STATUS_COLUMN].iloc[0]) if not rows.empty else ""
+    return STATUS_LABELS.get(status, status)
+
+
+def ok_segments(table: pd.DataFrame, model: str) -> list[list[int]]:
+    """Return runs of neighbouring sizes with a value; only these are connected.
+
+    A gap splits the line, and a probe cell is never connected because it comes from another run.
+    """
+    segments: list[list[int]] = [[]]
+    for size in SIZES:
+        rows = cell(table, model, size)
+        if is_ok(rows) and not bool(rows[PROBE_COLUMN].iloc[0]):
+            segments[-1].append(size)
+        elif segments[-1]:
+            segments.append([])
+    return [segment for segment in segments if len(segment) > 1]
+
+
+def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
+    """Return label heights from top to bottom, each at least ``min_gap`` below the previous one."""
+    placed: dict[str, float] = {}
+    previous = None
+    for key in sorted(values, key=lambda key: values[key], reverse=True):
+        height = values[key] if previous is None else min(values[key], previous - min_gap)
+        placed[key] = height
+        previous = height
+    return placed
+
+
+def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
+    """Draw ``metric`` of every architecture over the training size, with baselines and end labels.
+
+    Lines connect neighbouring sizes of the same run. The majority-class baseline is a horizontal line at its
+    value for the largest size, the per-weld-point baseline a dashed line with marks. End values stand in one
+    column right of the largest size; a series that ends earlier names its last size.
+    """
+    ends: dict[str, tuple[int, float, bool]] = {}
+    lowest, highest = 0.0, 0.0
+    for model in ARCHITECTURES:
+        for segment in ok_segments(table, model):
+            values = [float(cell(table, model, size)[metric].iloc[0]) for size in segment]
+            ax.plot(segment, values, color=color(model), linewidth=CURVE_WIDTH)
+        for size in SIZES:
+            rows = cell(table, model, size)
+            if not is_ok(rows):
+                continue
+            value = float(rows[metric].iloc[0])
+            lowest, highest = min(lowest, value), max(highest, value)
+            ax.plot([size], [value], marker=marker(model), color=color(model), linestyle="none")
+            ends[model] = (size, value, bool(rows[PROBE_COLUMN].iloc[0]))
+    for key in REFERENCES:
+        sizes = [size for size in SIZES if is_ok(cell(table, key, size))]
+        values = [float(cell(table, key, size)[metric].iloc[0]) for size in sizes]
+        highest = max([highest, *values])
+        line: dict[str, Any] = {
+            "color": style.REFERENCE_COLOR,
+            "linestyle": style.REFERENCE_LINESTYLES[key],
+            "linewidth": layout.REFERENCE_WIDTH,
+        }
+        if key == "baseline_majority":
+            ax.axhline(values[-1], **line)
+        else:
+            ax.plot(sizes, values, marker=REFERENCE_MARKER, markersize=REFERENCE_MARKER_SIZE, **line)
+    ax.set_xscale("log", base=10)
+    ax.set_xticks(list(SIZES))
+    ax.set_xticklabels([style.format_int(size) for size in SIZES])
+    ax.minorticks_off()
+    ax.set_xlabel(AXIS_TRAINING_SIZE)
+    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LABEL_COLUMN_ROOM)
+    ax.set_ylim(lowest - CURVE_Y_PAD, min(highest * Y_HEADROOM, 1.0) + CURVE_Y_PAD)
+    # The minimum gap is a fraction of the final y range, so labels are placed after the limits.
+    low, high = ax.get_ylim()
+    placed = spread_labels({model: value for model, (_, value, _) in ends.items()}, LABEL_MIN_GAP * (high - low))
+    for model, (size, value, probe) in ends.items():
+        early = f" ({style.format_int(size)})" if size != LARGEST else ""
+        ax.annotate(
+            f"{style.format_number(value, VALUE_DECIMALS)}{PROBE_MARK if probe else ''}{early}",
+            (size, value),
+            xytext=(LARGEST * LABEL_COLUMN_FACTOR, placed[model]),
+            textcoords="data",
+            va="center",
+            fontsize=style.LABEL_PT,
+            zorder=LEADER_ZORDER,
+            arrowprops={
+                "arrowstyle": "-",
+                "color": color(model),
+                "linewidth": LEADER_WIDTH,
+                "linestyle": LEADER_STYLE,
+                "relpos": (0.0, 0.5),
+                "shrinkA": 0.0,
+                "shrinkB": LEADER_SHRINK_PT,
+            },
+        )
+
+
+def training_size_handles() -> list[Line2D]:
+    """Return the legend entries: architectures, baselines and the two notes."""
+    architectures = [
+        Line2D([], [], marker=marker(model), color=color(model), label=ARCHITECTURE_NAMES[model])
+        for model in ARCHITECTURES
+    ]
+    references = [layout.reference_handle(key, label=REFERENCE_NAMES[key]) for key in REFERENCES]
+    references[-1].set_marker(REFERENCE_MARKER)
+    references[-1].set_markersize(REFERENCE_MARKER_SIZE)
+    return [*architectures, *references, layout.note_handle(NOTE_OOM), layout.note_handle(NOTE_PROBE)]
+
+
+def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
+    """Draw the three primary metrics over the training size, one panel each.
+
+    Parameters
+    ----------
+    table : DataFrame
+        One row per cell with ``model``, ``train_size``, ``status``, ``probe`` and one column per metric in
+        ``METRICS`` (value after post-hoc correction where the model has one).
+
+    Returns
+    -------
+    Figure
+        Panels (a) to (c) with a legend below.
+    """
+    with style.context(), plt.rc_context({"font.family": SUBSCRIPT_FONTS}):
+        fig, axes = plt.subplots(1, len(METRICS), figsize=(WIDE_WIDTH_IN, WIDE_HEIGHT_IN), sharex=True)
+        for ax, metric in zip(axes, METRICS, strict=True):
+            scaling_panel(ax, table, metric)
+            ax.set_ylabel(style.METRIC_LABELS[metric])
+        layout.panel_letters(axes)
+        fig.tight_layout()
+        layout.bottom_legend(fig, training_size_handles(), ncol=WIDE_LEGEND_COLUMNS)
+    return fig
+
+
+def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
+    """Draw the recall heatmap of one training size and return the image."""
+    models = [*ARCHITECTURES, *REFERENCES]
+    values = np.full((len(models), len(CLASSES)), np.nan)
+    texts = [["" for _ in CLASSES] for _ in models]
+    raw_texts = [["" for _ in CLASSES] for _ in models]
+    missing: dict[int, str] = {}
+    supports: dict[str, int] = {}
+    for i, model in enumerate(models):
+        rows = cell(table, model, size)
+        if not is_ok(rows):
+            missing[i] = status_text(rows)
+            continue
+        for j, name in enumerate(CLASSES):
+            row = rows[rows[CLASS_COLUMN] == name].iloc[0]
+            values[i, j] = row[RECALL_EFFECTIVE_COLUMN]
+            mark = PROBE_MARK if bool(row[PROBE_COLUMN]) else ""
+            texts[i][j] = f"{style.format_number(row[RECALL_EFFECTIVE_COLUMN], CELL_DECIMALS)}{mark}"
+            if bool(row[CORRECTED_COLUMN]):
+                raw_texts[i][j] = f"({style.format_number(row[RECALL_RAW_COLUMN], CELL_DECIMALS)})"
+            supports[name] = int(row[SUPPORT_COLUMN])
+    columns = [f"{name}\nn = {style.format_int(supports[name])}" if name in supports else name for name in CLASSES]
+    labels = [ARCHITECTURE_NAMES.get(model) or RECALL_REFERENCE_NAMES[model] for model in models]
+    image = layout.heatmap_panel(ax, values, texts, labels, columns, missing, raw_texts)
+    ax.tick_params(axis="x", labelrotation=90)
+    ax.set_xlabel(RECALL_XLABEL)
+    return image
+
+
+def size_power(size: int) -> str:
+    """Return ``size`` as a power of ten with a superscript exponent, for example 10⁴."""
+    return f"10{str(len(str(size)) - 1).translate(SUPERSCRIPT_DIGITS)}"
+
+
+def draw_class_recall(table: pd.DataFrame) -> Figure:
+    """Draw the recall per class and model, one heatmap panel per training size.
+
+    Parameters
+    ----------
+    table : DataFrame
+        One row per cell and class with ``model``, ``train_size``, ``status``, ``probe``, ``corrected``,
+        ``class``, ``recall_effective``, ``recall_raw`` and ``support``.
+
+    Returns
+    -------
+    Figure
+        Panels (a) to (c). Colour and upper value show the corrected recall, the value in brackets the raw
+        recall of corrected models.
+    """
+    rows = len(ARCHITECTURES) + len(REFERENCES)
+    with style.context():
+        fig, axes = plt.subplots(
+            1,
+            len(SIZES),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, layout.row_height(rows) + HEATMAP_LABEL_ROOM_IN),
+            sharey=True,
+        )
+        images = [recall_panel(ax, table, size) for ax, size in zip(axes, SIZES, strict=True)]
+        layout.panel_letters(axes, [f"{size_power(size)} training welds" for size in SIZES])
+        layout.shared_colorbar(fig, images[-1], axes, RECALL_COLORBAR)
+        probe_note = f"{PROBE_MARK} LITEMV at {size_power(LARGEST)} training welds: additional run without time limit"
+        layout.footnote_below(fig, axes, [layout.note_handle(RECALL_RAW_NOTE), layout.note_handle(probe_note)])
+    return fig
+
+
+def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> None:
+    """Draw train, raw test and corrected test values of one model and metric over the training size."""
+    rows = table[(table[MODEL_COLUMN] == model) & (table[METRIC_COLUMN] == metric)].set_index(SIZE_COLUMN)
+    rows = rows.reindex(list(SIZES))
+    ax.plot(
+        SIZES,
+        rows[TRAIN_COLUMN],
+        color=GREY,
+        linestyle=":",
+        linewidth=LINE_WIDTH,
+        marker="x",
+        markersize=TRAIN_MARKER_SIZE,
+    )
+    ax.plot(
+        SIZES,
+        rows[TEST_RAW_COLUMN],
+        color=color(model),
+        linestyle="-",
+        linewidth=LINE_WIDTH,
+        marker="o",
+        markersize=TEST_MARKER_SIZE,
+        markerfacecolor="white",
+        markeredgewidth=TEST_EDGE_WIDTH,
+    )
+    ax.plot(
+        SIZES,
+        rows[TEST_EFFECTIVE_COLUMN],
+        color=color(model),
+        linestyle="--",
+        linewidth=LINE_WIDTH,
+        marker="s",
+        markersize=CORRECTED_MARKER_SIZE,
+        markeredgewidth=CORRECTED_EDGE_WIDTH,
+    )
+    for size, row in rows.iterrows():
+        if row[STATUS_COLUMN] != STATUS_OK:
+            ax.text(
+                size,
+                STATUS_Y,
+                STATUS_LABELS.get(row[STATUS_COLUMN], row[STATUS_COLUMN]),
+                transform=ax.get_xaxis_transform(),
+                ha="center",
+                fontsize=TEXT_PT,
+                color=GREY,
+            )
+        elif bool(row[PROBE_COLUMN]):
+            top = np.nanmax(row[[TRAIN_COLUMN, TEST_RAW_COLUMN, TEST_EFFECTIVE_COLUMN]].to_numpy(dtype=float))
+            ax.annotate(
+                PROBE_MARK,
+                (size, top),
+                xytext=PROBE_OFFSET_PT,
+                textcoords="offset points",
+                fontsize=COMPARE_TEXT_PT + 1,
+                color=DARK,
+            )
+    ax.set_xscale("log")
+    ax.set_xticks(SIZES, SIZE_LABELS)
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LOG_X_MARGIN)
+    ax.set_ylim(-EDGE_PAD, 1 + EDGE_PAD)
+    ax.set_yticks(Y_TICKS)
+    ax.yaxis.set_major_formatter(style.axis_formatter(1))
+
+
+def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
+    """Draw train and test values per architecture and metric over the training size.
+
+    Parameters
+    ----------
+    table : DataFrame
+        One row per cell and metric with ``model``, ``train_size``, ``metric``, ``status``, ``probe``,
+        ``train``, ``test_raw`` and ``test_effective``. Cells without a result hold NaN values.
+
+    Returns
+    -------
+    Figure
+        Metrics by row, architectures by column, with a legend above.
+    """
+    # Drawn in the matplotlib default style, not the seaborn style of lib.visualization.common.
+    with plt.style.context("default"), style.context(), plt.rc_context(TRAIN_TEST_RC):
+        fig, axes = plt.subplots(
+            len(METRICS),
+            len(ARCHITECTURES),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, TRAIN_TEST_HEIGHT_IN),
+            layout="constrained",
+            sharex=True,
+            sharey=True,
+        )
+        for r, metric in enumerate(METRICS):
+            for c, model in enumerate(ARCHITECTURES):
+                ax = axes[r, c]
+                train_test_panel(ax, table, model, metric)
+                if r == 0:
+                    ax.set_title(ARCHITECTURE_NAMES[model], pad=TITLE_PAD)
+                if c == 0:
+                    ax.set_ylabel(TRAIN_TEST_LABELS[metric])
+        handles = [
+            Line2D([], [], color=GREY, linestyle=":", marker="x", markersize=TRAIN_MARKER_SIZE, label="Train"),
+            Line2D(
+                [],
+                [],
+                color=DARK,
+                linestyle="-",
+                marker="o",
+                markerfacecolor="white",
+                markersize=TEST_MARKER_SIZE,
+                label="Test uncorrected",
+            ),
+            Line2D(
+                [],
+                [],
+                color=DARK,
+                linestyle="--",
+                marker="s",
+                markersize=CORRECTED_LEGEND_MARKER_SIZE,
+                label="Test corrected",
+            ),
+        ]
+        fig.supxlabel(TRAIN_TEST_XLABEL, fontsize=COMPARE_TEXT_PT)
+        fig.legend(handles=handles, loc="outside upper center", ncol=len(handles), fontsize=COMPARE_TEXT_PT)
+        # Draw inside the style block, so ticks and layout keep this style when the figure is saved.
+        fig.canvas.draw()
+    return fig
+
+
+FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
+    STEM_TRAINING_SIZE: draw_training_size_metrics,
+    STEM_CLASS_RECALL: draw_class_recall,
+    STEM_TRAIN_TEST: draw_generalization_train_test,
+}
+FIGURE_DPI = {STEM_TRAIN_TEST: TRAIN_TEST_DPI}
