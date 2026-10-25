@@ -54,8 +54,6 @@ CONFUSION_ANNOT_PT = 5.5
 CONFUSION_TICK_PT = 6.0
 CONFUSION_AXIS_PT = CONFUSION_TICK_PT + 0.5
 CONFUSION_TITLE_PT = 7.5
-CM_SHARE_VMIN = 0.0
-CM_SHARE_VMAX = 1.0
 
 # The train bar keeps the level colour, pale and hatched, so both sides stay apart in greyscale.
 GAP_FIGURE_HEIGHT_IN = 3.1
@@ -66,7 +64,7 @@ GAP_TRAIN_EDGE_WIDTH = 0.7
 # The value label sits 3 pt above the bar, the gap label above it.
 GAP_LABEL_OFFSET_PT = 13
 GAP_LABEL_HEADROOM = 0.24
-GAP_LEGEND_ANCHOR = (0.5, -0.07)
+GAP_LEGEND_ANCHOR = (style.CENTER, -0.07)
 
 MATERIAL_FIGURE_HEIGHT_IN = 3.4
 MATERIAL_XLIM_LEFT = -0.35
@@ -190,8 +188,8 @@ def figure_confusion_matrices(data: pd.DataFrame, out_dir: Path) -> Path:
             shares.to_numpy(),
             confusion_cell_text(counts.to_numpy(), shares.to_numpy()),
             class_names,
-            CM_SHARE_VMIN,
-            CM_SHARE_VMAX,
+            style.SHARE_VMIN,
+            style.SHARE_VMAX,
             "",
             cbar=column == last,
             cbar_ax=cbar_ax,

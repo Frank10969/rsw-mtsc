@@ -13,6 +13,7 @@ from sklearn.metrics import confusion_matrix
 from lib.visualization.common import finish_plot
 
 PERCENT = 100
+PAIR_FIGSIZE_IN = (14, 6)
 
 
 def confusion_row_shares(counts: NDArray[Any]) -> NDArray[np.float64]:
@@ -134,7 +135,7 @@ def plot_confusion_matrix(
     """
     cm = confusion_matrix(y_test, y_pred)
 
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    fig, axes = plt.subplots(1, 2, figsize=PAIR_FIGSIZE_IN)
 
     sns.heatmap(
         cm,

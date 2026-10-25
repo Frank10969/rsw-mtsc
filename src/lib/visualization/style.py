@@ -74,6 +74,12 @@ ARCHITECTURE_NAMES = {
     "hybrid": "Hybrid-Ensemble",
 }
 
+# Colour range of shares and recalls.
+SHARE_VMIN = 0.0
+SHARE_VMAX = 1.0
+# Horizontal centre in axes or figure fraction.
+CENTER = 0.5
+
 VALUE_LABEL_DECIMALS = 4
 VALUE_LABEL_OFFSET_PT = 3
 # Room above the bars for the value labels, as a fraction of the data span.

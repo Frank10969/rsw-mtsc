@@ -118,7 +118,7 @@ def bottom_legend(fig: Figure, handles: Sequence[Line2D | Patch], ncol: int = 2,
         legend = fig.legend(
             handles=list(handles),
             loc="upper center",
-            bbox_to_anchor=(0.5, LEGEND_OFFSET),
+            bbox_to_anchor=(style.CENTER, LEGEND_OFFSET),
             ncol=columns,
             **legend_kwargs,
         )
@@ -183,7 +183,7 @@ def footnote_below(fig: Figure, axes: Sequence[Axes], handles: Sequence[Line2D])
     renderer = fig.canvas.get_renderer()  # type: ignore[attr-defined]
     bottom = min(bbox.y0 for ax in axes if (bbox := ax.get_tightbbox(renderer)) is not None)
     y = fig.transFigure.inverted().transform((0.0, bottom))[1]
-    fig.legend(handles=list(handles), loc="upper center", bbox_to_anchor=(0.5, y + LEGEND_OFFSET), ncol=1)
+    fig.legend(handles=list(handles), loc="upper center", bbox_to_anchor=(style.CENTER, y + LEGEND_OFFSET), ncol=1)
 
 
 def heatmap_panel(
@@ -223,7 +223,7 @@ def heatmap_panel(
     cmap = plt.get_cmap(HEATMAP_CMAP).copy()
     cmap.set_bad(MISSING_COLOR)
     # imshow masks NaN cells itself, set_bad colours them.
-    image = ax.imshow(values, cmap=cmap, vmin=0.0, vmax=1.0, aspect="auto")
+    image = ax.imshow(values, cmap=cmap, vmin=style.SHARE_VMIN, vmax=style.SHARE_VMAX, aspect="auto")
     for (i, j), text in np.ndenumerate(np.asarray(texts, dtype=object)):
         color = style.text_color(cmap(values[i, j])) if np.isfinite(values[i, j]) else "black"
         raw = raw_texts[i][j] if raw_texts else ""

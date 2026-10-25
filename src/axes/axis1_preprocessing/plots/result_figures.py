@@ -251,7 +251,7 @@ def confusion_panel(ax: Axes, cell: pd.DataFrame, classes: Sequence[str]) -> Axe
         cell[column].to_numpy(dtype=float).reshape(shape)
         for column in (SHARE_COLUMN, SHARE_MIN_COLUMN, SHARE_MAX_COLUMN)
     )
-    image = ax.imshow(shares, cmap="Blues", vmin=0.0, vmax=1.0)
+    image = ax.imshow(shares, cmap="Blues", vmin=style.SHARE_VMIN, vmax=style.SHARE_VMAX)
     for (i, j), share in np.ndenumerate(shares):
         text = f"{style.format_number(share * PERCENT, SHARE_DECIMALS)} %"
         if i == j:
@@ -301,7 +301,7 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
                 if row == 0:
                     # Two lines: on one line the English header is wider than the panel.
                     ax.text(
-                        0.5,
+                        style.CENTER,
                         GRID_HEADER_Y,
                         f"{AXIS_NORM}:\n{NORM_LABELS[norm]} ({NORM_CODES[norm]})",
                         transform=ax.transAxes,
