@@ -70,11 +70,10 @@ with `--help`.
 
 ```bash
 uv run --extra cu128 python -m axes.axis1_preprocessing.run_axis1 --run-dir <axis1_run_dir> --train-size 100000
-uv run --extra cu128 python -m axes.axis1_preprocessing.run_main_effects_plot <axis1_run_dir>
 ```
 
 The first run also creates the frozen train/test split in `DATA_DIR`, which axes 2 and the reference baselines use.
-A run restarts where it stopped. The second command writes `main_effects.png` into the run folder.
+A run restarts where it stopped.
 
 ### Reference baselines
 
@@ -130,11 +129,26 @@ uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator ba
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_point
 ```
 
+## Results and figures
+
+The figures and tables of the results chapter are stored per axis in `src/results/<axis>/`: `data/` holds one CSV
+per figure with the plotted values, `figures/` the rendered PNG files and `tables/` the tables as CSV. Rendering
+needs neither data nor a `.env` file:
+
+```bash
+uv run --extra cu128 python -m axes.axis1_preprocessing.run_figures
+uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_figures
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_figures
+```
+
+After your own runs, `export_figure_data --run-dir <run_dir>` in the same packages writes the CSV files from a run
+folder. `--help` lists the optional inputs.
+
 ## Outputs
 
 | Step | Default location |
 |---|---|
-| Axis 1 | `<axis1_run_dir>` (metrics, predictions, `main_effects.png`) |
+| Axis 1 | `<axis1_run_dir>` (metrics, predictions) |
 | Reference baselines | `<RESULTS_DIR>/axes/baselines/pooled` |
 | Axis 2 | `<RESULTS_DIR>/axes/axis2/pooled` (one folder per train size and model, summary and figures) |
 | Grid search | `<RESULTS_DIR>/axes/axis2/xgb_meta_hpo` |
@@ -147,7 +161,7 @@ src/
 ├── axes/<axis>/
 │   ├── run_*.py   entry points
 │   ├── core/      experiment code, including the axis 2 cell process
-│   └── plots/     figures (axes 1 and 2)
+│   └── plots/     figures
 ├── lib/           data loading, splits, features, metrics, imbalance handling
 └── models/        estimators (MiniRocket, QUANT, Hydra, LITEMV, FCNN, TabPFN, hybrid ensemble)
 tests/

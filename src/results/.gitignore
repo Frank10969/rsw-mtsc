@@ -1,2 +1,5 @@
-*
+/*
 !.gitignore
+!/axis1/
+!/axis2/
+!/axis3/

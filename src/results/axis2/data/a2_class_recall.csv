@@ -1,0 +1,97 @@
+model,train_size,status,probe,corrected,quality_class,recall_effective,recall_raw,support
+baseline_majority,10000,ok,False,False,OK,1.0,1.0,364188
+baseline_majority,10000,ok,False,False,Surface Defect,0.0,0.0,15946
+baseline_majority,10000,ok,False,False,Burnt Spot,0.0,0.0,3758
+baseline_majority,10000,ok,False,False,Critical Error,0.0,0.0,280
+baseline_point,10000,ok,False,False,OK,0.9827479214032312,0.9827479214032312,364188
+baseline_point,10000,ok,False,False,Surface Defect,0.1895146118148752,0.1895146118148752,15946
+baseline_point,10000,ok,False,False,Burnt Spot,0.0452368281000532,0.0452368281000532,3758
+baseline_point,10000,ok,False,False,Critical Error,0.0285714285714285,0.0285714285714285,280
+fcnn,10000,ok,False,True,OK,0.5924192999220182,1.0,364188
+fcnn,10000,ok,False,True,Surface Defect,0.2667126552113382,0.0,15946
+fcnn,10000,ok,False,True,Burnt Spot,0.0699840340606705,0.0,3758
+fcnn,10000,ok,False,True,Critical Error,0.1285714285714285,0.0,280
+hybrid,10000,ok,False,False,OK,0.988173690511494,0.988173690511494,364188
+hybrid,10000,ok,False,False,Surface Defect,0.2410008779631255,0.2410008779631255,15946
+hybrid,10000,ok,False,False,Burnt Spot,0.0348589675359233,0.0348589675359233,3758
+hybrid,10000,ok,False,False,Critical Error,0.0678571428571428,0.0678571428571428,280
+litemv,10000,ok,False,True,OK,0.6212588003997935,0.9820587169264228,364188
+litemv,10000,ok,False,True,Surface Defect,0.5816505706760317,0.3678038379530917,15946
+litemv,10000,ok,False,True,Burnt Spot,0.3528472591804151,0.0234167110164981,3758
+litemv,10000,ok,False,True,Critical Error,0.5285714285714286,0.0285714285714285,280
+minirocket,10000,ok,False,True,OK,0.6120135754061089,0.9003371884850682,364188
+minirocket,10000,ok,False,True,Surface Defect,0.6523266022827041,0.606860654709645,15946
+minirocket,10000,ok,False,True,Burnt Spot,0.3145290047897818,0.1202767429483768,3758
+minirocket,10000,ok,False,True,Critical Error,0.3142857142857143,0.0142857142857142,280
+quant,10000,ok,False,True,OK,0.5176227662635782,0.9985749118587104,364188
+quant,10000,ok,False,True,Surface Defect,0.6473723817885363,0.1044149002884736,15946
+quant,10000,ok,False,True,Burnt Spot,0.5103778605641298,0.0,3758
+quant,10000,ok,False,True,Critical Error,0.6,0.0,280
+tabpfn_icl,10000,ok,False,False,OK,0.7854185201050007,0.7854185201050007,364188
+tabpfn_icl,10000,ok,False,False,Surface Defect,0.5699234917847736,0.5699234917847736,15946
+tabpfn_icl,10000,ok,False,False,Burnt Spot,0.4262905800957956,0.4262905800957956,3758
+tabpfn_icl,10000,ok,False,False,Critical Error,0.8535714285714285,0.8535714285714285,280
+baseline_majority,100000,ok,False,False,OK,1.0,1.0,364188
+baseline_majority,100000,ok,False,False,Surface Defect,0.0,0.0,15946
+baseline_majority,100000,ok,False,False,Burnt Spot,0.0,0.0,3758
+baseline_majority,100000,ok,False,False,Critical Error,0.0,0.0,280
+baseline_point,100000,ok,False,False,OK,0.9883521697584764,0.9883521697584764,364188
+baseline_point,100000,ok,False,False,Surface Defect,0.3577699736611062,0.3577699736611062,15946
+baseline_point,100000,ok,False,False,Burnt Spot,0.0295369877594465,0.0295369877594465,3758
+baseline_point,100000,ok,False,False,Critical Error,0.1071428571428571,0.1071428571428571,280
+fcnn,100000,ok,False,True,OK,0.5994541280876909,1.0,364188
+fcnn,100000,ok,False,True,Surface Defect,0.1244826288724445,0.0,15946
+fcnn,100000,ok,False,True,Burnt Spot,0.0824906865353911,0.0,3758
+fcnn,100000,ok,False,True,Critical Error,0.6285714285714286,0.0,280
+hybrid,100000,ok,False,False,OK,0.9006392302876536,0.9006392302876536,364188
+hybrid,100000,ok,False,False,Surface Defect,0.6205317948074752,0.6205317948074752,15946
+hybrid,100000,ok,False,False,Burnt Spot,0.3012240553485896,0.3012240553485896,3758
+hybrid,100000,ok,False,False,Critical Error,0.4178571428571428,0.4178571428571428,280
+litemv,100000,timeout,False,False,OK,,,
+litemv,100000,timeout,False,False,Surface Defect,,,
+litemv,100000,timeout,False,False,Burnt Spot,,,
+litemv,100000,timeout,False,False,Critical Error,,,
+minirocket,100000,ok,False,True,OK,0.4957796522675102,0.786799674893187,364188
+minirocket,100000,ok,False,True,Surface Defect,0.7439483255988962,0.7243822902295246,15946
+minirocket,100000,ok,False,True,Burnt Spot,0.4489089941458222,0.3565726450239489,3758
+minirocket,100000,ok,False,True,Critical Error,0.5142857142857142,0.2464285714285714,280
+quant,100000,ok,False,True,OK,0.5426592858633453,0.997056465342076,364188
+quant,100000,ok,False,True,Surface Defect,0.6873824156528283,0.2342280195660353,15946
+quant,100000,ok,False,True,Burnt Spot,0.5705162320383182,0.0002660989888238,3758
+quant,100000,ok,False,True,Critical Error,0.7392857142857143,0.0,280
+tabpfn_icl,100000,ok,False,False,OK,0.7874971168737026,0.7874971168737026,364188
+tabpfn_icl,100000,ok,False,False,Surface Defect,0.7605042016806722,0.7605042016806722,15946
+tabpfn_icl,100000,ok,False,False,Burnt Spot,0.5678552421500799,0.5678552421500799,3758
+tabpfn_icl,100000,ok,False,False,Critical Error,0.8178571428571428,0.8178571428571428,280
+baseline_majority,1000000,ok,False,False,OK,1.0,1.0,364188
+baseline_majority,1000000,ok,False,False,Surface Defect,0.0,0.0,15946
+baseline_majority,1000000,ok,False,False,Burnt Spot,0.0,0.0,3758
+baseline_majority,1000000,ok,False,False,Critical Error,0.0,0.0,280
+baseline_point,1000000,ok,False,False,OK,0.99264116335519,0.99264116335519,364188
+baseline_point,1000000,ok,False,False,Surface Defect,0.3791546469334002,0.3791546469334002,15946
+baseline_point,1000000,ok,False,False,Burnt Spot,0.0074507716870675,0.0074507716870675,3758
+baseline_point,1000000,ok,False,False,Critical Error,0.0928571428571428,0.0928571428571428,280
+fcnn,1000000,ok,False,True,OK,0.5532087822772853,0.9967626610431974,364188
+fcnn,1000000,ok,False,True,Surface Defect,0.4621848739495798,0.1335131067352314,15946
+fcnn,1000000,ok,False,True,Burnt Spot,0.3147951037786056,0.0,3758
+fcnn,1000000,ok,False,True,Critical Error,0.6285714285714286,0.0,280
+hybrid,1000000,ok,False,False,OK,0.8546053137390579,0.8546053137390579,364188
+hybrid,1000000,ok,False,False,Surface Defect,0.6309419290104101,0.6309419290104101,15946
+hybrid,1000000,ok,False,False,Burnt Spot,0.5063863757317723,0.5063863757317723,3758
+hybrid,1000000,ok,False,False,Critical Error,0.85,0.85,280
+minirocket,1000000,oom,False,False,OK,,,
+minirocket,1000000,oom,False,False,Surface Defect,,,
+minirocket,1000000,oom,False,False,Burnt Spot,,,
+minirocket,1000000,oom,False,False,Critical Error,,,
+quant,1000000,ok,False,True,OK,0.5513937856272035,0.997660548947247,364188
+quant,1000000,ok,False,True,Surface Defect,0.6852502194907814,0.2250094067477737,15946
+quant,1000000,ok,False,True,Burnt Spot,0.6186801490154338,0.0,3758
+quant,1000000,ok,False,True,Critical Error,0.8678571428571429,0.0,280
+tabpfn_icl,1000000,ok,False,False,OK,0.8016656232495305,0.8016656232495305,364188
+tabpfn_icl,1000000,ok,False,False,Surface Defect,0.7560516744011038,0.7560516744011038,15946
+tabpfn_icl,1000000,ok,False,False,Burnt Spot,0.6543374135178286,0.6543374135178286,3758
+tabpfn_icl,1000000,ok,False,False,Critical Error,0.9321428571428572,0.9321428571428572,280
+litemv,1000000,ok,True,True,OK,0.6937131371709118,0.993442947049326,364188
+litemv,1000000,ok,True,True,Surface Defect,0.702119653831682,0.4294493916969773,15946
+litemv,1000000,ok,True,True,Burnt Spot,0.6349121873336881,0.0026609898882384,3758
+litemv,1000000,ok,True,True,Critical Error,0.8928571428571429,0.0285714285714285,280

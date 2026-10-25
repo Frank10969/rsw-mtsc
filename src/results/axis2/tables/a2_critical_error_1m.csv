@@ -1,0 +1,6 @@
+model,probe,tp,fp,precision,recall_site_a,recall_site_b
+tabpfn_icl,False,261,15500,0.0166,0.977,0.778
+hybrid,False,238,7185,0.0321,0.94,0.54
+litemv,True,250,23217,0.0107,0.963,0.651
+quant,False,243,39033,0.0062,0.935,0.635
+fcnn,False,176,77039,0.0023,0.654,0.54
