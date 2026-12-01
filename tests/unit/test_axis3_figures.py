@@ -25,7 +25,7 @@ from axes.axis3_heterogeneity.plots import figures
 from lib.io import METRICS_FILE
 
 CLASSES = ["Burnt Spot", "Critical Error", "OK"]
-RUNGS = [50_000.0, 100_000.0, 200_000.0]
+CONTEXT_SIZES = [50_000.0, 100_000.0, 200_000.0]
 
 
 def value(level: str, offset: float = 0.0) -> float:
@@ -34,19 +34,19 @@ def value(level: str, offset: float = 0.0) -> float:
 
 def synthetic_figure_data() -> dict[str, pd.DataFrame]:
     per_metric = [(level, metric) for metric in COMPARISON_METRICS for level in LEVEL_ORDER]
-    ladder = pd.DataFrame(
+    context_scaling = pd.DataFrame(
         [
             {
                 "level": level,
-                "n_train_rows": rung,
+                "n_train_rows": size,
                 "mean": value(level, 0.01 * step),
                 "low": value(level, 0.01 * step - 0.005),
                 "high": value(level, 0.01 * step + 0.005),
-                "n_draws": 1 if level == "D-HI" and rung == RUNGS[-1] else 3,
+                "n_draws": 1 if level == "D-HI" and size == CONTEXT_SIZES[-1] else 3,
                 "main_run": value(level, 0.05),
             }
             for level in LEVEL_ORDER
-            for step, rung in enumerate(RUNGS)
+            for step, size in enumerate(CONTEXT_SIZES)
         ]
     )
     return {
@@ -92,8 +92,8 @@ def synthetic_figure_data() -> dict[str, pd.DataFrame]:
                 for level in LEVEL_ORDER
             ]
         ),
-        figures.LADDER_STEM: ladder,
-        figures.LADDER_NO_CE_STEM: ladder,
+        figures.CONTEXT_SCALING_STEM: context_scaling,
+        figures.CONTEXT_SCALING_NO_CE_STEM: context_scaling,
     }
 
 
@@ -198,3 +198,75 @@ def test_gap_data_reads_generalization_gap_from_level_table(tmp_path: Path) -> N
     assert dlo_mcc["test"] == pytest.approx(0.66)
     assert dlo_mcc["train"] == pytest.approx(0.87)
     assert dlo_mcc["gap"] == pytest.approx(0.21)
+
+
+def write_minimal_pooled_run(run_dir: Path, scores: dict[str, float]) -> None:
+    pooled = run_dir / POOLED_SUBDIR
+    pooled.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "scope": LEVEL_SCOPE,
+                "level": level,
+                "material_group": ALL_MATERIALS,
+                "true_class": true,
+                "predicted_class": predicted,
+                "count": 10 if true == predicted else 1,
+            }
+            for level in LEVEL_ORDER
+            for true in ("OK", "Critical Error")
+            for predicted in ("OK", "Critical Error")
+        ]
+    ).to_csv(pooled / f"{CONFUSION_TABLE}.csv", index=False)
+    rows = []
+    for level in LEVEL_ORDER:
+        row: dict[str, object] = {"level": level, "material_group": ALL_MATERIALS, "n_partitions": 1}
+        for metric in COMPARISON_METRICS:
+            row[metric] = scores[level]
+            row[f"train_{metric}"] = scores[level] + 0.1
+            row[f"generalization_gap_{metric}"] = 0.1
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(pooled / f"{LEVEL_TABLE}.csv", index=False)
+
+
+def test_export_writes_context_scaling_and_no_ce_tables(tmp_path: Path) -> None:
+    main_dir = tmp_path / "main"
+    no_ce_dir = tmp_path / "no_ce"
+    out_dir = tmp_path / "results"
+    write_minimal_pooled_run(main_dir, {"D-HI": 0.73, "D-M": 0.72, "D-LO": 0.71})
+    write_minimal_pooled_run(no_ce_dir, {"D-HI": 0.75, "D-M": 0.74, "D-LO": 0.73})
+
+    points_main = tmp_path / "points_main.csv"
+    points_no_ce = tmp_path / "points_no_ce.csv"
+    pd.DataFrame(
+        [
+            {"level": "D-HI", "n_train_rows": 50_000, "mean": 0.67, "low": 0.66, "high": 0.68, "n_draws": 3},
+            {"level": "D-M", "n_train_rows": 50_000, "mean": 0.68, "low": 0.67, "high": 0.69, "n_draws": 3},
+        ]
+    ).to_csv(points_main, index=False)
+    pd.DataFrame(
+        [{"level": "D-LO", "n_train_rows": 100_000, "mean": 0.73, "low": 0.72, "high": 0.74, "n_draws": 3}]
+    ).to_csv(points_no_ce, index=False)
+
+    export_figure_data.main(
+        [
+            "--run-dir",
+            str(main_dir),
+            "--context-scaling-points",
+            str(points_main),
+            "--no-ce-run-dir",
+            str(no_ce_dir),
+            "--no-ce-context-scaling-points",
+            str(points_no_ce),
+            "--out-dir",
+            str(out_dir),
+        ]
+    )
+
+    data_dir = out_dir / export_figure_data.DATA_SUBDIR
+    exported_main = pd.read_csv(data_dir / f"{figures.CONTEXT_SCALING_STEM}.csv")
+    exported_no_ce = pd.read_csv(data_dir / f"{figures.CONTEXT_SCALING_NO_CE_STEM}.csv")
+    assert figures.CONTEXT_SCALING_STEM == "context_scaling"
+    assert figures.CONTEXT_SCALING_NO_CE_STEM == "context_scaling_no_ce"
+    assert exported_main.set_index("level")["main_run"].to_dict() == pytest.approx({"D-HI": 0.73, "D-M": 0.72})
+    assert exported_no_ce["main_run"].tolist() == pytest.approx([0.73])

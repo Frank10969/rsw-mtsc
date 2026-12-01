@@ -21,8 +21,8 @@ CONFUSION_STEM = "confusion_matrices_levels"
 GAP_STEM = "generalization_gap_levels"
 MATERIAL_STEM = "material_groups"
 ABLATION_STEM = "metadata_ablation"
-LADDER_STEM = "context_ladder"
-LADDER_NO_CE_STEM = "context_ladder_no_ce"
+CONTEXT_SCALING_STEM = "context_scaling"
+CONTEXT_SCALING_NO_CE_STEM = "context_scaling_no_ce"
 
 AXIS_LEVEL = "Heterogeneity level"
 AXIS_CONTEXT_ROWS = "Context rows per model"
@@ -86,16 +86,16 @@ FEATURE_SPACE_CATCH22 = "catch22"
 FEATURE_SPACE_COLORS = {FEATURE_SPACE_FULL: style.OKABE_ITO_BLUE, FEATURE_SPACE_CATCH22: style.OKABE_ITO_YELLOW}
 FEATURE_SPACE_LABELS = {FEATURE_SPACE_FULL: "all features", FEATURE_SPACE_CATCH22: "Catch22 only"}
 
-LADDER_FIGURE_HEIGHT_IN = 4.0
-LADDER_LOG_BASE = 2
-LADDER_MARKER = "o"
-LADDER_MAIN_RUN_MARKER_SIZE = 60
-LADDER_MAIN_RUN_EDGE_WIDTH = 0.6
-LADDER_MAIN_RUN_LABEL = "D-HI main run (one draw)"
-LADDER_REFERENCE_LEVELS = ("D-M", "D-LO")
-LADDER_REFERENCE_WIDTH = 1.0
-LADDER_REFERENCE_OFFSET_PT = (-4, 3)
-LADDER_TICK_ROTATION = 40
+CONTEXT_SCALING_FIGURE_HEIGHT_IN = 4.0
+CONTEXT_SCALING_LOG_BASE = 2
+CONTEXT_SCALING_MARKER = "o"
+CONTEXT_SCALING_MAIN_RUN_MARKER_SIZE = 60
+CONTEXT_SCALING_MAIN_RUN_EDGE_WIDTH = 0.6
+CONTEXT_SCALING_MAIN_RUN_LABEL = "D-HI main run (one draw)"
+CONTEXT_SCALING_REFERENCE_LEVELS = ("D-M", "D-LO")
+CONTEXT_SCALING_REFERENCE_WIDTH = 1.0
+CONTEXT_SCALING_REFERENCE_OFFSET_PT = (-4, 3)
+CONTEXT_SCALING_TICK_ROTATION = 40
 SPREAD_ALPHA = 0.22
 
 
@@ -412,33 +412,33 @@ def figure_metadata_ablation(data: pd.DataFrame) -> Figure:
     return fig
 
 
-def figure_context_ladder(data: pd.DataFrame) -> Figure:
+def figure_context_scaling(data: pd.DataFrame) -> Figure:
     """Draw the balanced accuracy over context rows with the spread as a band.
 
     Parameters
     ----------
     data : DataFrame
         Columns ``level, n_train_rows, mean, low, high, n_draws, main_run``. ``main_run`` is the
-        balanced accuracy of the level in the uncapped main run; the D-HI rung with one draw is that run.
+        balanced accuracy of the level in the uncapped main run; the D-HI point with one draw is that run.
 
     Returns
     -------
     Figure
-        Rendered context-ladder figure.
+        Rendered context-scaling figure.
     """
-    rungs = sorted(data["n_train_rows"].unique())
+    context_sizes = sorted(data["n_train_rows"].unique())
     with style.context():
-        fig, ax = plt.subplots(figsize=(style.DOUBLE_COLUMN_WIDTH_IN, LADDER_FIGURE_HEIGHT_IN))
+        fig, ax = plt.subplots(figsize=(style.DOUBLE_COLUMN_WIDTH_IN, CONTEXT_SCALING_FIGURE_HEIGHT_IN))
         for level in LEVEL_ORDER:
             curve = data[data["level"] == level].sort_values("n_train_rows")
             color = style.LEVEL_COLORS[level]
             ax.fill_between(curve["n_train_rows"], curve["low"], curve["high"], color=color, alpha=SPREAD_ALPHA)
-            # One polyline through neighboring rungs; a ladder with a missing rung would need segments.
+            # One polyline through neighboring sizes; a curve with a skipped size would need segments.
             ax.plot(curve["n_train_rows"], curve["mean"], color=color)
             ax.plot(
                 curve["n_train_rows"],
                 curve["mean"],
-                marker=LADDER_MARKER,
+                marker=CONTEXT_SCALING_MARKER,
                 color=color,
                 linestyle="none",
                 label=level,
@@ -448,30 +448,34 @@ def figure_context_ladder(data: pd.DataFrame) -> Figure:
         ax.scatter(
             main_dhi["n_train_rows"],
             main_dhi["mean"],
-            marker=LADDER_MARKER,
-            s=LADDER_MAIN_RUN_MARKER_SIZE,
+            marker=CONTEXT_SCALING_MARKER,
+            s=CONTEXT_SCALING_MAIN_RUN_MARKER_SIZE,
             color=style.LEVEL_COLORS["D-HI"],
             edgecolor="white",
-            linewidth=LADDER_MAIN_RUN_EDGE_WIDTH,
+            linewidth=CONTEXT_SCALING_MAIN_RUN_EDGE_WIDTH,
             zorder=4,
-            label=LADDER_MAIN_RUN_LABEL,
+            label=CONTEXT_SCALING_MAIN_RUN_LABEL,
         )
-        for level in LADDER_REFERENCE_LEVELS:
+        for level in CONTEXT_SCALING_REFERENCE_LEVELS:
             value = float(data.loc[data["level"] == level, "main_run"].iloc[0])
             color = style.LEVEL_COLORS[level]
-            ax.axhline(value, color=color, linestyle=":", linewidth=LADDER_REFERENCE_WIDTH)
+            ax.axhline(value, color=color, linestyle=":", linewidth=CONTEXT_SCALING_REFERENCE_WIDTH)
             ax.annotate(
                 f"{level} main run {style.format_number(value, style.VALUE_LABEL_DECIMALS)}",
-                (rungs[-1], value),
+                (context_sizes[-1], value),
                 textcoords="offset points",
-                xytext=LADDER_REFERENCE_OFFSET_PT,
+                xytext=CONTEXT_SCALING_REFERENCE_OFFSET_PT,
                 ha="right",
                 fontsize=style.BASE_FONT_PT - 2,
                 color=color,
             )
-        ax.set_xscale("log", base=LADDER_LOG_BASE)
-        ax.set_xticks(rungs)
-        ax.set_xticklabels([style.format_int(rung) for rung in rungs], rotation=LADDER_TICK_ROTATION, ha="right")
+        ax.set_xscale("log", base=CONTEXT_SCALING_LOG_BASE)
+        ax.set_xticks(context_sizes)
+        ax.set_xticklabels(
+            [style.format_int(size) for size in context_sizes],
+            rotation=CONTEXT_SCALING_TICK_ROTATION,
+            ha="right",
+        )
         ax.set_xlabel(AXIS_CONTEXT_ROWS)
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(loc="lower right")
@@ -486,6 +490,6 @@ FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     GAP_STEM: figure_generalization_gap,
     MATERIAL_STEM: figure_material_groups,
     ABLATION_STEM: figure_metadata_ablation,
-    LADDER_STEM: figure_context_ladder,
-    LADDER_NO_CE_STEM: figure_context_ladder,
+    CONTEXT_SCALING_STEM: figure_context_scaling,
+    CONTEXT_SCALING_NO_CE_STEM: figure_context_scaling,
 }
