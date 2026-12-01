@@ -34,7 +34,7 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "run"
 
 
-def test_rerun_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
+def test_seed_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
     run_axis1.run(run_dir, N_TRAIN, pipelines=ONE_PIPELINE, estimator_factory=small_estimator)
 
     with np.load(frozen_split_dir() / SPLIT_TEST_FILE) as archive:
@@ -47,31 +47,39 @@ def test_rerun_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None
         assert archive["pred_test"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TEST)
         assert archive["pred_train"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TRAIN)
         pred_test, pred_train = archive["pred_test"], archive["pred_train"]
-    per_seed = read_json(run_dir / "pad_align" / "metrics.json")["per_seed"]
+    stored = read_json(run_dir / "pad_align" / "metrics.json")
+    assert all(not key.startswith("rerun_") for key in stored)
+    per_seed = stored["per_seed"]
     for index, entry in enumerate(per_seed):
+        assert all(not key.startswith("rerun_") for key in entry)
         test_bacc = balanced_accuracy_score(y_test, pred_test[index])
         train_bacc = balanced_accuracy_score(y_train, pred_train[index])
-        assert entry["rerun_test_balanced_accuracy"] == pytest.approx(test_bacc, abs=1e-12)
-        assert entry["rerun_train_balanced_accuracy"] == pytest.approx(train_bacc, abs=1e-12)
-        assert entry["rerun_generalization_gap_balanced_accuracy"] == pytest.approx(train_bacc - test_bacc, abs=1e-12)
-        assert entry["rerun_train_mcc"] == pytest.approx(matthews_corrcoef(y_train, pred_train[index]), abs=1e-12)
+        assert entry["test_balanced_accuracy"] == pytest.approx(test_bacc, abs=1e-12)
+        assert entry["train_balanced_accuracy"] == pytest.approx(train_bacc, abs=1e-12)
+        assert entry["generalization_gap_balanced_accuracy"] == pytest.approx(train_bacc - test_bacc, abs=1e-12)
+        assert entry["train_mcc"] == pytest.approx(matthews_corrcoef(y_train, pred_train[index]), abs=1e-12)
         test_f1 = f1_score(y_test, pred_test[index], average="macro", zero_division=0)
-        assert entry["rerun_test_f1_macro"] == pytest.approx(test_f1, abs=1e-12)
+        assert entry["test_f1_macro"] == pytest.approx(test_f1, abs=1e-12)
+        assert len(entry["test_confusion_matrix"]) == len(CLASS_NAMES)
+        assert len(entry["train_confusion_matrix"]) == len(CLASS_NAMES)
+    baccs = [entry["test_balanced_accuracy"] for entry in per_seed]
+    assert stored["test_balanced_accuracy"] == pytest.approx(float(np.mean(baccs)), abs=1e-12)
+    assert stored["test_balanced_accuracy_std"] == pytest.approx(float(np.std(baccs)), abs=1e-12)
 
 
-def test_factorial_effects_per_rerun_metric_after_all_pipelines(tmp_path: Path) -> None:
+def test_factorial_effects_per_primary_metric_after_all_pipelines(tmp_path: Path) -> None:
     rng = np.random.default_rng(0)
     for pipeline_id in pipelines.PIPELINE_IDS:
         record: dict[str, Any] = {"pipeline": pipeline_id}
         for metric in seed_runs.EFFECT_FILES:
             mean, std = rng.uniform(size=2)
-            record[f"{metric}_mean"] = float(mean)
+            record[metric] = float(mean)
             record[f"{metric}_std"] = float(std)
         save_metrics_json(record, tmp_path / pipeline_id, "metrics.json")
 
     seed_runs.write_factorial_effects(tmp_path)
 
-    assert set(seed_runs.EFFECT_FILES) == {"rerun_test_f1_macro", "rerun_test_balanced_accuracy", "rerun_test_mcc"}
+    assert set(seed_runs.EFFECT_FILES) == {"test_f1_macro", "test_balanced_accuracy", "test_mcc"}
     for metric, name in seed_runs.EFFECT_FILES.items():
         effects = read_json(tmp_path / name)
         assert effects["metric"] == metric
@@ -85,34 +93,25 @@ def test_factorial_effects_per_rerun_metric_after_all_pipelines(tmp_path: Path) 
         }
         for pipeline_id, (trim, norm) in pipelines.PIPELINE_LEVELS.items():
             record = read_json(tmp_path / pipeline_id / "metrics.json")
-            assert effects["pipelines"][f"{trim}|{norm}"] == record[f"{metric}_mean"]
+            assert effects["pipelines"][f"{trim}|{norm}"] == record[metric]
             assert effects["pipeline_std"][f"{trim}|{norm}"] == record[f"{metric}_std"]
 
 
-def test_write_that_would_change_an_old_metrics_value_aborts_without_writing(tmp_path: Path) -> None:
-    path = tmp_path / "metrics.json"
-    seed_runs.write_json_atomic(path, {"per_seed": [{"rerun_test_f1_macro": 0.123}]})
-    before = path.read_bytes()
-
-    with pytest.raises(seed_runs.AdditiveWriteError):
-        seed_runs.write_extension(path, {"per_seed": [{"rerun_test_f1_macro": 0.5}]})
-
-    assert path.read_bytes() == before
-
-
-def test_write_that_would_change_an_old_summary_value_aborts_without_writing(tmp_path: Path) -> None:
-    record = {"pipeline": "pad_align", "test_f1_macro": 0.25, "per_seed": [{seed_runs.RERUN_SEED_KEYS[0]: 0.25}]}
-    save_metrics_json(record, tmp_path / "pad_align", "metrics.json")
+def test_pipeline_done_requires_seed_metrics_and_confusion_matrices(tmp_path: Path) -> None:
+    pipeline_dir = tmp_path / "pad_align"
+    pipeline_dir.mkdir()
     seed_runs.write_predictions_atomic(
-        tmp_path / "pad_align" / seed_runs.PREDICTIONS_FILE, [42], np.zeros((1, N_TRAIN)), np.zeros((1, N_TEST))
+        pipeline_dir / seed_runs.PREDICTIONS_FILE, [42], np.zeros((1, N_TRAIN)), np.zeros((1, N_TEST))
     )
-    save_metrics_json({"results": [{**record, "test_f1_macro": 0.75}]}, tmp_path, "summary.json")
-    before = (tmp_path / "summary.json").read_bytes()
+    save_metrics_json({"per_seed": [{"test_f1_macro": 0.5}]}, pipeline_dir, seed_runs.METRICS_FILE)
+    assert seed_runs.pipeline_done(pipeline_dir) is False
 
-    with pytest.raises(seed_runs.AdditiveWriteError):
-        seed_runs.sync_summary(tmp_path)
-
-    assert (tmp_path / "summary.json").read_bytes() == before
+    complete_seed = {
+        **dict.fromkeys(seed_runs.SEED_METRIC_KEYS, 0.5),
+        **{key: [[1]] for key in seed_runs.MATRIX_KEYS},
+    }
+    save_metrics_json({"per_seed": [complete_seed]}, pipeline_dir, seed_runs.METRICS_FILE)
+    assert seed_runs.pipeline_done(pipeline_dir) is True
 
 
 def test_pipeline_with_predictions_but_without_metrics_file_is_not_done(tmp_path: Path) -> None:

@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -5,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from lib.visualization import finish_plot, plot_confusion_matrix
+from lib.visualization import common, finish_plot, plot_confusion_matrix
 
 N_CASES = 60
 
@@ -61,3 +64,22 @@ def test_plot_confusion_matrix_saves_to_file(tmp_path, synthetic_predictions) ->
     save_path = str(tmp_path / "cm.png")
     plot_confusion_matrix(y_test, y_pred, CLASS_NAMES, save_path=save_path)
     assert (tmp_path / "cm.png").exists()
+
+
+def test_importing_common_does_not_mutate_global_style_or_palette() -> None:
+    probe = (
+        "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; "
+        "g = plt.rcParams['axes.grid']; c = list(plt.rcParams['axes.prop_cycle'].by_key()['color']); "
+        "import lib.visualization.common; "
+        "assert plt.rcParams['axes.grid'] == g; "
+        "assert list(plt.rcParams['axes.prop_cycle'].by_key()['color']) == c"
+    )
+    subprocess.run([sys.executable, "-c", probe], check=True)
+
+    before_grid = plt.rcParams["axes.grid"]
+    before_cycle = list(plt.rcParams["axes.prop_cycle"].by_key()["color"])
+    with common.whitegrid_style():
+        assert plt.rcParams["axes.grid"] is True
+        assert len(plt.rcParams["axes.prop_cycle"].by_key()["color"]) == 6
+    assert plt.rcParams["axes.grid"] == before_grid
+    assert list(plt.rcParams["axes.prop_cycle"].by_key()["color"]) == before_cycle

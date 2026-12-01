@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
     COMPARISON_METRICS,
@@ -21,6 +20,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
 )
 from axes.axis3_heterogeneity.plots import figures
+from lib.io import METRICS_FILE
 from lib.logging_setup import configure_root
 from lib.paths import DEFAULT_RESULTS_DIR
 from lib.visualization.layout import CSV_SUFFIX, write_table

@@ -4,10 +4,11 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity import export_figure_data, run_figures
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
@@ -21,6 +22,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
 )
 from axes.axis3_heterogeneity.plots import figures
+from lib.io import METRICS_FILE
 
 CLASSES = ["Burnt Spot", "Critical Error", "OK"]
 RUNGS = [50_000.0, 100_000.0, 200_000.0]
@@ -99,9 +101,11 @@ def synthetic_figure_data() -> dict[str, pd.DataFrame]:
 def test_each_figure_renders_from_synthetic_csv(tmp_path: Path, stem: str) -> None:
     csv = tmp_path / f"{stem}.csv"
     synthetic_figure_data()[stem].to_csv(csv, index=False)
-    path = run_figures.FIGURES[stem](pd.read_csv(csv), tmp_path)
-    assert path == tmp_path / f"{stem}.png"
-    assert path.stat().st_size > 0
+    fig = run_figures.FIGURES[stem](pd.read_csv(csv))
+    assert isinstance(fig, Figure)
+    assert fig.axes
+    assert not (tmp_path / f"{stem}.png").exists()
+    plt.close(fig)
 
 
 def test_render_figures_writes_every_figure(tmp_path: Path) -> None:

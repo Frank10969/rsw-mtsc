@@ -1,4 +1,4 @@
-"""Seed reruns of the axis 1 pipelines with resumable result files."""
+"""Per-seed execution helpers and factorial effects for axis 1 pipelines."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from axes.system_info import package_versions
 from lib.io import serialize, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.proba import chunked
-from lib.runlog import log_rss, malloc_trim, now_iso
+from lib.runlog import log_rss, malloc_trim
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE
 
@@ -34,16 +34,13 @@ METRICS_FILE = "metrics.json"
 SUMMARY_FILE = "summary.json"
 PREDICTIONS_FILE = "seed_predictions.npz"
 
-RERUN_PREFIX = "rerun_"
 PRIMARY_METRICS = ("f1_macro", "balanced_accuracy", "mcc")
-RERUN_SEED_KEYS = tuple(
-    f"{RERUN_PREFIX}{side}_{metric}" for metric in PRIMARY_METRICS for side in ("test", "train", "generalization_gap")
+SEED_METRIC_KEYS = tuple(
+    f"{side}_{metric}" for metric in PRIMARY_METRICS for side in ("test", "train", "generalization_gap")
 )
-RERUN_MATRIX_KEYS = (f"{RERUN_PREFIX}test_confusion_matrix", f"{RERUN_PREFIX}train_confusion_matrix")
+MATRIX_KEYS = ("test_confusion_matrix", "train_confusion_matrix")
 
-EFFECT_FILES = {
-    f"{RERUN_PREFIX}test_{metric}": f"factorial_effects_{RERUN_PREFIX}{metric}.json" for metric in PRIMARY_METRICS
-}
+EFFECT_FILES = {f"test_{metric}": f"factorial_effects_{metric}.json" for metric in PRIMARY_METRICS}
 
 MANIFEST_PACKAGES = ("numpy", "scikit-learn", "aeon", "scipy", "threadpoolctl", "numba")
 BLAS_KEYS = ("internal_api", "version")
@@ -51,53 +48,6 @@ BLAS_KEYS = ("internal_api", "version")
 PREDICT_CHUNK_ROWS = 50_000
 
 EstimatorFactory = Callable[[int], Any]
-
-
-class AdditiveWriteError(RuntimeError):
-    """Raised when a write would change or drop stored results."""
-
-    ...
-
-
-def check_extends(old: Any, new: Any, where: str) -> None:
-    """Raise unless ``new`` contains ``old`` unchanged.
-
-    Dicts in ``new`` may add keys. Lists must keep their length. Leaves must be equal.
-
-    Parameters
-    ----------
-    old : object
-        Stored JSON-like value.
-    new : object
-        Value that would replace it.
-    where : str
-        Location prefix for the error message.
-
-    Raises
-    ------
-    AdditiveWriteError
-        If a key is dropped, a type or list length changes, or a leaf value differs.
-    """
-    if isinstance(old, dict):
-        if not isinstance(new, dict):
-            raise AdditiveWriteError(f"{where}: dict would become {type(new).__name__}")
-        for key, value in old.items():
-            if key not in new:
-                raise AdditiveWriteError(f"{where}.{key} would be dropped")
-            check_extends(value, new[key], f"{where}.{key}")
-    elif isinstance(old, list):
-        if not isinstance(new, list) or len(new) != len(old):
-            raise AdditiveWriteError(f"{where}: list would change length or type")
-        for index, (old_item, new_item) in enumerate(zip(old, new, strict=True)):
-            check_extends(old_item, new_item, f"{where}[{index}]")
-    elif old != new:
-        raise AdditiveWriteError(f"{where}: {old!r} would become {new!r}")
-
-
-def write_extension(path: Path, payload: dict[str, Any]) -> None:
-    """Overwrite a JSON file only if the payload extends its content."""
-    check_extends(read_json(path), payload, path.name)
-    write_json_atomic(path, payload)
 
 
 def default_estimator(seed: int) -> Any:
@@ -203,7 +153,7 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
 def seed_record(
     y_train: np.ndarray, pred_train: np.ndarray, y_test: np.ndarray, pred_test: np.ndarray, n_classes: int
 ) -> dict[str, Any]:
-    """Return the rerun metrics and confusion matrices of one seed.
+    """Return the primary metrics and confusion matrices of one seed.
 
     Parameters
     ----------
@@ -221,43 +171,47 @@ def seed_record(
     Returns
     -------
     record : dict
-        Keys prefixed with ``RERUN_PREFIX``: test, train and generalization gap (train minus test) per
-        primary metric, plus test and train confusion matrices as nested lists.
+        Test, train and generalization gap (train minus test) per primary metric, plus test and train
+        confusion matrices as nested lists.
     """
     record: dict[str, Any] = {}
     for metric in PRIMARY_METRICS:
         test = primary_metric(metric, y_test, pred_test)
         train = primary_metric(metric, y_train, pred_train)
-        record[f"{RERUN_PREFIX}test_{metric}"] = test
-        record[f"{RERUN_PREFIX}train_{metric}"] = train
-        record[f"{RERUN_PREFIX}generalization_gap_{metric}"] = train - test
+        record[f"test_{metric}"] = test
+        record[f"train_{metric}"] = train
+        record[f"generalization_gap_{metric}"] = train - test
     labels = np.arange(n_classes)
-    record[RERUN_MATRIX_KEYS[0]] = confusion_matrix(y_test, pred_test, labels=labels).tolist()
-    record[RERUN_MATRIX_KEYS[1]] = confusion_matrix(y_train, pred_train, labels=labels).tolist()
+    record[MATRIX_KEYS[0]] = confusion_matrix(y_test, pred_test, labels=labels).tolist()
+    record[MATRIX_KEYS[1]] = confusion_matrix(y_train, pred_train, labels=labels).tolist()
     return record
 
 
-def extend_record(record: dict[str, Any], reruns: list[dict[str, Any]]) -> dict[str, Any]:
-    """Merge per-seed reruns into a stored record and add their mean and std.
+def extend_record(record: dict[str, Any], seed_scores: list[dict[str, Any]]) -> dict[str, Any]:
+    """Merge per-seed scores into a record and add mean and std across seeds.
 
     Parameters
     ----------
     record : dict
-        Stored pipeline record with a ``"per_seed"`` list. Left unchanged.
-    reruns : list of dict
+        Pipeline record with a ``"per_seed"`` list. Left unchanged.
+    seed_scores : list of dict
         Output of ``seed_record`` per seed, in the order of ``record["per_seed"]``.
 
     Returns
     -------
     extended : dict
-        Copy of ``record`` with merged ``"per_seed"`` entries and ``_mean`` and ``_std`` (ddof=0) per rerun
-        key.
+        Copy of ``record`` with merged ``"per_seed"`` entries and mean, ``_mean`` and ``_std`` (ddof=0) per key in
+        ``SEED_METRIC_KEYS``.
     """
     extended = dict(record)
-    extended["per_seed"] = [{**stored, **rerun} for stored, rerun in zip(record["per_seed"], reruns, strict=True)]
-    for key in RERUN_SEED_KEYS:
-        values = np.array([rerun[key] for rerun in reruns], dtype=float)
-        extended[f"{key}_mean"] = float(values.mean())
+    extended["per_seed"] = [
+        {**stored, **scores} for stored, scores in zip(record["per_seed"], seed_scores, strict=True)
+    ]
+    for key in SEED_METRIC_KEYS:
+        values = np.array([scores[key] for scores in seed_scores], dtype=float)
+        mean = float(values.mean())
+        extended[key] = mean
+        extended[f"{key}_mean"] = mean
         extended[f"{key}_std"] = float(values.std(ddof=0))
     return extended
 
@@ -372,41 +326,17 @@ def prepare_pipeline(
 
 
 def pipeline_done(pipeline_dir: Path) -> bool:
-    """Return True if predictions and the rerun metrics of every seed are stored."""
+    """Return True if predictions and complete seed metrics of every seed are stored."""
     if not (pipeline_dir / PREDICTIONS_FILE).exists() or not (pipeline_dir / METRICS_FILE).exists():
         return False
-    return all(RERUN_SEED_KEYS[0] in entry for entry in read_json(pipeline_dir / METRICS_FILE)["per_seed"])
-
-
-def sync_summary(run_dir: Path) -> None:
-    """Replace summary records of finished pipelines with their metrics files."""
-    summary = read_json(run_dir / SUMMARY_FILE)
-    results = [
-        read_json(run_dir / r["pipeline"] / METRICS_FILE) if pipeline_done(run_dir / r["pipeline"]) else r
-        for r in summary["results"]
-    ]
-    if results != summary["results"]:
-        write_extension(run_dir / SUMMARY_FILE, {**summary, "results": results})
+    per_seed = read_json(pipeline_dir / METRICS_FILE)["per_seed"]
+    required = (*SEED_METRIC_KEYS, *MATRIX_KEYS)
+    return all(key in entry for entry in per_seed for key in required)
 
 
 def write_factorial_effects(run_dir: Path) -> None:
-    """Write one factorial-effects file per primary rerun metric."""
+    """Write one factorial-effects file per primary metric."""
     records = [read_json(run_dir / pipeline_id / METRICS_FILE) for pipeline_id in PIPELINE_IDS]
     for metric, filename in EFFECT_FILES.items():
-        pipeline_stats = [
-            {"pipeline": r["pipeline"], metric: r[f"{metric}_mean"], f"{metric}_std": r[f"{metric}_std"]}
-            for r in records
-        ]
-        write_json_atomic(run_dir / filename, compute_factorial_effects(pipeline_stats, metric=metric))
+        write_json_atomic(run_dir / filename, compute_factorial_effects(records, metric=metric))
     logger.info("Wrote factorial effects for %s", list(EFFECT_FILES))
-
-
-def heal_interrupted_pipelines(run_dir: Path, manifest: Manifest) -> None:
-    """Mark pipelines left running by a killed run as done or interrupted."""
-    for pipeline_id, entry in manifest.data["pipelines"].items():
-        if entry.get("status") != "running":
-            continue
-        status = "done" if pipeline_done(run_dir / pipeline_id) else "interrupted"
-        entry.update(status=status, status_set_on_restart_at=now_iso())
-        logger.warning("Manifest entry of %s was left 'running' by a killed run; now %r", pipeline_id, status)
-    manifest.save()

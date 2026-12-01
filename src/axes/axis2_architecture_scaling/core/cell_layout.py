@@ -10,7 +10,10 @@ import pandas as pd
 
 from lib import paths
 from lib.io import METRICS_FILE as METRICS_FILE
-from lib.io import load_npz_members, read_json
+from lib.io import load_npz_members
+from lib.run_status import MANIFEST_FILE as MANIFEST_FILE
+from lib.run_status import RUN_STATUS_FILE as RUN_STATUS_FILE
+from lib.run_status import load_run_status as load_run_status
 from lib.splits.split_bundle import (
     POOLED_DATASET,
     SPLIT_META_FILE,
@@ -22,8 +25,6 @@ from lib.splits.split_bundle import (
 PROBAS_FILE = "probas.npz"
 MODEL_FILE = "model.joblib"
 MODEL_KERAS_FILE = "model.keras"
-MANIFEST_FILE = "manifest.json"
-RUN_STATUS_FILE = "run_status.json"
 
 
 def load_frozen_test(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -58,12 +59,6 @@ def cell_out_dir(run_dir: str | Path, model: str, train_size: int) -> Path:
 def default_run_dir() -> Path:
     """Return the default axis 2 run directory."""
     return paths.results_dir() / "axes" / "axis2" / POOLED_DATASET
-
-
-def load_run_status(status_path: Path) -> dict:
-    """Load the run status file, or an empty dict if missing or not a mapping."""
-    data = read_json(status_path, default={})
-    return data if isinstance(data, dict) else {}
 
 
 def load_train_meta_rows(split_dir: str | Path, local_indices: np.ndarray) -> pd.DataFrame:

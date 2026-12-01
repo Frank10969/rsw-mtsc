@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from lib.visualization import layout, style
+from lib.visualization import layout, paired_scaling, style
 from lib.visualization.confusion import confusion_cell_text, confusion_row_shares, draw_confusion_panel
 
 COUNTS = np.array([[1000.0, 7000.0], [0.0, 0.0]])
@@ -72,3 +72,18 @@ def test_panels_render_and_save_png(tmp_path) -> None:
 def test_reference_handle_label_override() -> None:
     assert layout.reference_handle("baseline_point").get_label() == style.REFERENCE_LABELS["baseline_point"]
     assert layout.reference_handle("baseline_point", "custom").get_linestyle() == "--"
+
+
+def test_paired_scaling_uses_explicit_figure_note_without_global_state() -> None:
+    assert not hasattr(paired_scaling, "FIGURE_NOTE")
+    assert not hasattr(paired_scaling, "set_figure_note")
+
+    fig_noted, _ = plt.subplots()
+    paired_scaling.save_and_keep_open(fig_noted, save_path=None, figure_note="probe note")
+    assert "probe note" in [text.get_text() for text in fig_noted.texts]
+    plt.close(fig_noted)
+
+    fig_plain, _ = plt.subplots()
+    paired_scaling.save_and_keep_open(fig_plain, save_path=None)
+    assert "probe note" not in [text.get_text() for text in fig_plain.texts]
+    plt.close(fig_plain)

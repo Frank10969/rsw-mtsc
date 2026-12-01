@@ -135,7 +135,7 @@ def test_restart_after_a_crash_behind_summary_rebuilds_the_run_files_without_fit
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(run_axis1, "sync_summary", crash)
+        patch.setattr(run_axis1, "write_factorial_effects", crash)
         with pytest.raises(KeyboardInterrupt):
             run_axis1.run(crashed, TRAIN_SIZE, estimator_factory=small_estimator)
     assert (crashed / "summary.json").exists()

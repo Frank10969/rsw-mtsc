@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core import evaluate as ev
 from axes.axis3_heterogeneity.core.artifact_layout import (
     LEVEL_ORDER,
@@ -23,6 +22,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import aggregate_metrics_from_confusion_matrix
 from lib.evaluation.stats import InferenceSettings
+from lib.io import METRICS_FILE
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
     FOUR_CLASSES,

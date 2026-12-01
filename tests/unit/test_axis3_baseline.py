@@ -7,12 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE, METRICS_FILE
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
 from axes.axis3_heterogeneity.core import baseline_arm, training_base, training_base_io
-from axes.axis3_heterogeneity.core.artifact_layout import PREDICTIONS_FILE
+from axes.axis3_heterogeneity.core.artifact_layout import MANIFEST_FILE, PREDICTIONS_FILE
 from axes.axis3_heterogeneity.core.base_features import FEATURE_SPACE_NONE
-from lib.constants import SAMPLE_ID_COLUMN
+from lib.constants import BASELINE_MODELS, SAMPLE_ID_COLUMN
+from lib.io import METRICS_FILE
 from lib.splits.axis3 import DEFECT_GROUP_COL, FOUR_CLASSES, GLOBAL_CUT, LEVEL_DHI, POINT_COLUMN, TRAIN_LABEL
 from models.point_majority.estimator import PointLookupBaseline
 

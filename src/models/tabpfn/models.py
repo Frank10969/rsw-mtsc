@@ -9,6 +9,9 @@ from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+TABPFN_ICL_FIT_MODE = "fit_with_cache"
+TABPFN_ICL_ARTIFACT_FILE = "tabpfn_icl_context.npz"
+
 
 def build_tabpfn_classifier(
     random_state: int = RANDOM_STATE,

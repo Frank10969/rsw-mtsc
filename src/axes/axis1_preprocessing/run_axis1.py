@@ -20,20 +20,17 @@ from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_
 from axes.axis1_preprocessing.core.seed_runs import (
     METRICS_FILE,
     PREDICTIONS_FILE,
-    RERUN_PREFIX,
     EstimatorFactory,
     Manifest,
     default_estimator,
     environment,
     extend_record,
-    heal_interrupted_pipelines,
     load_inputs,
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
     read_json,
     seed_record,
-    sync_summary,
     write_factorial_effects,
     write_json_atomic,
     write_predictions_atomic,
@@ -181,7 +178,7 @@ def run_pipeline(
     pipeline_start = time.perf_counter()
     X_train_t, X_test_t, aux, pipeline_spill = prepare_pipeline(pipeline_id, inputs, spill_dir)
     y_train, y_test = inputs["y_train"], inputs["y_test"]
-    per_seed, reruns, preds_train, preds_test = [], [], [], []
+    per_seed, seed_scores, preds_train, preds_test = [], [], [], []
     try:
         for seed in seeds:
             seed_start = time.perf_counter()
@@ -200,7 +197,7 @@ def run_pipeline(
                     pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
                 )
             )
-            reruns.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
+            seed_scores.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
             preds_train.append(pred_train)
             preds_test.append(pred_test)
             seed_entry = {
@@ -219,7 +216,7 @@ def run_pipeline(
                 seed_entry["runtime_s"],
                 fit_s,
                 per_seed[-1]["test_f1_macro"],
-                reruns[-1]["rerun_test_balanced_accuracy"],
+                seed_scores[-1]["test_balanced_accuracy"],
                 seed_entry["rss_mb"],
                 seed_entry["peak_rss_mb"],
             )
@@ -239,24 +236,14 @@ def run_pipeline(
     plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
     stored = json.loads(json.dumps(serialize(record)))
-    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(stored, reruns))
+    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(stored, seed_scores))
     entry.update(status="done", runtime_s=time.perf_counter() - pipeline_start)
     manifest.save()
 
 
-def base_record(record: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of a record without rerun keys, also inside ``per_seed``."""
-    base = {key: value for key, value in record.items() if not key.startswith(RERUN_PREFIX)}
-    base["per_seed"] = [
-        {key: value for key, value in entry.items() if not key.startswith(RERUN_PREFIX)}
-        for entry in record["per_seed"]
-    ]
-    return base
-
-
 def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> None:
     """Write the cross-pipeline figures and the run-level result files."""
-    records = [base_record(read_json(run_dir / pipeline_id / METRICS_FILE)) for pipeline_id in PIPELINE_IDS]
+    records = [read_json(run_dir / pipeline_id / METRICS_FILE) for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
@@ -264,7 +251,6 @@ def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> N
     class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
     plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
     run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
-    sync_summary(run_dir)
     write_factorial_effects(run_dir)
     write_point_reference(run_dir)
 
@@ -382,7 +368,7 @@ def run(
         **environment(),
     }
     manifest.data["runs"].append(entry)
-    heal_interrupted_pipelines(run_dir, manifest)
+    manifest.save()
     try:
         ensure_subsample(run_dir, train_size)
         with tempfile.TemporaryDirectory(prefix="axis1_run_", dir=spill_root()) as spill_name:

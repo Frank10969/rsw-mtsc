@@ -5,6 +5,14 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from lib.evaluation.metrics import aggregate_metrics_from_confusion_matrix, metrics_from_confusion_matrix
+from lib.run_status import MANIFEST_FILE as MANIFEST_FILE
+from lib.splits.axis3 import FOUR_CLASSES
 
 COMPARISON_METRICS = ("balanced_accuracy", "f1_macro", "mcc")
 
@@ -21,7 +29,6 @@ RUN_CLASS_COMPARISON_TABLE = "run_class_comparisons"
 RUN_MODEL_DELTA_TABLE = "run_model_deltas"
 RUN_COMPARISON_SUMMARY_FILE = "run_comparison.json"
 
-MANIFEST_FILE = "manifest.json"
 CLASSES_KEY = "classes"
 
 MODEL_SCOPE = "model"
@@ -82,3 +89,64 @@ def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]
     if len(found) > 1:
         raise ValueError(f"{run_dir}: mixed class lists {sorted(found)}")
     return found.pop() if found else tuple(default)
+
+
+CLASS_INDICES = np.arange(len(FOUR_CLASSES))
+
+
+def class_indices(classes: Sequence[str]) -> NDArray[np.intp]:
+    """Return the positions of ``classes`` in ``FOUR_CLASSES``."""
+    return np.array([FOUR_CLASSES.index(name) for name in classes], dtype=np.intp)
+
+
+def restrict_to_classes(cm: ArrayLike, indices: NDArray[np.intp]) -> NDArray[np.int64]:
+    """Return the confusion submatrix over the given class indices."""
+    return np.asarray(cm)[np.ix_(indices, indices)]
+
+
+class CountScores(NamedTuple):
+    """Aggregate metrics and per-class F1, precision and recall of one matrix."""
+
+    aggregate: dict[str, float]
+    f1: NDArray[np.float64]
+    precision: NDArray[np.float64]
+    recall: NDArray[np.float64]
+
+
+def scores_from_counts(cm: ArrayLike) -> CountScores:
+    """Compute aggregate and per-class scores from a confusion matrix."""
+    f1, precision, recall = metrics_from_confusion_matrix(cm)
+    return CountScores(aggregate_metrics_from_confusion_matrix(cm), f1, precision, recall)
+
+
+def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> dict[str, Any]:
+    """Return aggregate and per-class metrics of a confusion matrix.
+
+    Parameters
+    ----------
+    cm : array-like of shape (n_classes, n_classes)
+        Confusion matrix over ``FOUR_CLASSES``, rows true, columns predicted.
+    indices : ndarray of int, default=CLASS_INDICES
+        Classes kept before scoring.
+
+    Returns
+    -------
+    dict
+        ``n_test``, the aggregate metrics, and recall, precision, F1 and support per class tag.
+        Classes outside ``indices`` get None.
+    """
+    matrix = restrict_to_classes(cm, indices)
+    scores = scores_from_counts(matrix)
+    f1, precision, recall = scores.f1, scores.precision, scores.recall
+    support = matrix.sum(axis=1)
+    record: dict[str, Any] = {"n_test": int(matrix.sum()), **scores.aggregate}
+    positions = {int(index): position for position, index in enumerate(indices)}
+    for index, tag in enumerate(CLASS_TAGS):
+        keys = (f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")
+        position = positions.get(index)
+        if position is None:
+            record.update(dict.fromkeys(keys))
+            continue
+        values = (float(recall[position]), float(precision[position]), float(f1[position]), int(support[position]))
+        record.update(zip(keys, values, strict=True))
+    return record

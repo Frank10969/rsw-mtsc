@@ -8,14 +8,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE, METRICS_FILE
-from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
 from axes.axis3_heterogeneity.core import base_features as feat
 from axes.axis3_heterogeneity.core import baseline_arm, training_base, training_base_io
-from axes.axis3_heterogeneity.core.artifact_layout import PREDICTIONS_FILE, PREDICTIONS_TRAIN_FILE
+from axes.axis3_heterogeneity.core.artifact_layout import MANIFEST_FILE, PREDICTIONS_FILE, PREDICTIONS_TRAIN_FILE
 from lib.columns import CHANNEL_COLUMNS
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.feature_extraction import get_catch22_feature_names
+from lib.io import METRICS_FILE
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
     DEFECT_GROUP_COL,
@@ -29,6 +28,7 @@ from lib.splits.axis3 import (
     THICKNESS_LABELS,
     TRAIN_LABEL,
 )
+from models.tabpfn.models import TABPFN_ICL_ARTIFACT_FILE
 from tests.unit.axis3_fakes import FakeTrainableClassifier
 
 N_CATCH22_COLUMNS = 66

@@ -4,27 +4,28 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from axes.axis1_preprocessing.core.pipelines import PIPELINE_LEVELS
 from axes.axis1_preprocessing.core.point_reference import OUTPUT_FILE as POINT_REFERENCE_FILE
-from axes.axis1_preprocessing.core.seed_runs import (
-    RERUN_MATRIX_KEYS,
-    RERUN_PREFIX,
-    SUMMARY_FILE,
-    read_json,
-)
+from axes.axis1_preprocessing.core.seed_runs import MATRIX_KEYS, SUMMARY_FILE, read_json
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import DATA_DIR
 from lib.logging_setup import configure_root
 from lib.visualization.confusion import confusion_row_shares
 from lib.visualization.layout import write_table
 
-TEST_KEY = f"{RERUN_PREFIX}test_{{metric}}"
-GAP_KEY = f"{RERUN_PREFIX}generalization_gap_{{metric}}"
-TEST_MATRIX_KEY = RERUN_MATRIX_KEYS[0]
+TEST_KEY = "test_{metric}"
+GAP_KEY = "generalization_gap_{metric}"
+TEST_MATRIX_KEY = MATRIX_KEYS[0]
+
+
+def read_seed_field(entry: dict[str, Any], field: str) -> Any:
+    """Return a seed field, falling back to an archived ``rerun_`` key."""
+    return entry[field] if field in entry else entry[f"rerun_{field}"]
 
 
 def cell_table(summary: dict, key: str) -> pd.DataFrame:
@@ -33,7 +34,7 @@ def cell_table(summary: dict, key: str) -> pd.DataFrame:
     Parameters
     ----------
     summary : dict
-        Run summary with seed reruns under ``results[].per_seed``.
+        Run summary with seed entries under ``results[].per_seed``.
     key : str
         Seed key with a ``{metric}`` placeholder, for example ``TEST_KEY``.
 
@@ -46,7 +47,8 @@ def cell_table(summary: dict, key: str) -> pd.DataFrame:
     for record in summary["results"]:
         trim, norm = PIPELINE_LEVELS[record["pipeline"]]
         for metric in rf.METRICS:
-            values = np.array([entry[key.format(metric=metric)] for entry in record["per_seed"]], dtype=float)
+            field = key.format(metric=metric)
+            values = np.array([read_seed_field(entry, field) for entry in record["per_seed"]], dtype=float)
             rows.append(
                 {
                     rf.METRIC_COLUMN: metric,
@@ -66,7 +68,7 @@ def confusion_table(summary: dict) -> pd.DataFrame:
     rows = []
     for record in summary["results"]:
         trim, norm = PIPELINE_LEVELS[record["pipeline"]]
-        stack = np.array([entry[TEST_MATRIX_KEY] for entry in record["per_seed"]], dtype=float)
+        stack = np.array([read_seed_field(entry, TEST_MATRIX_KEY) for entry in record["per_seed"]], dtype=float)
         counts = stack.sum(axis=0)
         shares = confusion_row_shares(counts)
         seed_shares = np.stack([confusion_row_shares(matrix) for matrix in stack])

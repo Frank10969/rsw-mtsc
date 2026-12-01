@@ -101,9 +101,9 @@ def test_export_writes_the_three_figure_tables(tmp_path: Path) -> None:
     n_classes = len(CLASS_NAMES)
     seeds = [
         {
-            **{f"rerun_test_{metric}": 0.5 + 0.1 * seed for metric in rf.METRICS},
-            **{f"rerun_generalization_gap_{metric}": 0.1 * seed for metric in rf.METRICS},
-            "rerun_test_confusion_matrix": (np.eye(n_classes, dtype=int) * (seed + 1) + 1).tolist(),
+            **{f"test_{metric}": 0.5 + 0.1 * seed for metric in rf.METRICS},
+            **{f"generalization_gap_{metric}": 0.1 * seed for metric in rf.METRICS},
+            "test_confusion_matrix": (np.eye(n_classes, dtype=int) * (seed + 1) + 1).tolist(),
         }
         for seed in range(2)
     ]

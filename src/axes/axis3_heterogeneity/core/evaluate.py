@@ -6,17 +6,16 @@ import json
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 from sklearn.metrics import confusion_matrix
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
-    CLASS_TAGS,
+    CLASS_INDICES,
     COMPARISON_METRICS,
     COMPARISON_TABLE,
     CONFUSION_TABLE,
@@ -34,22 +33,26 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
     RUN_MODEL_DELTA_TABLE,
     TRUE_COLUMN,
+    class_indices,
     manifest_classes,
+    metrics_record,
     proba_column,
     resolve_pooled_dir,
+    scores_from_counts,
+)
+from axes.axis3_heterogeneity.core.artifact_layout import (
+    CountScores as CountScores,
+)
+from axes.axis3_heterogeneity.core.artifact_layout import (
+    restrict_to_classes as restrict_to_classes,
 )
 from axes.axis3_heterogeneity.core.training_base import all_bases, parse_training_base_id
 from axes.axis3_heterogeneity.core.training_base_io import training_base_id
 from axes.system_info import git_revision
 from lib.constants import SAMPLE_ID_COLUMN
-from lib.evaluation.metrics import (
-    aggregate_metrics_from_confusion_matrix,
-    class_averaged_brier,
-    classwise_ece,
-    metrics_from_confusion_matrix,
-)
+from lib.evaluation.metrics import class_averaged_brier, classwise_ece
 from lib.evaluation.stats import InferenceSettings, paired_bootstrap_difference
-from lib.io import serialize, write_text_atomic
+from lib.io import METRICS_FILE, serialize, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
@@ -67,7 +70,6 @@ SUMMARY_FILE = "summary.json"
 
 TABLE_NAMES = (MODEL_TABLE, LEVEL_TABLE, CONFUSION_TABLE, COMPARISON_TABLE, DLO_CRITICAL_ERROR_TABLE)
 
-CLASS_INDICES = np.arange(len(FOUR_CLASSES))
 CRITICAL_ERROR_INDEX = FOUR_CLASSES.index(CRITICAL_ERROR_LABEL)
 
 LEVEL_PAIRS = ((LEVEL_DHI, LEVEL_DM), (LEVEL_DHI, LEVEL_DLO), (LEVEL_DM, LEVEL_DLO))
@@ -87,16 +89,6 @@ def tree_classes(run_dir: Path, names: Sequence[str]) -> tuple[str, ...]:
     return manifest_classes(run_dir, names, FOUR_CLASSES)
 
 
-def class_indices(classes: Sequence[str]) -> NDArray[np.intp]:
-    """Return the positions of ``classes`` in ``FOUR_CLASSES``."""
-    return np.array([FOUR_CLASSES.index(name) for name in classes], dtype=np.intp)
-
-
-def restrict_to_classes(cm: ArrayLike, indices: NDArray[np.intp]) -> NDArray[np.int64]:
-    """Return the confusion submatrix over the given class indices."""
-    return np.asarray(cm)[np.ix_(indices, indices)]
-
-
 def confusion_from_predictions(frame: pd.DataFrame) -> NDArray[np.int64]:
     """Return the all-class confusion matrix of a prediction table, rows true."""
     return confusion_matrix(frame[TRUE_COLUMN], frame[PREDICTED_COLUMN], labels=CLASS_INDICES)
@@ -112,54 +104,6 @@ def assert_pooled_equals_concatenated(frames: Sequence[pd.DataFrame], pooled: Ar
     direct = confusion_from_predictions(pd.concat(frames, ignore_index=True))
     if not np.array_equal(np.asarray(pooled), direct):
         raise ValueError(f"{label}: pooled matrix != matrix of the concatenated predictions")
-
-
-class CountScores(NamedTuple):
-    """Aggregate metrics and per-class F1, precision and recall of one matrix."""
-
-    aggregate: dict[str, float]
-    f1: NDArray[np.float64]
-    precision: NDArray[np.float64]
-    recall: NDArray[np.float64]
-
-
-def scores_from_counts(cm: ArrayLike) -> CountScores:
-    """Compute aggregate and per-class scores from a confusion matrix."""
-    f1, precision, recall = metrics_from_confusion_matrix(cm)
-    return CountScores(aggregate_metrics_from_confusion_matrix(cm), f1, precision, recall)
-
-
-def metrics_record(cm: ArrayLike, indices: NDArray[np.intp] = CLASS_INDICES) -> dict[str, Any]:
-    """Return aggregate and per-class metrics of a confusion matrix.
-
-    Parameters
-    ----------
-    cm : array-like of shape (n_classes, n_classes)
-        Confusion matrix over ``FOUR_CLASSES``, rows true, columns predicted.
-    indices : ndarray of int, default=CLASS_INDICES
-        Classes kept before scoring.
-
-    Returns
-    -------
-    dict
-        ``n_test``, the aggregate metrics, and recall, precision, F1 and support per class tag.
-        Classes outside ``indices`` get None.
-    """
-    matrix = restrict_to_classes(cm, indices)
-    scores = scores_from_counts(matrix)
-    f1, precision, recall = scores.f1, scores.precision, scores.recall
-    support = matrix.sum(axis=1)
-    record: dict[str, Any] = {"n_test": int(matrix.sum()), **scores.aggregate}
-    positions = {int(index): position for position, index in enumerate(indices)}
-    for index, tag in enumerate(CLASS_TAGS):
-        keys = (f"recall_{tag}", f"precision_{tag}", f"f1_{tag}", f"support_{tag}")
-        position = positions.get(index)
-        if position is None:
-            record.update(dict.fromkeys(keys))
-            continue
-        values = (float(recall[position]), float(precision[position]), float(f1[position]), int(support[position]))
-        record.update(zip(keys, values, strict=True))
-    return record
 
 
 def dlo_critical_error_table(

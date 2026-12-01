@@ -10,7 +10,7 @@ from matplotlib.axes import Axes
 from numpy.typing import NDArray
 from sklearn.metrics import confusion_matrix
 
-from lib.visualization.common import finish_plot
+from lib.visualization.common import finish_plot, whitegrid_style
 
 PERCENT = 100
 PAIR_FIGSIZE_IN = (14, 6)
@@ -135,36 +135,37 @@ def plot_confusion_matrix(
     """
     cm = confusion_matrix(y_test, y_pred)
 
-    fig, axes = plt.subplots(1, 2, figsize=PAIR_FIGSIZE_IN)
+    with whitegrid_style():
+        fig, axes = plt.subplots(1, 2, figsize=PAIR_FIGSIZE_IN)
 
-    sns.heatmap(
-        cm,
-        annot=True,
-        fmt="d",
-        cmap="Blues",
-        xticklabels=class_names,
-        yticklabels=class_names,
-        ax=axes[0],
-    )
-    axes[0].set_title(f"Confusion Matrix {title_suffix}".strip(), fontweight="bold")
-    axes[0].set_ylabel("True Label")
-    axes[0].set_xlabel("Predicted Label")
+        sns.heatmap(
+            cm,
+            annot=True,
+            fmt="d",
+            cmap="Blues",
+            xticklabels=class_names,
+            yticklabels=class_names,
+            ax=axes[0],
+        )
+        axes[0].set_title(f"Confusion Matrix {title_suffix}".strip(), fontweight="bold")
+        axes[0].set_ylabel("True Label")
+        axes[0].set_xlabel("Predicted Label")
 
-    row_sums = cm.sum(axis=1, keepdims=True)
-    row_sums = np.where(row_sums == 0, 1, row_sums)
-    cm_norm = cm.astype("float") / row_sums
+        row_sums = cm.sum(axis=1, keepdims=True)
+        row_sums = np.where(row_sums == 0, 1, row_sums)
+        cm_norm = cm.astype("float") / row_sums
 
-    sns.heatmap(
-        cm_norm,
-        annot=True,
-        fmt=".2%",
-        cmap="Greens",
-        xticklabels=class_names,
-        yticklabels=class_names,
-        ax=axes[1],
-    )
-    axes[1].set_title(f"Normalized Confusion Matrix {title_suffix}".strip(), fontweight="bold")
-    axes[1].set_ylabel("True Label")
-    axes[1].set_xlabel("Predicted Label")
+        sns.heatmap(
+            cm_norm,
+            annot=True,
+            fmt=".2%",
+            cmap="Greens",
+            xticklabels=class_names,
+            yticklabels=class_names,
+            ax=axes[1],
+        )
+        axes[1].set_title(f"Normalized Confusion Matrix {title_suffix}".strip(), fontweight="bold")
+        axes[1].set_ylabel("True Label")
+        axes[1].set_xlabel("Predicted Label")
 
-    finish_plot(fig, save_path)
+        finish_plot(fig, save_path)

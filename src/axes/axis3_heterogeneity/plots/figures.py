@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from collections.abc import Callable
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_rgba
+from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
 from axes.axis3_heterogeneity.core.artifact_layout import ALL_MATERIALS, COMPARISON_METRICS, LEVEL_ORDER
 from lib.visualization import style
 from lib.visualization.confusion import confusion_cell_text, draw_confusion_panel
-from lib.visualization.layout import save
 
 METRIC_COMPARISON_STEM = "metric_comparison_levels"
 CONFUSION_STEM = "confusion_matrices_levels"
@@ -115,20 +115,18 @@ def floor_mark(ax: Axes, value: float) -> None:
     )
 
 
-def figure_metric_comparison(data: pd.DataFrame, out_dir: Path) -> Path:
+def figure_metric_comparison(data: pd.DataFrame) -> Figure:
     """Draw one bar panel per metric with the levels and the point baseline note.
 
     Parameters
     ----------
     data : DataFrame
         Columns ``level, metric, value, baseline_point``, one row per level and metric.
-    out_dir : Path
-        Output directory.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered comparison figure.
     """
     positions = list(range(len(LEVEL_ORDER)))
     colors = [style.LEVEL_COLORS[level] for level in LEVEL_ORDER]
@@ -151,10 +149,10 @@ def figure_metric_comparison(data: pd.DataFrame, out_dir: Path) -> Path:
             ax.set_xlabel(AXIS_LEVEL)
             floor_mark(ax, float(rows["baseline_point"].iloc[0]))
         fig.tight_layout()
-    return save(fig, out_dir, METRIC_COMPARISON_STEM)
+    return fig
 
 
-def figure_confusion_matrices(data: pd.DataFrame, out_dir: Path) -> Path:
+def figure_confusion_matrices(data: pd.DataFrame) -> Figure:
     """Draw the row-normalised confusion matrix of each level with one colorbar.
 
     Parameters
@@ -162,13 +160,11 @@ def figure_confusion_matrices(data: pd.DataFrame, out_dir: Path) -> Path:
     data : DataFrame
         Columns ``level, n_partitions, balanced_accuracy, true_class, predicted_class, count, row_share``,
         classes in display order.
-    out_dir : Path
-        Output directory.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered confusion matrix figure.
     """
     fig = plt.figure(figsize=CONFUSION_FIGSIZE)
     grid = fig.add_gridspec(1, len(LEVEL_ORDER) + 1, width_ratios=CONFUSION_WIDTH_RATIOS, **CONFUSION_GRID)
@@ -213,23 +209,21 @@ def figure_confusion_matrices(data: pd.DataFrame, out_dir: Path) -> Path:
     ax.apply_aspect()
     panel_box, bar_box = ax.get_position(), cbar_ax.get_position()
     cbar_ax.set_position((bar_box.x0, panel_box.y0, bar_box.width, panel_box.height))
-    return save(fig, out_dir, CONFUSION_STEM)
+    return fig
 
 
-def figure_generalization_gap(data: pd.DataFrame, out_dir: Path) -> Path:
+def figure_generalization_gap(data: pd.DataFrame) -> Figure:
     """Draw test and train bars per level and metric with the gap above each pair.
 
     Parameters
     ----------
     data : DataFrame
         Columns ``level, metric, test, train, gap``, one row per level and metric.
-    out_dir : Path
-        Output directory.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered generalization-gap figure.
     """
     colors = [style.LEVEL_COLORS[level] for level in LEVEL_ORDER]
     positions = np.arange(len(LEVEL_ORDER), dtype=float)
@@ -290,7 +284,7 @@ def figure_generalization_gap(data: pd.DataFrame, out_dir: Path) -> Path:
             ),
         ]
         fig.legend(handles=handles, loc="lower center", bbox_to_anchor=GAP_LEGEND_ANCHOR, ncol=len(handles))
-    return save(fig, out_dir, GAP_STEM)
+    return fig
 
 
 def label_offsets_per_column(
@@ -326,20 +320,18 @@ def label_offsets_per_column(
     return offsets
 
 
-def figure_material_groups(data: pd.DataFrame, out_dir: Path) -> Path:
+def figure_material_groups(data: pd.DataFrame) -> Figure:
     """Draw the balanced accuracy of each level aggregated and per material group.
 
     Parameters
     ----------
     data : DataFrame
         Columns ``scope, level, balanced_accuracy``; ``scope`` is ``ALL_MATERIALS`` or a material group.
-    out_dir : Path
-        Output directory.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered material-group figure.
     """
     scopes = [ALL_MATERIALS, *MATERIAL_ORDER]
     positions = list(range(len(scopes)))
@@ -370,10 +362,10 @@ def figure_material_groups(data: pd.DataFrame, out_dir: Path) -> Path:
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(title=AXIS_LEVEL, loc="lower left")
         fig.tight_layout()
-    return save(fig, out_dir, MATERIAL_STEM)
+    return fig
 
 
-def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
+def figure_metadata_ablation(data: pd.DataFrame) -> Figure:
     """Draw the balanced accuracy per level, full and Catch22-only features.
 
     Parameters
@@ -381,13 +373,11 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
     data : DataFrame
         Columns ``level, feature_space, n_features, balanced_accuracy``; ``feature_space`` is
         ``FEATURE_SPACE_FULL`` or ``FEATURE_SPACE_CATCH22``.
-    out_dir : Path
-        Output directory.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered metadata-ablation figure.
     """
     positions = np.arange(len(LEVEL_ORDER), dtype=float)
     table = data.set_index(["feature_space", "level"])["balanced_accuracy"]
@@ -417,11 +407,12 @@ def figure_metadata_ablation(data: pd.DataFrame, out_dir: Path) -> Path:
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(loc="upper center", ncol=2)
         fig.tight_layout()
-        # Saved inside the context: the tick locator reads the tick label size at draw time.
-        return save(fig, out_dir, ABLATION_STEM)
+        # Drawn inside the context so the tick locator reads the context font size.
+        fig.canvas.draw()
+    return fig
 
 
-def figure_context_ladder(data: pd.DataFrame, out_dir: Path, stem: str = LADDER_STEM) -> Path:
+def figure_context_ladder(data: pd.DataFrame) -> Figure:
     """Draw the balanced accuracy over context rows with the spread as a band.
 
     Parameters
@@ -429,15 +420,11 @@ def figure_context_ladder(data: pd.DataFrame, out_dir: Path, stem: str = LADDER_
     data : DataFrame
         Columns ``level, n_train_rows, mean, low, high, n_draws, main_run``. ``main_run`` is the
         balanced accuracy of the level in the uncapped main run; the D-HI rung with one draw is that run.
-    out_dir : Path
-        Output directory.
-    stem : str, default=LADDER_STEM
-        File name without suffix.
 
     Returns
     -------
-    Path
-        Path of the PNG.
+    Figure
+        Rendered context-ladder figure.
     """
     rungs = sorted(data["n_train_rows"].unique())
     with style.context():
@@ -489,4 +476,16 @@ def figure_context_ladder(data: pd.DataFrame, out_dir: Path, stem: str = LADDER_
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(loc="lower right")
         fig.tight_layout()
-    return save(fig, out_dir, stem)
+        fig.canvas.draw()
+    return fig
+
+
+FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
+    METRIC_COMPARISON_STEM: figure_metric_comparison,
+    CONFUSION_STEM: figure_confusion_matrices,
+    GAP_STEM: figure_generalization_gap,
+    MATERIAL_STEM: figure_material_groups,
+    ABLATION_STEM: figure_metadata_ablation,
+    LADDER_STEM: figure_context_ladder,
+    LADDER_NO_CE_STEM: figure_context_ladder,
+}

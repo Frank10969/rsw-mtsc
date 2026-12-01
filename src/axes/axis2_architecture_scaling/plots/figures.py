@@ -17,6 +17,7 @@ from matplotlib.patches import Patch
 from axes.axis2_architecture_scaling.core.model_groups import ARCHITECTURE_FAMILY
 from axes.axis2_architecture_scaling.core.summary_table import EFFECTIVE_BALANCED_ACCURACY_COLUMN
 from lib.logging_setup import get_logger
+from lib.visualization.common import whitegrid_style
 from lib.visualization.paired_scaling import (
     PROBE_MARK,
     probe_cells,
@@ -119,6 +120,7 @@ def plot_comparison(
     *,
     panels: tuple[tuple[str, str], ...] = COMPARISON_PANELS,
     basis: str = "",
+    figure_note: str = "",
 ) -> Figure:
     """Plot one bar panel per metric for all models at one train size.
 
@@ -134,6 +136,8 @@ def plot_comparison(
         ``(column, title)`` per panel.
     basis : str, default=""
         Title suffix naming the metric basis.
+    figure_note : str, default=""
+        Optional provenance note stamped below the figure.
 
     Returns
     -------
@@ -142,26 +146,27 @@ def plot_comparison(
     models = size_table["model"].tolist()
     x = np.arange(len(models))
     colors = family_colors(models)
-    fig, axes = plt.subplots(1, len(panels), figsize=(20, 5))
-    for ax, (key, label) in zip(axes, panels):
-        values = size_table[key].tolist()
-        heights = [0.0 if pd.isna(v) else v for v in values]
-        ax.bar(x, heights, color=colors)
-        ax.set_xticks(x)
-        ax.set_xticklabels(models, rotation=30, ha="right")
-        ax.set_title(label, fontweight="bold")
-        for position, value in zip(x, values):
-            text = "n/a" if pd.isna(value) else f"{value:.3f}"
-            va = "top" if not pd.isna(value) and value < 0 else "bottom"
-            ax.text(position, 0.0 if pd.isna(value) else value, text, ha="center", va=va, fontsize=8)
-    legend_colors: dict[str, str] = {}
-    for model, color in zip(models, colors):
-        legend_colors.setdefault(ARCHITECTURE_FAMILY.get(model, "unknown"), color)
-    handles = [Patch(facecolor=color, label=family) for family, color in legend_colors.items()]
-    fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=8, frameon=False)
-    title = f"Axis 2 model comparison (train n={train_size})"
-    fig.suptitle(f"{title} — {basis}" if basis else title, fontweight="bold")
-    return save_and_keep_open(fig, save_path)
+    with whitegrid_style():
+        fig, axes = plt.subplots(1, len(panels), figsize=(20, 5))
+        for ax, (key, label) in zip(axes, panels):
+            values = size_table[key].tolist()
+            heights = [0.0 if pd.isna(v) else v for v in values]
+            ax.bar(x, heights, color=colors)
+            ax.set_xticks(x)
+            ax.set_xticklabels(models, rotation=30, ha="right")
+            ax.set_title(label, fontweight="bold")
+            for position, value in zip(x, values):
+                text = "n/a" if pd.isna(value) else f"{value:.3f}"
+                va = "top" if not pd.isna(value) and value < 0 else "bottom"
+                ax.text(position, 0.0 if pd.isna(value) else value, text, ha="center", va=va, fontsize=8)
+        legend_colors: dict[str, str] = {}
+        for model, color in zip(models, colors):
+            legend_colors.setdefault(ARCHITECTURE_FAMILY.get(model, "unknown"), color)
+        handles = [Patch(facecolor=color, label=family) for family, color in legend_colors.items()]
+        fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=8, frameon=False)
+        title = f"Axis 2 model comparison (train n={train_size})"
+        fig.suptitle(f"{title}: {basis}" if basis else title, fontweight="bold")
+        return save_and_keep_open(fig, save_path, figure_note=figure_note)
 
 
 @dataclass(frozen=True)
@@ -183,12 +188,14 @@ class FigureSpec:
     per_size: bool = False
 
 
-def figure_registry() -> list[FigureSpec]:
+def figure_registry(figure_note: str = "") -> list[FigureSpec]:
     """Return the figures written for every run."""
     return [
         FigureSpec(
             "comparison_f1_mcc_generalization_gap_n{size}",
-            lambda table, path: plot_comparison(table, int(table["train_size"].iloc[0]), path),
+            lambda table, path: plot_comparison(
+                table, int(table["train_size"].iloc[0]), path, figure_note=figure_note
+            ),
             per_size=True,
         ),
         FigureSpec(
@@ -199,58 +206,77 @@ def figure_registry() -> list[FigureSpec]:
                 path,
                 panels=EFFECTIVE_COMPARISON_PANELS,
                 basis="posthoc",
+                figure_note=figure_note,
             ),
             per_size=True,
         ),
-        FigureSpec("dual_heatmap_raw_vs_effective", plot_dual_heatmap),
-        FigureSpec("class_recall_matrix", plot_class_recall_matrix),
+        FigureSpec(
+            "dual_heatmap_raw_vs_effective",
+            (lambda table, path: plot_dual_heatmap(table, path, figure_note=figure_note))
+            if figure_note
+            else plot_dual_heatmap,
+        ),
+        FigureSpec(
+            "class_recall_matrix",
+            (lambda table, path: plot_class_recall_matrix(table, path, figure_note=figure_note))
+            if figure_note
+            else plot_class_recall_matrix,
+        ),
     ]
 
 
-def plot_dual_heatmap(metric_table: pd.DataFrame, save_path: str | Path | None = None) -> Figure:
+def plot_dual_heatmap(
+    metric_table: pd.DataFrame, save_path: str | Path | None = None, *, figure_note: str = ""
+) -> Figure:
     """Plot raw and effective balanced accuracy heatmaps on one color scale."""
-    fig = plt.figure(figsize=(14, 6))
-    grid = fig.add_gridspec(1, 3, width_ratios=(1, 1, DUAL_COLORBAR_WIDTH_RATIO))
-    first = fig.add_subplot(grid[0, 0])
-    axes = [first, fig.add_subplot(grid[0, 1], sharey=first)]
-    axes[1].tick_params(labelleft=False)
-    values = pd.concat([metric_table[m] for m, _ in DUAL_HEATMAP_PANELS if m in metric_table.columns])
-    limits = (float(values.min()), float(values.max())) if not values.dropna().empty else (0.0, 1.0)
-    image = None
-    for ax, (metric, title) in zip(axes, DUAL_HEATMAP_PANELS):
-        image = draw_metric_grid(ax, metric_table, metric, title, limits=limits)
-    if image is not None:
-        colorbar_ax = fig.add_subplot(grid[0, 2], label="<colorbar>")
-        fig.colorbar(image, cax=colorbar_ax, label="balanced accuracy")
-    fig.suptitle("Axis 2: raw vs. effective balanced accuracy", fontweight="bold")
-    return save_and_keep_open(fig, save_path)
+    with whitegrid_style():
+        fig = plt.figure(figsize=(14, 6))
+        grid = fig.add_gridspec(1, 3, width_ratios=(1, 1, DUAL_COLORBAR_WIDTH_RATIO))
+        first = fig.add_subplot(grid[0, 0])
+        axes = [first, fig.add_subplot(grid[0, 1], sharey=first)]
+        axes[1].tick_params(labelleft=False)
+        values = pd.concat([metric_table[m] for m, _ in DUAL_HEATMAP_PANELS if m in metric_table.columns])
+        limits = (float(values.min()), float(values.max())) if not values.dropna().empty else (0.0, 1.0)
+        image = None
+        for ax, (metric, title) in zip(axes, DUAL_HEATMAP_PANELS):
+            image = draw_metric_grid(ax, metric_table, metric, title, limits=limits)
+        if image is not None:
+            colorbar_ax = fig.add_subplot(grid[0, 2], label="<colorbar>")
+            fig.colorbar(image, cax=colorbar_ax, label="balanced accuracy")
+        fig.suptitle("Axis 2: raw vs. effective balanced accuracy", fontweight="bold")
+        return save_and_keep_open(fig, save_path, figure_note=figure_note)
 
 
-def plot_class_recall_matrix(metric_table: pd.DataFrame, save_path: str | Path | None = None) -> Figure:
+def plot_class_recall_matrix(
+    metric_table: pd.DataFrame, save_path: str | Path | None = None, *, figure_note: str = ""
+) -> Figure:
     """Plot per-class recall heatmaps, one panel per train size."""
     sizes = sorted(metric_table["train_size"].unique())
     recall_columns = sorted(column for column in metric_table.columns if column.startswith("recall_"))
     models = list(dict.fromkeys(metric_table["model"]))
-    fig, axes = plt.subplots(1, max(1, len(sizes)), figsize=(6 * max(1, len(sizes)), 5), squeeze=False, sharey=True)
-    probes = probe_cells(metric_table)
-    for ax, size in zip(axes[0], sizes):
-        rows = metric_table[metric_table["train_size"] == size].set_index("model").reindex(models)
-        grid = rows[recall_columns] if recall_columns else pd.DataFrame(index=rows.index)
-        if grid.empty or grid.isna().all().all():
-            ax.text(0.5, 0.5, "n/a", ha="center", va="center", transform=ax.transAxes)
-            ax.set_title(f"n={size}")
-            continue
-        image = ax.imshow(grid.values.astype(float), cmap="viridis", vmin=0.0, vmax=1.0, aspect="auto")
-        ax.grid(False)
-        ax.set_xticks(np.arange(len(recall_columns)))
-        ax.set_xticklabels([column.removeprefix("recall_") for column in recall_columns], rotation=30, ha="right")
-        ax.set_yticks(np.arange(len(grid.index)), list(grid.index))
-        write_cell_values(ax, grid, image, {model for model, probe_size in probes if probe_size == size})
-        ax.set_title(f"n={size}", fontweight="bold")
-    for ax in axes[0][1:]:
-        ax.tick_params(labelleft=False)
-    fig.suptitle("Axis 2 per-class recall", fontweight="bold")
-    return save_and_keep_open(fig, save_path)
+    with whitegrid_style():
+        fig, axes = plt.subplots(
+            1, max(1, len(sizes)), figsize=(6 * max(1, len(sizes)), 5), squeeze=False, sharey=True
+        )
+        probes = probe_cells(metric_table)
+        for ax, size in zip(axes[0], sizes):
+            rows = metric_table[metric_table["train_size"] == size].set_index("model").reindex(models)
+            grid = rows[recall_columns] if recall_columns else pd.DataFrame(index=rows.index)
+            if grid.empty or grid.isna().all().all():
+                ax.text(0.5, 0.5, "n/a", ha="center", va="center", transform=ax.transAxes)
+                ax.set_title(f"n={size}")
+                continue
+            image = ax.imshow(grid.values.astype(float), cmap="viridis", vmin=0.0, vmax=1.0, aspect="auto")
+            ax.grid(False)
+            ax.set_xticks(np.arange(len(recall_columns)))
+            ax.set_xticklabels([column.removeprefix("recall_") for column in recall_columns], rotation=30, ha="right")
+            ax.set_yticks(np.arange(len(grid.index)), list(grid.index))
+            write_cell_values(ax, grid, image, {model for model, probe_size in probes if probe_size == size})
+            ax.set_title(f"n={size}", fontweight="bold")
+        for ax in axes[0][1:]:
+            ax.tick_params(labelleft=False)
+        fig.suptitle("Axis 2 per-class recall", fontweight="bold")
+        return save_and_keep_open(fig, save_path, figure_note=figure_note)
 
 
 def write_cell_values(ax: Axes, grid: pd.DataFrame, image, marked_rows: Iterable[str] = ()) -> None:
@@ -274,11 +300,11 @@ def family_colors(models: list[str]) -> list[str]:
     return [FAMILY_COLOR[ARCHITECTURE_FAMILY.get(model, "unknown")] for model in models]
 
 
-def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path) -> None:
+def write_aggregate_plots(metric_table: pd.DataFrame, run_dir: Path, figure_note: str = "") -> None:
     """Draw all registered figures into the run's plot folder and log failures."""
     plots_dir = run_dir / PLOTS_DIR
     plots_dir.mkdir(parents=True, exist_ok=True)
-    for spec in figure_registry():
+    for spec in figure_registry(figure_note):
         for filtered, name in figure_tasks(spec, metric_table):
             logger.info("figure %s drawing", name)
             started = time.perf_counter()

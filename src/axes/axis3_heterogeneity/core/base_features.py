@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from axes.axis2_architecture_scaling.core.tabpfn_cell import category_levels, combine_features
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.data_loading import N_TIMEPOINTS
@@ -34,7 +33,7 @@ from lib.splits.axis3 import (
 )
 from lib.splits.axis3.layout import DHI_KIND
 from lib.tensors import build_tensor
-from models.tabpfn.features import get_metadata_features_for_tabpfn
+from models.tabpfn.features import category_levels, combine_features, get_metadata_features_for_tabpfn
 
 logger = get_logger(__name__)
 

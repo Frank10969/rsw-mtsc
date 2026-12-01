@@ -21,18 +21,21 @@ import pandas as pd
 import pyarrow.parquet as pq
 from sklearn.metrics import confusion_matrix
 
-from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE
-from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
+    CLASS_INDICES,
     CLASS_TAGS,
+    MANIFEST_FILE,
     PREDICTIONS_FILE,
     PREDICTIONS_TRAIN_FILE,
     TRUE_COLUMN,
+    class_indices,
+    metrics_record,
     proba_column,
 )
 from axes.axis3_heterogeneity.core.base_features import manifest_positions, positions_for_ids, subsample_positions
 from axes.system_info import MANIFEST_PACKAGES, git_revision, package_versions
 from lib import paths
+from lib.constants import MAJORITY_ESTIMATOR as MAJORITY_ESTIMATOR
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.io import write_metrics, write_text_atomic
 from lib.logging_setup import get_logger
@@ -47,11 +50,11 @@ from lib.splits.axis3 import (
     cut_dir,
 )
 from lib.splits.axis3.layout import DHI_KIND, DM_KIND, POOLS_KIND
+from models.tabpfn.models import TABPFN_ICL_ARTIFACT_FILE
 
 logger = get_logger(__name__)
 
 TABPFN_ESTIMATOR = "tabpfn"
-MAJORITY_ESTIMATOR = "baseline_majority"
 
 BASELINE_CONTEXT_FILE = "baseline_context.npz"
 
@@ -225,9 +228,6 @@ def confusion_metrics(
         Confusion matrix, test class counts, recall and F1 per class over all classes,
         and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
     """
-    # Local import avoids a circular import, because evaluate imports this module.
-    from axes.axis3_heterogeneity.core.evaluate import CLASS_INDICES, class_indices, metrics_record
-
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
     per_class = metrics_record(matrix, indices=CLASS_INDICES)
     tree = metrics_record(matrix, indices=class_indices(classes))

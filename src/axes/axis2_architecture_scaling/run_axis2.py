@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import csv
-import io
-import json
 import os
 import signal
 import subprocess
@@ -14,25 +11,24 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib
 
-from axes.axis2_architecture_scaling.core.cell_layout import (
-    METRICS_FILE,
-    RUN_STATUS_FILE,
-    cell_name,
-    cell_out_dir,
-    default_run_dir,
-    load_run_status,
-)
+from axes.axis2_architecture_scaling.core.cell_layout import cell_name, cell_out_dir, default_run_dir
 from axes.axis2_architecture_scaling.core.model_groups import AXIS2_MODELS, DOCKER_MODELS
 from axes.axis2_architecture_scaling.run_summary import summarize
 from lib import paths
 from lib.constants import KB_PER_MB, RANDOM_STATE
-from lib.io import repo_root, serialize, write_text_atomic
+from lib.io import repo_root
 from lib.logging_setup import configure_root, get_logger
+from lib.run_status import METRICS_FILE, RUN_STATUS_FILE, load_run_status
+from lib.run_status import RESULTS_CSV_FILE as RESULTS_CSV_FILE
+from lib.run_status import persist as persist_record
+from lib.run_status import restore_prior_record as restore_record
+from lib.run_status import upsert_results_csv as upsert_csv
+from lib.run_status import upsert_run_status as upsert_status
 from lib.runlog import now_iso
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 
@@ -50,7 +46,6 @@ LOG_TAIL_BYTES = 64 * 1024
 OOM_LOG_MARKERS = ("out of memory", "outofmemoryerror", "memoryerror")
 
 TRAINING_LOG_FILE = "training.log"
-RESULTS_CSV_FILE = "results.csv"
 
 CONTAINER_NAME_PREFIX = "axis2_"
 TOOL_TIMEOUT_S = 60
@@ -65,6 +60,7 @@ NVIDIA_SMI_FREE_QUERY = ["--query-gpu=memory.free", "--format=csv,noheader,nouni
 DEFAULT_TRAIN_SIZES = TRAIN_SIZES
 
 CSV_FIELDS = ("model", "train_size", "status", "error_type", "timestamp_start", "timestamp_end", "duration_s")
+CSV_KEY_FIELDS = ("model", "train_size")
 
 DOCKER_IMAGE = "rsw-mtsc:tf-25.02"
 DOCKER_SHM_SIZE = "16g"
@@ -489,40 +485,22 @@ def wait_for_free_memory(
 
 def restore_prior_record(entry: object) -> CellRecord | None:
     """Rebuild a CellRecord from a status entry, or None if malformed."""
-    if not isinstance(entry, dict):
-        return None
-    try:
-        return CellRecord(**entry)
-    except TypeError:
-        return None
+    return restore_record(entry, CellRecord)
 
 
 def upsert_run_status(status_path: Path, record: CellRecord) -> None:
     """Insert or replace the entry of a cell in the run status file."""
-    data = load_run_status(status_path)
-    data[cell_name(record.model, record.train_size)] = serialize(asdict(record))
-    write_text_atomic(status_path, json.dumps(data, indent=2))
+    upsert_status(status_path, cell_name(record.model, record.train_size), record)
 
 
 def upsert_results_csv(csv_path: Path, record: CellRecord) -> None:
     """Insert or replace the row of a cell in the results CSV."""
-    key = (record.model, str(record.train_size))
-    rows: list[dict[str, str]] = []
-    if csv_path.exists():
-        with csv_path.open(newline="", encoding="utf-8") as handle:
-            rows = [r for r in csv.DictReader(handle) if (r["model"], r["train_size"]) != key]
-    rows.append({k: ("" if v is None else str(v)) for k, v in asdict(record).items()})
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    write_text_atomic(csv_path, buffer.getvalue())
+    upsert_csv(csv_path, record, CSV_FIELDS, CSV_KEY_FIELDS)
 
 
 def persist(run_dir: Path, record: CellRecord) -> None:
     """Write a cell record to the results CSV and the run status file."""
-    upsert_results_csv(run_dir / RESULTS_CSV_FILE, record)
-    upsert_run_status(run_dir / RUN_STATUS_FILE, record)
+    persist_record(run_dir, cell_name(record.model, record.train_size), record, CSV_FIELDS, CSV_KEY_FIELDS)
 
 
 def summarize_after_size_row(root: Path, train_size: int) -> None:

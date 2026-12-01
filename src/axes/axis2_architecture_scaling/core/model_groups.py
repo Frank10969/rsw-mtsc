@@ -1,6 +1,7 @@
 """Model name groups and labels for axis 2 cells and summaries."""
 
-BASELINE_MODELS = ("baseline_majority", "baseline_point")
+from lib.constants import BASELINE_MODELS as BASELINE_MODELS
+
 AXIS2_MODELS = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl", *BASELINE_MODELS)
 # Scored without validation calibration and prior shift.
 POSTHOC_EXCLUDED_MODELS = ("hybrid", "tabpfn_icl", *BASELINE_MODELS)

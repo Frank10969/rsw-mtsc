@@ -6,8 +6,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
-from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
 from axes.axis3_heterogeneity.core import base_features, training_base
 from axes.axis3_heterogeneity.core.artifact_layout import PREDICTIONS_FILE
 from axes.axis3_heterogeneity.core.training_base import run_base
@@ -15,6 +13,7 @@ from axes.axis3_heterogeneity.core.training_base_io import TrainingBase
 from lib.columns import CHANNEL_COLUMNS
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.data_loading import N_TIMEPOINTS
+from lib.io import METRICS_FILE
 from lib.splits.axis3 import (
     CUTS,
     DEFECT_GROUP_COL,
@@ -27,6 +26,7 @@ from lib.splits.axis3 import (
     TRAIN_LABEL,
 )
 from lib.splits.axis3.layout import DHI_KIND, axis3_dir
+from models.tabpfn.models import TABPFN_ICL_ARTIFACT_FILE
 from tests.integration.axis_smoke_support import extract_numeric_metrics
 from tests.unit.axis3_fakes import FakeTrainableClassifier
 
