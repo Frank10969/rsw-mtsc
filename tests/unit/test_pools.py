@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from lib.constants import TEST_SIZE
+from lib.splits.axis3 import pool_build
 from lib.splits.axis3.binning import (
     assign_local_thickness_bins,
     compute_local_thickness_edges,
@@ -572,3 +573,53 @@ def test_identity_check_reads_manifests_from_disk_and_catches_a_tampered_dhi_fil
 
     pool_disk, dm_disk, dhi_disk = pool_splits.read_manifests_from_disk(cut, pools)
     assert not pool_splits.check_test_set_identity(pool_disk, dm_disk, dhi_disk).ok
+
+
+def factory_parquet_row(resistance_values: list[list[float]]) -> pd.DataFrame:
+    from lib.splits.sample_identity import RAW_MATERIAL_COLS
+
+    n = len(resistance_values)
+    data: dict[str, object] = {
+        col: [1 if idx == 2 else 0 for _ in range(n)] for idx, col in enumerate(RAW_MATERIAL_COLS)
+    }
+    data.update(
+        {
+            "resistance": resistance_values,
+            "displacement": [[0.5, 0.5] for _ in range(n)],
+            "force": [[1.0, 1.0] for _ in range(n)],
+            THICKNESS_COL: [1.5] * n,
+            DEFECT_GROUP_COL: ["OK"] * n,
+            "defect_class": ["OK"] * n,
+            POINT_COLUMN: [f"p{i}" for i in range(n)],
+        }
+    )
+    return pd.DataFrame(data)
+
+
+def test_build_pools_streaming_closes_writers_on_error(tmp_path, monkeypatch):
+    import pyarrow.parquet as pq
+
+    from lib.splits.axis3 import layout as axis3_layout
+
+    b_path = tmp_path / "b.parquet"
+    a_path = tmp_path / "a.parquet"
+    factory_parquet_row([[1.0, 2.0]]).to_parquet(b_path, index=False)
+    factory_parquet_row([[1.0, 2.0], [1.0]]).to_parquet(a_path, index=False)
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("FACTORY_B_FILE", str(b_path))
+    monkeypatch.setenv("FACTORY_A_FILE", str(a_path))
+    monkeypatch.setattr(axis3_layout, "axis3_dir", lambda: tmp_path / "axis3")
+
+    with pytest.raises(ValueError) as exc_info:
+        pool_build.build_pools_streaming(
+            global_edges=[-np.inf, 2.0, np.inf],
+            local_edges={"conv_steel": [-np.inf, 2.0, np.inf]},
+            whitelist={"b:0", "a:0", "a:1"},
+        )
+
+    assert exc_info.value is not None
+    written = cut_dir(GLOBAL_CUT, "pools") / "pool_conv_steel_t1.parquet"
+    assert written.exists()
+    table = pq.read_table(written)
+    assert table.num_rows == 1

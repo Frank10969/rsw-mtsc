@@ -44,6 +44,7 @@ CELL_TIMEOUT_S = 24 * 3600
 POSTHOC_GRACE_S = 30 * 60
 TERM_GRACE_S = 10
 OOM_EXIT_CODE = 137
+SIGKILL_SIGNAL = getattr(signal, "SIGKILL", 9)
 LOG_TAIL_LINES = 50
 LOG_TAIL_BYTES = 64 * 1024
 OOM_LOG_MARKERS = ("out of memory", "outofmemoryerror", "memoryerror")
@@ -278,7 +279,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
         if (out_dir / METRICS_FILE).exists():
             return "ok", "posthoc_timeout"
         return "timeout", "timeout"
-    if result.returncode in (OOM_EXIT_CODE, -signal.SIGKILL):
+    if result.returncode in (OOM_EXIT_CODE, -SIGKILL_SIGNAL):
         return "oom", f"sigkill_{result.returncode}"
     if result.returncode == 0 and (out_dir / METRICS_FILE).exists():
         return "ok", None
@@ -292,8 +293,11 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
 def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRACE_S) -> None:
     """Send SIGTERM to the process group, then SIGKILL after a grace period."""
     try:
-        process_group = os.getpgid(process.pid)
-        os.killpg(process_group, signal.SIGTERM)
+        if hasattr(os, "getpgid") and hasattr(os, "killpg"):
+            process_group = os.getpgid(process.pid)
+            os.killpg(process_group, signal.SIGTERM)
+        else:
+            process.terminate()
     except ProcessLookupError:
         return
     try:
@@ -302,7 +306,10 @@ def terminate_process_group(process: subprocess.Popen, grace_s: float = TERM_GRA
     except subprocess.TimeoutExpired:
         pass
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(process_group, signal.SIGKILL)
+        if hasattr(os, "killpg"):
+            os.killpg(process_group, SIGKILL_SIGNAL)
+        else:
+            process.kill()
     try:
         process.wait(timeout=grace_s)
     except subprocess.TimeoutExpired:
@@ -323,7 +330,7 @@ def native_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: f
         except subprocess.TimeoutExpired:
             terminate_process_group(process)
             return LaunchResult(
-                returncode=process.returncode if process.returncode is not None else -signal.SIGKILL, timed_out=True
+                returncode=process.returncode if process.returncode is not None else -SIGKILL_SIGNAL, timed_out=True
             )
         except BaseException:
             terminate_process_group(process)
@@ -401,7 +408,7 @@ def stop_docker_client(process: subprocess.Popen, container: str) -> int:
         return process.wait(timeout=TERM_GRACE_S)
     except subprocess.TimeoutExpired:
         logger.warning("docker client %s alive after kill", container)
-    return -signal.SIGKILL
+    return -SIGKILL_SIGNAL
 
 
 def docker_launch(spec: LaunchSpec, cmd: list[str], log_path: Path, timeout_s: float) -> LaunchResult:

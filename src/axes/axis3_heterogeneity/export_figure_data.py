@@ -92,7 +92,7 @@ def gap_data(run_dir: Path) -> pd.DataFrame:
                 "metric": metric,
                 "test": levels.loc[level, metric],
                 "train": levels.loc[level, f"train_{metric}"],
-                "gap": levels.loc[level, f"gap_{metric}"],
+                "gap": levels.loc[level, f"generalization_gap_{metric}"],
             }
             for metric in COMPARISON_METRICS
             for level in LEVEL_ORDER

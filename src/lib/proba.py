@@ -44,7 +44,7 @@ def scores_to_proba(classifier: Any, X: NDArray[Any]) -> NDArray[Any] | None:
     return None
 
 
-__all__ = ["scores_to_proba", "softmax"]
+__all__ = ["chunked", "scores_to_proba", "softmax"]
 
 
 def chunked(predict_fn: Callable[..., Any], chunk_rows: int) -> Callable[..., Any]:

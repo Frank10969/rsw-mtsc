@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.base_features import FEATURE_SPACE_CATCH22, FEATURE_SPACE_FULL, FEATURE_SPACE_NONE
 from axes.axis3_heterogeneity.core.training_base_io import MAJORITY_ESTIMATOR, TABPFN_ESTIMATOR

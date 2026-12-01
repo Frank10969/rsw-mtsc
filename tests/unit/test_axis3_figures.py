@@ -165,3 +165,32 @@ def test_ablation_data_takes_feature_counts_from_the_runs(tmp_path: Path) -> Non
         figures.FEATURE_SPACE_CATCH22: [5],
         figures.FEATURE_SPACE_FULL: [12],
     }
+
+
+def test_gap_data_reads_generalization_gap_from_level_table(tmp_path: Path) -> None:
+    pooled = tmp_path / POOLED_SUBDIR
+    pooled.mkdir()
+    rows = []
+    for level_idx, level in enumerate(LEVEL_ORDER):
+        row: dict[str, object] = {"level": level, "material_group": ALL_MATERIALS}
+        for metric_idx, metric in enumerate(COMPARISON_METRICS):
+            test_val = 0.60 + 0.05 * level_idx - 0.02 * metric_idx
+            train_val = 0.85 + 0.01 * level_idx
+            row[metric] = test_val
+            row[f"train_{metric}"] = train_val
+            row[f"generalization_gap_{metric}"] = train_val - test_val
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(pooled / f"{LEVEL_TABLE}.csv", index=False)
+
+    gap = export_figure_data.gap_data(tmp_path)
+
+    assert list(gap.columns) == ["level", "metric", "test", "train", "gap"]
+    assert len(gap) == len(COMPARISON_METRICS) * len(LEVEL_ORDER)
+    dhi_bacc = gap[(gap["level"] == "D-HI") & (gap["metric"] == "balanced_accuracy")].iloc[0]
+    assert dhi_bacc["test"] == pytest.approx(0.60)
+    assert dhi_bacc["train"] == pytest.approx(0.85)
+    assert dhi_bacc["gap"] == pytest.approx(0.25)
+    dlo_mcc = gap[(gap["level"] == "D-LO") & (gap["metric"] == "mcc")].iloc[0]
+    assert dlo_mcc["test"] == pytest.approx(0.66)
+    assert dlo_mcc["train"] == pytest.approx(0.87)
+    assert dlo_mcc["gap"] == pytest.approx(0.21)

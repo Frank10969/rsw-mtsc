@@ -5,8 +5,6 @@ import json
 import numpy as np
 import pytest
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core.cell import run_cell
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, PROBAS_FILE
 from lib.splits.axis2.subsample_creation import axis2_subsample_dir, size_dir

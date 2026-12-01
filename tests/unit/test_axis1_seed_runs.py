@@ -8,8 +8,6 @@ import numpy as np
 import pytest
 from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef
 
-pytest.importorskip("resource")
-
 from axes.axis1_preprocessing import run_axis1
 from axes.axis1_preprocessing.core import pipelines, seed_runs
 from axes.axis1_preprocessing.core.seed_runs import read_json
@@ -139,3 +137,14 @@ def test_test_side_is_spilled_to_disk(run_dir: Path, tmp_path: Path) -> None:
     assert isinstance(inputs["X_test"], np.memmap)
     assert isinstance(X_test_t, np.memmap)
     assert Path(X_test_t.filename).resolve() == pipeline_spill.resolve()
+
+
+def test_primary_metric_computes_known_metrics_and_rejects_unknown() -> None:
+    y_true = np.array([0, 0, 1, 1, 2, 2])
+    y_pred = np.array([0, 1, 1, 1, 2, 0])
+
+    assert seed_runs.primary_metric("f1_macro", y_true, y_pred) == pytest.approx(59 / 90)
+    assert seed_runs.primary_metric("balanced_accuracy", y_true, y_pred) == pytest.approx(2 / 3)
+    assert seed_runs.primary_metric("mcc", y_true, y_pred) == pytest.approx(12 / (528**0.5))
+    with pytest.raises(ValueError, match="unknown_metric"):
+        seed_runs.primary_metric("unknown_metric", y_true, y_pred)

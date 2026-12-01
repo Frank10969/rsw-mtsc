@@ -4,14 +4,11 @@ import contextlib
 import csv
 import inspect
 import json
-import signal
 import subprocess
 import sys
 from dataclasses import dataclass
 
 import pytest
-
-pytest.importorskip("resource")
 
 from axes.axis2_architecture_scaling import run_axis2
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, RUN_STATUS_FILE, cell_name, cell_out_dir
@@ -198,7 +195,7 @@ class StubbornClient:
 
 @pytest.mark.parametrize(
     ("exits_on_wait", "expected_code", "expected_kill"),
-    [(1, -9, False), (2, -9, True), (None, -signal.SIGKILL, True)],
+    [(1, -9, False), (2, -9, True), (None, -run_axis2.SIGKILL_SIGNAL, True)],
 )
 def test_stop_docker_client_escalates_until_the_client_exits(monkeypatch, exits_on_wait, expected_code, expected_kill):
     killed: list[str] = []
@@ -556,18 +553,18 @@ def test_docker_launch_wait_after_kill_is_bounded(tmp_path, monkeypatch):
 
 
 def test_terminate_process_group_survives_a_child_that_vanishes(monkeypatch):
-    monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid)
+    monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid, raising=False)
 
     def vanished_killpg(process_group, sig):
         raise ProcessLookupError
 
-    monkeypatch.setattr(run_axis2.os, "killpg", vanished_killpg)
+    monkeypatch.setattr(run_axis2.os, "killpg", vanished_killpg, raising=False)
     run_axis2.terminate_process_group(FakeProcess([0]))
 
 
 def test_terminate_process_group_does_not_wait_forever_on_an_unkillable_child(monkeypatch, caplog):
-    monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid)
-    monkeypatch.setattr(run_axis2.os, "killpg", lambda process_group, sig: None)
+    monkeypatch.setattr(run_axis2.os, "getpgid", lambda pid: pid, raising=False)
+    monkeypatch.setattr(run_axis2.os, "killpg", lambda process_group, sig: None, raising=False)
     process = FakeProcess([subprocess.TimeoutExpired, subprocess.TimeoutExpired])
 
     run_axis2.terminate_process_group(process, grace_s=0.01)

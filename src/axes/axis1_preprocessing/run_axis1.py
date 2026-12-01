@@ -137,6 +137,13 @@ def ensure_subsample(run_dir: Path, train_size: int) -> None:
     save_subsample_npz(X, y[subsample_indices], point[subsample_indices], subsample_indices, path)
 
 
+def close_memmap(array: Any) -> None:
+    """Close the underlying mmap handle when ``array`` is a numpy memmap."""
+    mmap_handle = getattr(array, "_mmap", None)
+    if mmap_handle is not None:
+        mmap_handle.close()
+
+
 def run_pipeline(
     pipeline_id: str,
     run_dir: Path,
@@ -175,45 +182,52 @@ def run_pipeline(
     X_train_t, X_test_t, aux, pipeline_spill = prepare_pipeline(pipeline_id, inputs, spill_dir)
     y_train, y_test = inputs["y_train"], inputs["y_test"]
     per_seed, reruns, preds_train, preds_test = [], [], [], []
-    for seed in seeds:
-        seed_start = time.perf_counter()
-        # Training on the transformed train split
-        estimator = estimator_factory(seed)
-        estimator.fit(X_train_t, y_train)
-        fit_s = time.perf_counter() - seed_start
-        # Prediction on both splits
-        pred_train = predict_chunked(estimator, X_train_t)
-        pred_test = predict_chunked(estimator, X_test_t)
-        proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
-        del estimator
-        # Scoring of this seed
-        per_seed.append(
-            pipeline_metrics(pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"])
-        )
-        reruns.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
-        preds_train.append(pred_train)
-        preds_test.append(pred_test)
-        seed_entry = {
-            "runtime_s": time.perf_counter() - seed_start,
-            "fit_s": fit_s,
-            "rss_mb": current_rss_mb(),
-            "peak_rss_mb": process_peak_ram_mb(),
-        }
-        entry["seeds"][str(seed)] = seed_entry
-        # Saved per seed so that the manifest of a killed run shows its progress.
-        manifest.save()
-        logger.info(
-            "%s seed %d: %.0f s (fit %.0f s), test_f1_macro=%.4f, test_bacc=%.4f, rss=%s MB, peak rss=%.0f MB",
-            pipeline_id,
-            seed,
-            seed_entry["runtime_s"],
-            fit_s,
-            per_seed[-1]["test_f1_macro"],
-            reruns[-1]["rerun_test_balanced_accuracy"],
-            seed_entry["rss_mb"],
-            seed_entry["peak_rss_mb"],
-        )
-    pipeline_spill.unlink(missing_ok=True)
+    try:
+        for seed in seeds:
+            seed_start = time.perf_counter()
+            # Training on the transformed train split
+            estimator = estimator_factory(seed)
+            estimator.fit(X_train_t, y_train)
+            fit_s = time.perf_counter() - seed_start
+            # Prediction on both splits
+            pred_train = predict_chunked(estimator, X_train_t)
+            pred_test = predict_chunked(estimator, X_test_t)
+            proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
+            del estimator
+            # Scoring of this seed
+            per_seed.append(
+                pipeline_metrics(
+                    pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
+                )
+            )
+            reruns.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
+            preds_train.append(pred_train)
+            preds_test.append(pred_test)
+            seed_entry = {
+                "runtime_s": time.perf_counter() - seed_start,
+                "fit_s": fit_s,
+                "rss_mb": current_rss_mb(),
+                "peak_rss_mb": process_peak_ram_mb(),
+            }
+            entry["seeds"][str(seed)] = seed_entry
+            # Saved per seed so that the manifest of a killed run shows its progress.
+            manifest.save()
+            logger.info(
+                "%s seed %d: %.0f s (fit %.0f s), test_f1_macro=%.4f, test_bacc=%.4f, rss=%s MB, peak rss=%.0f MB",
+                pipeline_id,
+                seed,
+                seed_entry["runtime_s"],
+                fit_s,
+                per_seed[-1]["test_f1_macro"],
+                reruns[-1]["rerun_test_balanced_accuracy"],
+                seed_entry["rss_mb"],
+                seed_entry["peak_rss_mb"],
+            )
+    finally:
+        if X_test_t is not inputs["X_test"]:
+            close_memmap(X_test_t)
+        del X_test_t
+        pipeline_spill.unlink(missing_ok=True)
     record = aggregate_seed_metrics(per_seed, tuple(seeds))
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
@@ -374,16 +388,19 @@ def run(
         with tempfile.TemporaryDirectory(prefix="axis1_run_", dir=spill_root()) as spill_name:
             spill_dir = Path(spill_name)
             inputs = load_inputs(run_dir, spill_dir)
-            for pipeline_id in run_pipelines:
-                if pipeline_done(run_dir / pipeline_id):
-                    logger.info("Pipeline %s already done, skipping", pipeline_id)
-                    continue
-                run_pipeline(
-                    pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
-                )
-            full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
-            if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
-                write_run_files(run_dir, inputs, train_size)
+            try:
+                for pipeline_id in run_pipelines:
+                    if pipeline_done(run_dir / pipeline_id):
+                        logger.info("Pipeline %s already done, skipping", pipeline_id)
+                        continue
+                    run_pipeline(
+                        pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
+                    )
+                full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
+                if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
+                    write_run_files(run_dir, inputs, train_size)
+            finally:
+                close_memmap(inputs.pop("X_test", None))
     # BaseException so that an interrupt also marks the run as failed.
     except BaseException as exc:
         entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", finished_at=now_iso())

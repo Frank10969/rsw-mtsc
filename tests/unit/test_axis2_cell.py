@@ -8,8 +8,6 @@ import numpy as np
 import pytest
 from sklearn.base import BaseEstimator, ClassifierMixin
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core import cell as cell_module
 from axes.axis2_architecture_scaling.core.cell import (
     MODEL_BUILDERS,

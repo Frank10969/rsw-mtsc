@@ -3,31 +3,28 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from axes.axis1_preprocessing.core.pipelines import PIPELINE_LEVELS
 from axes.axis1_preprocessing.core.point_reference import OUTPUT_FILE as POINT_REFERENCE_FILE
+from axes.axis1_preprocessing.core.seed_runs import (
+    RERUN_MATRIX_KEYS,
+    RERUN_PREFIX,
+    SUMMARY_FILE,
+    read_json,
+)
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import DATA_DIR
 from lib.logging_setup import configure_root
 from lib.visualization.confusion import confusion_row_shares
 from lib.visualization.layout import write_table
 
-# Keys as written by core.seed_runs, which imports the POSIX-only resource module and so is not imported here.
-SUMMARY_FILE = "summary.json"
-TEST_KEY = "rerun_test_{metric}"
-GAP_KEY = "rerun_generalization_gap_{metric}"
-TEST_MATRIX_KEY = "rerun_test_confusion_matrix"
-
-
-def read_json(path: Path) -> Any:
-    """Read a UTF-8 JSON file."""
-    return json.loads(path.read_text(encoding="utf-8"))
+TEST_KEY = f"{RERUN_PREFIX}test_{{metric}}"
+GAP_KEY = f"{RERUN_PREFIX}generalization_gap_{{metric}}"
+TEST_MATRIX_KEY = RERUN_MATRIX_KEYS[0]
 
 
 def cell_table(summary: dict, key: str) -> pd.DataFrame:

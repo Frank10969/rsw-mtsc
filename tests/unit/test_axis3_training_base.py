@@ -8,8 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core.cell_layout import MANIFEST_FILE, METRICS_FILE
 from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_ARTIFACT_FILE
 from axes.axis3_heterogeneity.core import base_features as feat

@@ -1376,9 +1376,9 @@ wheels = [
 
 [[package]]
 name = "pycatch22"
-version = "0.5.0"
+version = "0.4.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/13/19/404a583ce6a804435101a4a5946a5c85d7326d68dc427013f641da47202a/pycatch22-0.5.0.tar.gz", hash = "sha256:9a2de6f5fa4b23080e4e3a162d20f29a02f88a8afb9c2c6caf0a7f40c09d1899", size = 22215965, upload-time = "2026-08-06T02:05:17.432Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/84/9c/452f83ae4d0e1f0fc36317b6b15c7a07214a1cc7205e19b35d77253c6cad/pycatch22-0.4.5.tar.gz", hash = "sha256:7ec844c659f22bedc66847ac866ef2bd86ffbbd4d8114b5e97f699f20a6f9f81", size = 50311, upload-time = "2024-05-14T05:02:37.228Z" }
 
 [[package]]
 name = "pydantic"
@@ -1606,7 +1606,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.0.0,<3" },
     { name = "psutil", specifier = ">=7.2.1" },
     { name = "pyarrow", specifier = ">=15.0.0" },
-    { name = "pycatch22", specifier = ">=0.4.0" },
+    { name = "pycatch22", specifier = ">=0.4.0,<0.5" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "scikit-learn", specifier = "==1.8.0" },
     { name = "scipy", specifier = ">=1.10.0" },

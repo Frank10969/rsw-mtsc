@@ -175,7 +175,7 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
     Parameters
     ----------
     metric : {"f1_macro", "balanced_accuracy", "mcc"}
-        Metric name. Any other value also yields MCC.
+        Metric name.
     y_true : ndarray of shape (n_samples,)
         True label codes.
     y_pred : ndarray of shape (n_samples,)
@@ -185,12 +185,19 @@ def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float
     -------
     score : float
         Metric value. Macro F1 counts undefined class scores as 0.
+
+    Raises
+    ------
+    ValueError
+        If ``metric`` is not in ``PRIMARY_METRICS``.
     """
     if metric == "f1_macro":
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     if metric == "balanced_accuracy":
         return float(balanced_accuracy_score(y_true, y_pred))
-    return float(matthews_corrcoef(y_true, y_pred))
+    if metric == "mcc":
+        return float(matthews_corrcoef(y_true, y_pred))
+    raise ValueError(f"Unknown primary metric: {metric!r}")
 
 
 def seed_record(

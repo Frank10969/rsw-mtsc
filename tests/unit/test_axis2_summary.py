@@ -14,8 +14,6 @@ import pandas as pd
 import pytest
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score, matthews_corrcoef
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, RUN_STATUS_FILE, cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import (
     ARCHITECTURE_FAMILY,

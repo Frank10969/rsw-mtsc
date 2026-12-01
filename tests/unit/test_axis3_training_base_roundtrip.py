@@ -6,8 +6,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytest.importorskip("resource")
-
 from tests.unit.axis3_fakes import write_training_base_tree
 
 N_ROWS = 8

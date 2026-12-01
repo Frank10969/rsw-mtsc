@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,11 @@ logger = get_logger(__name__)
 
 def spill_root() -> Path:
     """Return the directory for large temporary arrays, ``TMPDIR`` if set."""
-    return Path(os.environ.get("TMPDIR", "/var/tmp"))
+    tmpdir = os.environ.get("TMPDIR")
+    if tmpdir:
+        return Path(tmpdir)
+    var_tmp = Path("/var/tmp")
+    return var_tmp if var_tmp.is_dir() else Path(tempfile.gettempdir())
 
 
 def load_pooled_population(

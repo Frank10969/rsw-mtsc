@@ -9,8 +9,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytest.importorskip("resource")
-
 from axes.axis1_preprocessing import run_axis1
 from axes.axis1_preprocessing.core import pipelines, point_reference, seed_runs
 from axes.axis1_preprocessing.core.seed_runs import read_json
@@ -79,6 +77,11 @@ def snapshot(directory: Path) -> dict[str, bytes]:
     return {str(p.relative_to(directory)): p.read_bytes() for p in sorted(directory.rglob("*")) if p.is_file()}
 
 
+def expected_git_commit() -> str | None:
+    git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True)
+    return git.stdout.strip() if git.returncode == 0 else None
+
+
 def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(fresh: Path) -> None:
     split_meta = read_json(frozen_split_dir() / SPLIT_META_FILE)
     assert split_meta["classes_raw"] == CLASS_NAMES
@@ -87,10 +90,7 @@ def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(fresh:
     for name in RESULT_JSONS:
         assert (fresh / name).exists(), name
     run = read_json(fresh / run_axis1.MANIFEST_FILE)["runs"][-1]
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
-    ).stdout.strip()
-    assert run["git_commit"] == head
+    assert run["git_commit"] == expected_git_commit()
     assert run["train_size"] == TRAIN_SIZE
     assert run["packages"]["numpy"]
     assert run["blas"]
@@ -242,7 +242,7 @@ def test_restart_after_a_crash_skips_finished_pipelines_and_matches_an_uninterru
                 np.testing.assert_array_equal(a[member], b[member])
     manifest = read_json(resumed / run_axis1.MANIFEST_FILE)
     assert [run["status"] for run in manifest["runs"]] == ["failed", "completed"]
-    assert all(run["git_commit"] for run in manifest["runs"])
+    assert all(run["git_commit"] == expected_git_commit() for run in manifest["runs"])
     assert {pipeline_id: entry["status"] for pipeline_id, entry in manifest["pipelines"].items()} == dict.fromkeys(
         pipelines.PIPELINE_IDS, "done"
     )
