@@ -47,7 +47,7 @@ def confusion_cell_text(counts: NDArray[Any], shares: NDArray[Any]) -> list[list
 
 def draw_confusion_panel(
     ax: Axes,
-    colour_values: NDArray[Any],
+    color_values: NDArray[Any],
     cell_text: Sequence[Sequence[str]] | NDArray[Any],
     class_names: list[str],
     vmin: float,
@@ -65,14 +65,14 @@ def draw_confusion_panel(
     ----------
     ax : Axes
         Target axes.
-    colour_values : ndarray of shape (n_classes, n_classes)
-        Values mapped to colour, usually row shares.
+    color_values : ndarray of shape (n_classes, n_classes)
+        Values mapped to color, usually row shares.
     cell_text : sequence of sequence of str or ndarray
-        Text per cell, same shape as ``colour_values``.
+        Text per cell, same shape as ``color_values``.
     class_names : list of str
         Tick labels for both axes.
     vmin, vmax : float
-        Colour scale limits.
+        Color scale limits.
     colorbar_label : str
         Colorbar label.
     cmap : str, default="Blues"
@@ -87,7 +87,7 @@ def draw_confusion_panel(
         Whether the cells are square.
     """
     sns.heatmap(
-        colour_values,
+        color_values,
         annot=np.asarray(cell_text),
         fmt="",
         cmap=cmap,

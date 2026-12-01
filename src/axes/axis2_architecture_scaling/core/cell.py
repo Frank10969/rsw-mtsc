@@ -478,9 +478,6 @@ def write_raw_outputs(
     )
     manifest["model_artifact"] = artifact_name
     manifest.update(estimator_feature_identity(estimator))
-    mode = getattr(estimator, "mode", None)
-    if mode is not None:
-        manifest["mode"] = mode
     write_text_atomic(out_dir / MANIFEST_FILE, json.dumps(manifest, indent=2))
     write_metrics(out_dir, record)
 

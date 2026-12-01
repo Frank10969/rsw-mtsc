@@ -67,7 +67,7 @@ def panel_letters(axes: Sequence[Axes], suffixes: Sequence[str] | None = None) -
 
 
 def reference_handle(key: str, label: str | None = None) -> Line2D:
-    """Return the legend entry of a baseline: grey in its line style.
+    """Return the legend entry of a baseline: gray in its line style.
 
     Parameters
     ----------
@@ -89,11 +89,6 @@ def reference_handle(key: str, label: str | None = None) -> Line2D:
         linewidth=REFERENCE_WIDTH,
         label=style.REFERENCE_LABELS[key] if label is None else label,
     )
-
-
-def reference_handles() -> list[Line2D]:
-    """Return the legend entries of all baselines."""
-    return [reference_handle(key) for key in style.REFERENCE_LABELS]
 
 
 def note_handle(text: str) -> Line2D:
@@ -177,7 +172,7 @@ def row_height(n_rows: int) -> float:
 
 
 def shared_colorbar(fig: Figure, image: ScalarMappable, axes: Sequence[Axes], label: str) -> None:
-    """Draw one labelled colorbar for all ``axes``."""
+    """Draw one labeled colorbar for all ``axes``."""
     colorbar = fig.colorbar(image, ax=list(axes), fraction=COLORBAR_FRACTION, pad=COLORBAR_PAD)
     colorbar.set_label(label)
 
@@ -238,7 +233,7 @@ def heatmap_panel(
     """
     cmap = plt.get_cmap(HEATMAP_CMAP).copy()
     cmap.set_bad(MISSING_COLOR)
-    # imshow masks NaN cells itself, set_bad colours them.
+    # imshow masks NaN cells itself, set_bad colors them.
     image = ax.imshow(values, cmap=cmap, vmin=style.SHARE_VMIN, vmax=style.SHARE_VMAX, aspect="auto")
     for (i, j), text in np.ndenumerate(np.asarray(texts, dtype=object)):
         color = style.text_color(cmap(values[i, j])) if np.isfinite(values[i, j]) else "black"

@@ -10,12 +10,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from lib.columns import ALWAYS_EXCLUDED_COLUMNS, CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
-from lib.feature_extraction import catch22_cache_dir, extract_catch22, load_feature_cache, save_feature_cache
-from lib.logging_setup import get_logger
-from lib.metadata_features import is_metadata_column
-
-logger = get_logger(__name__)
+from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
+from lib.feature_extraction import catch22_cache_dir, extract_catch22, load_or_extract_features
+from lib.metadata_features import select_metadata_columns
 
 CATCH22_TRAIN_CACHE_TEMPLATE = "catch22_n{size}.npz"
 CATCH22_TEST_CACHE_FILE = "catch22_test.npz"
@@ -48,22 +45,7 @@ def get_metadata_features_for_tabpfn(
     DataFrame
         Copy of the selected metadata columns.
     """
-    exclude_columns = set(ALWAYS_EXCLUDED_COLUMNS) | {target_column}
-    exclude_keywords: list[str] = []
-
-    if config is None:
-        config = metadata_exclusions()
-    if config:
-        if "EXCLUDE_METADATA_COLUMNS" in config:
-            exclude_columns |= set(config["EXCLUDE_METADATA_COLUMNS"])
-        if "EXCLUDE_COLUMN_KEYWORDS" in config:
-            exclude_keywords = list(config["EXCLUDE_COLUMN_KEYWORDS"])
-
-    exclude_columns.update(channel_columns)
-
-    metadata_cols = [
-        column for column in df.columns if is_metadata_column(column, df, exclude_columns, exclude_keywords)
-    ]
+    metadata_cols = select_metadata_columns(df, target_column, channel_columns, config)
     df_meta = df[metadata_cols].copy()
 
     cat_cols = df_meta.select_dtypes(include=["object", "category"]).columns
@@ -112,16 +94,11 @@ def get_or_extract_catch22(
     names : list of str
         Feature names.
     """
-    cache_path = Path(cache_path)
-    if cache_path.exists():
-        features, names, _ = load_feature_cache(cache_path)
-        if len(features) == len(X):
-            logger.info("Catch22 cache hit: %s", cache_path)
-            return features, names
-        logger.warning("Catch22 cache %s: %d rows, %d cases, re-extract", cache_path, len(features), len(X))
-    features, names = extractor(X, channel_names=channel_names, progress_desc=progress_desc)
-    save_feature_cache(cache_path, features, names)
-    return features, names
+    return load_or_extract_features(
+        cache_path,
+        len(X),
+        lambda: extractor(X, channel_names=channel_names, progress_desc=progress_desc),
+    )
 
 
 def combine_features(catch22: NDArray[Any], catch22_names: list[str], meta_rows: pd.DataFrame) -> pd.DataFrame:

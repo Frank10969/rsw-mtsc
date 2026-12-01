@@ -55,7 +55,7 @@ CONFUSION_TICK_PT = 6.0
 CONFUSION_AXIS_PT = CONFUSION_TICK_PT + 0.5
 CONFUSION_TITLE_PT = 7.5
 
-# The train bar keeps the level colour, pale and hatched, so both sides stay apart in greyscale.
+# The train bar keeps the level color, pale and hatched, so both sides stay apart in grayscale.
 GAP_FIGURE_HEIGHT_IN = 3.1
 GAP_BAR_WIDTH = 0.34
 GAP_TRAIN_HATCH = "///"
@@ -153,7 +153,7 @@ def figure_metric_comparison(data: pd.DataFrame) -> Figure:
 
 
 def figure_confusion_matrices(data: pd.DataFrame) -> Figure:
-    """Draw the row-normalised confusion matrix of each level with one colorbar.
+    """Draw the row-normalized confusion matrix of each level with one colorbar.
 
     Parameters
     ----------
@@ -433,7 +433,7 @@ def figure_context_ladder(data: pd.DataFrame) -> Figure:
             curve = data[data["level"] == level].sort_values("n_train_rows")
             color = style.LEVEL_COLORS[level]
             ax.fill_between(curve["n_train_rows"], curve["low"], curve["high"], color=color, alpha=SPREAD_ALPHA)
-            # One polyline through neighbouring rungs; a ladder with a missing rung would need segments.
+            # One polyline through neighboring rungs; a ladder with a missing rung would need segments.
             ax.plot(curve["n_train_rows"], curve["mean"], color=color)
             ax.plot(
                 curve["n_train_rows"],

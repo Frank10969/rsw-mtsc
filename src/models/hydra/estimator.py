@@ -45,7 +45,7 @@ class HydraEstimator(BaseTSCEstimator):
         n_groups: int | None = None,
         random_state: int = RANDOM_STATE,
         n_jobs: int = 1,
-        class_weight: str | dict[str, float] | None = None,
+        class_weight: str | None = None,
     ) -> None:
         self.n_kernels = n_kernels
         self.n_groups = n_groups
@@ -70,10 +70,12 @@ class HydraEstimator(BaseTSCEstimator):
             class_weight=self.class_weight,
         ).fit(np.asarray(X), np.asarray(y))
 
-    def predict(self, X: np.ndarray) -> np.ndarray:
+    def predict(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return predicted labels of shape (n_samples,)."""
         return self.classifier_.predict(np.asarray(X))
 
-    def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        """Return softmax-normalised ridge scores of shape (n_samples, n_classes)."""
-        return scores_to_proba(self.classifier_, np.asarray(X))
+    def predict_proba(self, X: NDArray[Any]) -> NDArray[Any]:
+        """Return softmax-normalized ridge scores of shape (n_samples, n_classes)."""
+        proba = scores_to_proba(self.classifier_, np.asarray(X))
+        assert proba is not None
+        return proba

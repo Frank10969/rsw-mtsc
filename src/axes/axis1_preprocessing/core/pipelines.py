@@ -245,7 +245,7 @@ def compute_factorial_effects(results: list[dict[str, Any]], metric: str = "test
     results : list of dict
         One record per pipeline, as read by ``collect_pipeline_stats``. All eight cells must be present.
     metric : str, default="test_f1_macro"
-        Metric key to analyse.
+        Metric key to analyze.
 
     Returns
     -------

@@ -1,6 +1,9 @@
 """Parquet loading with optional chunking, filters and memory downcasting."""
 
+import operator
 import os
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -9,6 +12,15 @@ import pyarrow.parquet as pq
 from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
+
+FILTER_OPERATORS: dict[str, Callable[[Any, Any], Any]] = {
+    "==": operator.eq,
+    "!=": operator.ne,
+    ">": operator.gt,
+    "<": operator.lt,
+    ">=": operator.ge,
+    "<=": operator.le,
+}
 
 
 def load_parquet_data(
@@ -61,7 +73,7 @@ def load_parquet_data(
     if ext not in (".parquet", ".pq"):
         raise ValueError(f"Expected a parquet file, got: {ext}")
 
-    logger.info(f"Loading parquet data from: {parquet_path}")
+    logger.info("Loading parquet data from: %s", parquet_path)
 
     if use_chunked:
         df = load_parquet_chunked(parquet_path, columns, chunk_size, filters)
@@ -69,7 +81,7 @@ def load_parquet_data(
         df = pd.read_parquet(parquet_path, columns=columns, filters=filters, engine="pyarrow")
 
     initial_rows = len(df)
-    logger.info(f"Loaded {initial_rows:,} samples with {df.shape[1]} columns from parquet")
+    logger.info("Loaded %d samples with %d columns from parquet", initial_rows, df.shape[1])
 
     if timeseries_columns:
         for ts_col in timeseries_columns:
@@ -79,14 +91,14 @@ def load_parquet_data(
                 df = df[mask]
                 rows_removed = rows_before - len(df)
                 if rows_removed > 0:
-                    logger.info(f"Removed {rows_removed:,} rows with NaN in '{ts_col}' time series")
+                    logger.info("Removed %d rows with NaN in '%s' time series", rows_removed, ts_col)
 
     if drop_na:
         rows_before = len(df)
         df = df.dropna(axis=0, how="any")
         rows_removed = rows_before - len(df)
         if rows_removed > 0:
-            logger.info(f"Removed {rows_removed:,} rows with NaN values (dropna)")
+            logger.info("Removed %d rows with NaN values (dropna)", rows_removed)
 
     if optimize_memory:
         df = optimize_dataframe_memory(df)
@@ -95,9 +107,11 @@ def load_parquet_data(
     total_removed = initial_rows - final_rows
     if total_removed > 0:
         logger.info(
-            f"Total rows removed during cleaning: {total_removed:,} ({total_removed / initial_rows * 100:.1f}%)"
+            "Total rows removed during cleaning: %d (%.1f%%)",
+            total_removed,
+            total_removed / initial_rows * 100,
         )
-    logger.info(f"Final dataset: {final_rows:,} samples with {df.shape[1]} columns")
+    logger.info("Final dataset: %d samples with %d columns", final_rows, df.shape[1])
 
     if "timestamp" in df.columns:
         df = df.sort_values("timestamp").reset_index(drop=True)
@@ -118,7 +132,7 @@ def load_parquet_chunked(
     chunks = []
 
     total_rows = parquet_file.metadata.num_rows
-    logger.info(f"Loading {total_rows:,} rows in chunks of {chunk_size:,}")
+    logger.info("Loading %d rows in chunks of %d", total_rows, chunk_size)
 
     for batch in parquet_file.iter_batches(batch_size=chunk_size, columns=columns):
         chunk_df = batch.to_pandas()
@@ -126,22 +140,13 @@ def load_parquet_chunked(
         if filters:
             for column, op, val in filters:
                 if column in chunk_df.columns:
-                    if op == "==":
-                        chunk_df = chunk_df[chunk_df[column] == val]
-                    elif op == "!=":
-                        chunk_df = chunk_df[chunk_df[column] != val]
-                    elif op == ">":
-                        chunk_df = chunk_df[chunk_df[column] > val]
-                    elif op == "<":
-                        chunk_df = chunk_df[chunk_df[column] < val]
-                    elif op == ">=":
-                        chunk_df = chunk_df[chunk_df[column] >= val]
-                    elif op == "<=":
-                        chunk_df = chunk_df[chunk_df[column] <= val]
+                    op_fn = FILTER_OPERATORS.get(op)
+                    if op_fn is not None:
+                        chunk_df = chunk_df[op_fn(chunk_df[column], val)]
 
         if len(chunk_df) > 0:
             chunks.append(chunk_df)
-        logger.info(f"Processed chunk: {len(chunk_df):,} rows after filtering")
+        logger.info("Processed chunk: %d rows after filtering", len(chunk_df))
 
     if not chunks:
         return pd.DataFrame()

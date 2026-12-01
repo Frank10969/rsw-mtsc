@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
-import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 from lib.constants import DEFECT_CLASS_COLUMN
 from lib.data_loading import get_channel_columns
@@ -22,13 +22,13 @@ class KnownTensorViews:
     """
 
     def __init__(self) -> None:
-        self.entries: list[tuple[Any, np.ndarray]] = []
+        self.entries: list[tuple[Any, NDArray[Any]]] = []
 
-    def register(self, view: pd.DataFrame, tensor: np.ndarray) -> None:
+    def register(self, view: pd.DataFrame, tensor: NDArray[Any]) -> None:
         """Store the tensor computed for this DataFrame object."""
         self.entries.append((view, tensor))
 
-    def get(self, view: pd.DataFrame) -> np.ndarray | None:
+    def get(self, view: pd.DataFrame) -> NDArray[Any] | None:
         """Return the tensor registered for this exact object, or None."""
         for known_view, tensor in self.entries:
             if view is known_view:
@@ -50,7 +50,7 @@ class ChannelViewEstimator:
     channel_columns : list of str, default=None
         Channel columns to stack. None means the channel columns detected in ``fit``.
     norm_type : str, default=None
-        Per-series normalisation passed to ``convert_to_3d_array``. None leaves series unchanged.
+        Per-series normalization passed to ``convert_to_3d_array``. None leaves series unchanged.
     known_tensors : KnownTensorViews, default=None
         Precomputed tensors to reuse instead of converting the DataFrame again.
 
@@ -62,34 +62,34 @@ class ChannelViewEstimator:
 
     def __init__(
         self,
-        inner,
+        inner: Any,
         channel_columns: list[str] | None = None,
         norm_type: str | None = None,
         known_tensors: KnownTensorViews | None = None,
-    ):
+    ) -> None:
         self.inner = inner
         self.channel_columns = channel_columns
         self.norm_type = norm_type
         self.known_tensors = known_tensors
 
-    def as_tensor(self, X: pd.DataFrame) -> np.ndarray:
+    def as_tensor(self, X: pd.DataFrame) -> NDArray[Any]:
         """Return the channel tensor of X, reusing a cached tensor if allowed."""
-        # The cache holds unnormalised tensors, so it only serves norm_type=None.
+        # The cache holds unnormalized tensors, so it only serves norm_type=None.
         if self.known_tensors is not None and self.norm_type is None:
             known = self.known_tensors.get(X)
             if known is not None:
                 return known
         return convert_to_3d_array(X, self.channel_columns_, norm_type=self.norm_type)
 
-    def fit(self, X: pd.DataFrame, y: np.ndarray) -> ChannelViewEstimator:
+    def fit(self, X: pd.DataFrame, y: NDArray[Any]) -> ChannelViewEstimator:
         """Resolve the channel columns and fit the inner estimator on the tensor."""
         self.channel_columns_ = self.channel_columns or get_channel_columns(X)
         self.inner.fit(self.as_tensor(X), y)
         return self
 
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
+    def predict(self, X: pd.DataFrame) -> NDArray[Any]:
         """Return the inner estimator's labels for the channel tensor of X."""
-        return self.inner.predict(self.as_tensor(X))
+        return cast("NDArray[Any]", self.inner.predict(self.as_tensor(X)))
 
 
 class MetadataViewEstimator:
@@ -116,25 +116,25 @@ class MetadataViewEstimator:
 
     def __init__(
         self,
-        inner,
+        inner: Any,
         target_column: str = DEFECT_CLASS_COLUMN,
         channel_columns: list[str] | None = None,
-        config: dict | None = None,
+        config: dict[str, Any] | None = None,
         native_category_columns: list[str] | None = None,
-    ):
+    ) -> None:
         self.inner = inner
         self.target_column = target_column
         self.channel_columns = channel_columns
         self.config = config
         self.native_category_columns = native_category_columns
 
-    def as_matrix(self, df_meta: pd.DataFrame):
+    def as_matrix(self, df_meta: pd.DataFrame) -> pd.DataFrame | NDArray[Any]:
         """Return an ndarray unless category columns require the DataFrame."""
         if df_meta.select_dtypes(include=["category"]).columns.empty:
             return df_meta.to_numpy()
         return df_meta
 
-    def fit(self, X: pd.DataFrame, y: np.ndarray) -> MetadataViewEstimator:
+    def fit(self, X: pd.DataFrame, y: NDArray[Any]) -> MetadataViewEstimator:
         """Derive metadata features from X and fit the inner estimator on them."""
         channel_columns = self.channel_columns or get_channel_columns(X)
         df_meta, fit_state = fit_metadata_features(
@@ -144,7 +144,7 @@ class MetadataViewEstimator:
         self.inner.fit(self.as_matrix(df_meta), y)
         return self
 
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
+    def predict(self, X: pd.DataFrame) -> NDArray[Any]:
         """Return the inner estimator's labels for the metadata features of X."""
         df_meta = transform_metadata_features(X, self.fit_state_)
-        return self.inner.predict(self.as_matrix(df_meta))
+        return cast("NDArray[Any]", self.inner.predict(self.as_matrix(df_meta)))

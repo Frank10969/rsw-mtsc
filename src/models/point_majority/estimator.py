@@ -55,7 +55,7 @@ class PointLookupBaseline:
         return self
 
     def proba_for_points(self, points: NDArray[Any]) -> NDArray[Any]:
-        """Return normalised class counts of shape (n_points, n_classes).
+        """Return normalized class counts of shape (n_points, n_classes).
 
         Points not seen in ``fit`` receive ``fallback_``.
         """

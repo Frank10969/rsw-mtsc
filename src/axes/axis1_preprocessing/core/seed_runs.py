@@ -21,7 +21,7 @@ from axes.axis1_preprocessing.core.pipelines import (
     transform_train_test,
 )
 from axes.system_info import package_versions
-from lib.io import serialize, write_text_atomic
+from lib.io import read_json, serialize, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.proba import chunked
 from lib.runlog import log_rss, malloc_trim
@@ -249,11 +249,6 @@ def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarra
         tmp.unlink(missing_ok=True)
 
 
-def read_json(path: Path) -> Any:
-    """Read a UTF-8 JSON file."""
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def environment() -> dict[str, Any]:
     """Return the Python version, package versions and BLAS thread pools."""
     from threadpoolctl import threadpool_info
@@ -281,7 +276,8 @@ class Manifest:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.data: dict[str, Any] = read_json(path) if path.exists() else {"runs": [], "pipelines": {}}
+        data = read_json(path, default={"runs": [], "pipelines": {}})
+        self.data: dict[str, Any] = data if data is not None else {"runs": [], "pipelines": {}}
 
     def save(self) -> None:
         """Write the manifest atomically."""
@@ -329,14 +325,17 @@ def pipeline_done(pipeline_dir: Path) -> bool:
     """Return True if predictions and complete seed metrics of every seed are stored."""
     if not (pipeline_dir / PREDICTIONS_FILE).exists() or not (pipeline_dir / METRICS_FILE).exists():
         return False
-    per_seed = read_json(pipeline_dir / METRICS_FILE)["per_seed"]
+    metrics = read_json(pipeline_dir / METRICS_FILE)
+    if not isinstance(metrics, dict) or "per_seed" not in metrics:
+        return False
+    per_seed = metrics["per_seed"]
     required = (*SEED_METRIC_KEYS, *MATRIX_KEYS)
     return all(key in entry for entry in per_seed for key in required)
 
 
 def write_factorial_effects(run_dir: Path) -> None:
     """Write one factorial-effects file per primary metric."""
-    records = [read_json(run_dir / pipeline_id / METRICS_FILE) for pipeline_id in PIPELINE_IDS]
+    records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
     for metric, filename in EFFECT_FILES.items():
         write_json_atomic(run_dir / filename, compute_factorial_effects(records, metric=metric))
     logger.info("Wrote factorial effects for %s", list(EFFECT_FILES))

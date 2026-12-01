@@ -29,7 +29,6 @@ from axes.axis1_preprocessing.core.seed_runs import (
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
-    read_json,
     seed_record,
     write_factorial_effects,
     write_json_atomic,
@@ -39,7 +38,7 @@ from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pip
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import serialize
+from lib.io import read_json, serialize
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (
@@ -182,16 +181,13 @@ def run_pipeline(
     try:
         for seed in seeds:
             seed_start = time.perf_counter()
-            # Training on the transformed train split
             estimator = estimator_factory(seed)
             estimator.fit(X_train_t, y_train)
             fit_s = time.perf_counter() - seed_start
-            # Prediction on both splits
             pred_train = predict_chunked(estimator, X_train_t)
             pred_test = predict_chunked(estimator, X_test_t)
             proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
             del estimator
-            # Scoring of this seed
             per_seed.append(
                 pipeline_metrics(
                     pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
@@ -229,7 +225,6 @@ def run_pipeline(
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
 
-    # Saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
     class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
@@ -243,7 +238,7 @@ def run_pipeline(
 
 def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> None:
     """Write the cross-pipeline figures and the run-level result files."""
-    records = [read_json(run_dir / pipeline_id / METRICS_FILE) for pipeline_id in PIPELINE_IDS]
+    records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
@@ -302,7 +297,8 @@ def pipeline_resumable(pipeline_dir: Path, seeds: list[int]) -> bool:
     """
     if not pipeline_done(pipeline_dir):
         return False
-    return read_json(pipeline_dir / METRICS_FILE)["seeds"] == seeds
+    metrics = read_json(pipeline_dir / METRICS_FILE)
+    return metrics is not None and metrics.get("seeds") == seeds
 
 
 def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
@@ -315,7 +311,8 @@ def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
         manifest or come from other seeds.
     """
     manifest_path = run_dir / MANIFEST_FILE
-    earlier = read_json(manifest_path)["runs"] if manifest_path.exists() else []
+    manifest_data = read_json(manifest_path, default={}) if manifest_path.exists() else {}
+    earlier = manifest_data.get("runs", []) if isinstance(manifest_data, dict) else []
     if any(entry["train_size"] != train_size for entry in earlier):
         raise FileExistsError(f"{run_dir} belongs to a run with another train size")
     taken = [pipeline_id for pipeline_id in PIPELINE_IDS if (run_dir / pipeline_id / METRICS_FILE).exists()]

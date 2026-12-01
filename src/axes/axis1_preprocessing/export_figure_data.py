@@ -11,9 +11,10 @@ import pandas as pd
 
 from axes.axis1_preprocessing.core.pipelines import PIPELINE_LEVELS
 from axes.axis1_preprocessing.core.point_reference import OUTPUT_FILE as POINT_REFERENCE_FILE
-from axes.axis1_preprocessing.core.seed_runs import MATRIX_KEYS, SUMMARY_FILE, read_json
+from axes.axis1_preprocessing.core.seed_runs import MATRIX_KEYS, SUMMARY_FILE
 from axes.axis1_preprocessing.plots import result_figures as rf
 from axes.axis1_preprocessing.run_figures import DATA_DIR
+from lib.io import read_json
 from lib.logging_setup import configure_root
 from lib.visualization.confusion import confusion_row_shares
 from lib.visualization.layout import write_table
@@ -110,6 +111,10 @@ def export_figure_data(run_dir: Path, out_dir: Path) -> list[Path]:
     """
     summary = read_json(run_dir / SUMMARY_FILE)
     reference = read_json(run_dir / POINT_REFERENCE_FILE)
+    if summary is None:
+        raise ValueError(f"Missing or unreadable {SUMMARY_FILE} in {run_dir}")
+    if reference is None:
+        raise ValueError(f"Missing or unreadable {POINT_REFERENCE_FILE} in {run_dir}")
     if reference["n_test"] != summary["n_test"]:
         raise ValueError(f"Point baseline n_test={reference['n_test']} differs from run n_test={summary['n_test']}")
     primary = cell_table(summary, TEST_KEY)

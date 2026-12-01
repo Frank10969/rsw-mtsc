@@ -1,4 +1,4 @@
-"""Pool size, class and thickness statistics and level impurities."""
+"""Pool size, class and thickness statistics."""
 
 from pathlib import Path
 
@@ -9,9 +9,6 @@ from lib.splits.axis3.layout import (
     CRITICAL_ERROR_LABEL,
     DEFECT_GROUP_COL,
     FOUR_CLASSES,
-    LEVEL_DHI,
-    LEVEL_DLO,
-    LEVEL_DM,
     POINT_COLUMN,
     THICKNESS_BIN_COL,
     THICKNESS_COL,
@@ -69,30 +66,3 @@ def build_report_from_frame(df: pd.DataFrame, thickness_bin_col: str) -> pd.Data
             sub = pools.get((material, tbin), empty_pool)
             rows.append({"material_group": material, "thickness_bin": tbin, **pool_stats(sub)})
     return pd.DataFrame(rows)
-
-
-def gini_simpson(counts: list[int]) -> float:
-    """Return the Gini-Simpson index ``1 - sum(p**2)`` of counts, or 0 if empty."""
-    total = float(sum(counts))
-    if total <= 0:
-        return 0.0
-    return 1.0 - sum((count / total) ** 2 for count in counts)
-
-
-def level_impurities(report: pd.DataFrame) -> dict[str, float]:
-    """Return the Gini-Simpson impurity of pool sizes per level.
-
-    D-HI uses all pools, D-M the row-weighted mean over material groups, and
-    D-LO is 0.
-    """
-    total = float(report["rows"].sum())
-    dm_impurity = 0.0
-    for _, pool_rows in report.groupby(MATERIAL_GROUP_COL, observed=True)["rows"]:
-        n_material = float(pool_rows.sum())
-        if n_material and total:
-            dm_impurity += n_material / total * gini_simpson(pool_rows.tolist())
-    return {
-        LEVEL_DHI: gini_simpson(report["rows"].tolist()),
-        LEVEL_DM: dm_impurity,
-        LEVEL_DLO: 0.0,
-    }

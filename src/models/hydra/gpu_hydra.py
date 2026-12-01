@@ -55,6 +55,7 @@ def hydra_forward_on_device(
 
         for diff_index in range(hydra.divisor):
             source = X_batch if diff_index == 0 else diff_x
+            assert source is not None
             if n_channels > 1:
                 conv_in = source[:, channel_idx[dilation_index][diff_index]].sum(2)
                 conv_out = F.conv1d(
@@ -146,7 +147,9 @@ class HydraFeatureTransform:
         self.num_features = hydra.num_dilations * hydra.divisor * hydra.h * hydra.k * self.COUNTS_PER_GROUP
 
     @classmethod
-    def fitted_on(cls, X: NDArray[Any], n_kernels: int | None, n_groups: int | None, random_state: int, n_jobs: int):
+    def fitted_on(
+        cls, X: NDArray[Any], n_kernels: int | None, n_groups: int | None, random_state: int, n_jobs: int
+    ) -> HydraFeatureTransform:
         """Fit a device Hydra transform on X and wrap it.
 
         Parameters
@@ -248,11 +251,11 @@ class HydraClassifierMonster:
 
     def decision_function(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return ridge scores of shape (n_samples, n_classes)."""
-        return cast("NDArray[Any]", self.head_.decision_function(X))
+        return self.head_.decision_function(X)
 
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return predicted labels of shape (n_samples,)."""
-        return cast("NDArray[Any]", self.head_.predict(X))
+        return self.head_.predict(X)
 
 
 __all__ = [

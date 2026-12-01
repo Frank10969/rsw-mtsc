@@ -73,7 +73,7 @@ def binarize(y_index: NDArray[Any], n_classes: int, device: Any) -> Any:
 
 
 class StreamingScaler:
-    """Column centre and spread of torch tensors, fitted at once or per block.
+    """Column center and spread of torch tensors, fitted at once or per block.
 
     Parameters
     ----------
@@ -147,7 +147,7 @@ class StreamingScaler:
         self.count_ = int(x_all.shape[0])
 
     def scale(self, x_block: Any) -> Any:
-        """Centre the block and, if ``with_std``, divide by the spread."""
+        """Center the block and, if ``with_std``, divide by the spread."""
         if not self.with_std:
             return x_block - self.mean_
         return (x_block - self.mean_) / (self.std_ + self.eps)
@@ -182,7 +182,7 @@ class MonsterRidgeClassifier:
     alpha_ : float
         Selected penalty.
     B : Tensor of shape (num_features, n_classes)
-        Ridge coefficients on standardised features.
+        Ridge coefficients on standardized features.
     B0 : Tensor of shape (n_classes,)
         Intercept, the mean of the one-vs-rest targets.
     x_scaler_, y_scaler_ : StreamingScaler
@@ -402,7 +402,7 @@ class MonsterRidgeClassifier:
             cursor = stop
             del block, weighted_block_t, y_block
 
-        # Centre and standardise the raw moments with the streamed scaler statistics.
+        # Center and standardize the raw moments with the streamed scaler statistics.
         mean_x = self.x_scaler_.mean_
         std_x = self.x_scaler_.std_ + self.x_scaler_.eps
         self.B0 = self.y_scaler_.mean_

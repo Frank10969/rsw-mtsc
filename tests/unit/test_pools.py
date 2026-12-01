@@ -17,8 +17,6 @@ from lib.splits.axis3.layout import (
     DEFECT_GROUP_COL,
     GLOBAL_CUT,
     LEVEL_DHI,
-    LEVEL_DLO,
-    LEVEL_DM,
     LOCAL_CUT,
     N_THICKNESS_BINS,
     POINT_COLUMN,
@@ -50,7 +48,7 @@ from lib.splits.axis3.pool_splits import (
     union_manifest,
     write_manifests,
 )
-from lib.splits.axis3.pool_stats import build_report_from_frame, level_impurities
+from lib.splits.axis3.pool_stats import build_report_from_frame
 from lib.splits.sample_identity import MATERIAL_GROUP_COL, MATERIAL_GROUPS
 
 
@@ -452,23 +450,6 @@ def test_write_manifests_creates_a_train_and_a_test_file_per_level(tmp_path, mon
     reread = pd.read_parquet(tmp_path / GLOBAL_CUT / SPLITS_KIND / "manifest_dhi_test.parquet")
     assert set(reread[SPLIT_COL]) == {TEST_LABEL}
     assert list(reread.columns) == MANIFEST_COLS
-
-
-def test_level_impurities_drop_from_root_to_zero_at_dlo():
-    report = pd.DataFrame(
-        [
-            {MATERIAL_GROUP_COL: material, THICKNESS_BIN_COL: tbin, "rows": 100}
-            for material in MATERIAL_GROUPS
-            for tbin in THICKNESS_LABELS
-        ]
-    )
-
-    impurities = level_impurities(report)
-
-    n_pools = len(MATERIAL_GROUPS) * len(THICKNESS_LABELS)
-    assert impurities[LEVEL_DHI] == pytest.approx(1 - n_pools * (1 / n_pools) ** 2)
-    assert impurities[LEVEL_DM] == pytest.approx(1 - len(THICKNESS_LABELS) * (1 / len(THICKNESS_LABELS)) ** 2)
-    assert impurities[LEVEL_DLO] == 0.0
 
 
 def test_reconcile_row_count_detects_mismatch():

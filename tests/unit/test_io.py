@@ -1,9 +1,10 @@
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
 
-from lib.io import save_metrics_json, serialize, write_metrics
+from lib.io import read_json, save_metrics_json, serialize, write_metrics
 
 
 def test_serialize_passes_through_plain_python() -> None:
@@ -65,3 +66,19 @@ def test_write_metrics_writes_indented_json_to_metrics_json(tmp_path: Path) -> N
     written = (tmp_path / "cell" / "metrics.json").read_text(encoding="utf-8")
     assert written == '{\n  "test_f1_macro": 0.5,\n  "seed": 42\n}'
     assert list((tmp_path / "cell").glob("*.tmp")) == []
+
+
+def test_read_json_returns_parsed_dict_or_default_when_missing_or_invalid(tmp_path: Path, caplog) -> None:
+    valid = tmp_path / "ok.json"
+    valid.write_text('{"a": 1, "b": "two"}', encoding="utf-8")
+    assert read_json(valid) == {"a": 1, "b": "two"}
+
+    missing = tmp_path / "missing.json"
+    assert read_json(missing) is None
+    assert read_json(missing, default={"fallback": True}) == {"fallback": True}
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not valid json", encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert read_json(broken, default={}) == {}
+    assert "unreadable JSON" in caplog.text

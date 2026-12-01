@@ -13,6 +13,7 @@ from axes.axis2_architecture_scaling.core.summary_table import (
     build_metric_table,
     build_summary,
     discover_cell_records,
+    load_cells_metrics,
 )
 from axes.axis2_architecture_scaling.plots.figures import write_aggregate_plots
 from lib.io import save_metrics_json
@@ -50,11 +51,12 @@ def summarize(run_dir: str | Path, figure_note: str = "") -> dict:
     if not records:
         raise ValueError(f"{RUN_STATUS_FILE} missing or empty: {root}")
 
-    table = build_metric_table(records, root)
+    metrics_by_cell = load_cells_metrics(records, root)
+    table = build_metric_table(records, root, metrics_by_cell=metrics_by_cell)
     summary = build_summary(table)
 
     table.to_csv(root / SUMMARY_CSV_FILE, index=False)
-    build_long_table(table, root).to_csv(root / SUMMARY_LONG_CSV_FILE, index=False)
+    build_long_table(table, root, metrics_by_cell=metrics_by_cell).to_csv(root / SUMMARY_LONG_CSV_FILE, index=False)
     save_metrics_json(summary, root, SUMMARY_JSON_FILE)
 
     write_aggregate_plots(table, root, figure_note=figure_note)
@@ -66,7 +68,7 @@ def summarize(run_dir: str | Path, figure_note: str = "") -> dict:
 def main(argv: list[str] | None = None) -> None:
     """Summarize an axis 2 run from the command line."""
     matplotlib.use("Agg")
-    parser = argparse.ArgumentParser(description="Axis 2 summarize: aggregate cell artefacts into summary + plots.")
+    parser = argparse.ArgumentParser(description="Axis 2 summarize: aggregate cell artifacts into summary + plots.")
     parser.add_argument("--run-dir", default=None, help="Axis 2 run folder (default <RESULTS_DIR>/axes/axis2/pooled).")
     parser.add_argument("--figure-note", default="", help="Provenance line stamped into every figure.")
     args = parser.parse_args(argv)

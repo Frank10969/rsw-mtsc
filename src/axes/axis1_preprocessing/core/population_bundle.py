@@ -117,7 +117,7 @@ def load_pooled_population(
     gc.collect()
     malloc_trim()
     meta_frame = frame.reset_index(drop=True)
-    log_rss("after X materialised, channels popped, malloc_trim")
+    log_rss("after X materialized, channels popped, malloc_trim")
 
     encoder = LabelEncoder()
     y = encoder.fit_transform(y_raw)
@@ -134,35 +134,6 @@ def load_pooled_population(
     return X, y, point, encoder.classes_, POOLED_DATASET, memmap_path, meta_frame
 
 
-def merge_axis1_axis2_population(
-    dataset_config: dict[str, Any],
-    memmap_dir: Path | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str, Path, pd.DataFrame]:
-    """Load the population named in a dataset config.
-
-    Parameters
-    ----------
-    dataset_config : dict
-        Config with key ``"name"``. Only ``POOLED_DATASET`` is supported.
-    memmap_dir : Path, default=None
-        Directory of the memmap file. None uses ``spill_root()``.
-
-    Returns
-    -------
-    population : tuple
-        See ``load_pooled_population``.
-
-    Raises
-    ------
-    ValueError
-        If the config names another dataset.
-    """
-    name = dataset_config.get("name")
-    if name != POOLED_DATASET:
-        raise ValueError(f"Unknown dataset {name!r}; only {POOLED_DATASET!r} is supported")
-    return load_pooled_population(memmap_dir=memmap_dir)
-
-
 def get_or_create_split_bundle(
     dataset_config: dict[str, Any],
     split_dir: Path,
@@ -175,7 +146,7 @@ def get_or_create_split_bundle(
     Parameters
     ----------
     dataset_config : dict
-        Config with key ``"name"``, see ``merge_axis1_axis2_population``.
+        Config with key ``"name"``. Only ``POOLED_DATASET`` is supported.
     split_dir : Path
         Cache directory of the split bundle.
     seed : int
@@ -185,6 +156,11 @@ def get_or_create_split_bundle(
     -------
     bundle : SplitBundle
         Train and test tensors, labels, point ids, indices and metadata.
+
+    Raises
+    ------
+    ValueError
+        If ``dataset_config`` names an unsupported dataset.
     """
     if (split_dir / SPLIT_META_FILE).exists():
         cached_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
@@ -199,11 +175,13 @@ def get_or_create_split_bundle(
 
     import gc
 
+    dataset_name = dataset_config.get("name")
+    if dataset_name != POOLED_DATASET:
+        raise ValueError(f"Unknown dataset {dataset_name!r}; only {POOLED_DATASET!r} is supported")
+
     split_dir.mkdir(parents=True, exist_ok=True)
-    X, y, point, classes_raw, name, memmap_path, meta_frame = merge_axis1_axis2_population(
-        dataset_config, memmap_dir=split_dir
-    )
-    log_rss("after merge_axis1_axis2_population")
+    X, y, point, classes_raw, name, memmap_path, meta_frame = load_pooled_population(memmap_dir=split_dir)
+    log_rss("after load_pooled_population")
 
     train_index, test_index, meta = make_frozen_split_point_aware(y, point, test_size=TEST_SIZE, random_state=seed)
     logger.info(
@@ -213,9 +191,9 @@ def get_or_create_split_bundle(
         meta["n_orphan_test_points"],
     )
     X_train = np.asarray(X[train_index])
-    log_rss("after materialise X_train")
+    log_rss("after materialize X_train")
     X_test = np.asarray(X[test_index])
-    log_rss("after materialise X_test")
+    log_rss("after materialize X_test")
     # Release the full tensor and its memmap file before the bundle is saved.
     del X
     gc.collect()

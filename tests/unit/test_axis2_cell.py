@@ -479,8 +479,6 @@ def test_cell_threads_context_into_context_aware_estimator_factory(tmp_path):
 
 
 class StubEstimatorWithPersistHook(StubEstimator):
-    mode = "icl"
-
     def persist_cell_model(self, out_dir):
         (out_dir / "context.npz").write_bytes(b"")
         return "context.npz"
@@ -505,7 +503,7 @@ def test_persist_hook_estimator_skips_joblib_and_records_manifest_fields(tmp_pat
     assert (out_dir / "context.npz").exists()
     manifest = json.loads((out_dir / MANIFEST_FILE).read_text(encoding="utf-8"))
     assert manifest["model_artifact"] == "context.npz"
-    assert manifest["mode"] == "icl"
+    assert "mode" not in manifest
 
 
 class CalibratableStub(ClassifierMixin, BaseEstimator):

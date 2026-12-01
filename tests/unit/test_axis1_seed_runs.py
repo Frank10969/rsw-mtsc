@@ -10,8 +10,7 @@ from sklearn.metrics import balanced_accuracy_score, f1_score, matthews_corrcoef
 
 from axes.axis1_preprocessing import run_axis1
 from axes.axis1_preprocessing.core import pipelines, seed_runs
-from axes.axis1_preprocessing.core.seed_runs import read_json
-from lib.io import save_metrics_json
+from lib.io import read_json, save_metrics_json
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE, save_subsample_npz
 from tests.unit.axis1_fakes import CLASS_NAMES, make_split, small_estimator
@@ -147,3 +146,10 @@ def test_primary_metric_computes_known_metrics_and_rejects_unknown() -> None:
     assert seed_runs.primary_metric("mcc", y_true, y_pred) == pytest.approx(12 / (528**0.5))
     with pytest.raises(ValueError, match="unknown_metric"):
         seed_runs.primary_metric("unknown_metric", y_true, y_pred)
+
+
+def test_get_or_create_split_bundle_rejects_unknown_dataset(tmp_path: Path) -> None:
+    from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle
+
+    with pytest.raises(ValueError, match="only 'pooled' is supported"):
+        get_or_create_split_bundle({"name": "other"}, tmp_path / "split", seed=42)

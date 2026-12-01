@@ -57,7 +57,8 @@ def test_panels_render_and_save_png(tmp_path) -> None:
             [["(0.10)", ""], ["", ""]],
         )
         layout.shared_colorbar(fig, image, [axes[2]], "Recall")
-        layout.bottom_legend(fig, [*layout.reference_handles(), layout.note_handle("* note")], ncol=3)
+        handles = [layout.reference_handle(key) for key in style.REFERENCE_LABELS]
+        layout.bottom_legend(fig, [*handles, layout.note_handle("* note")], ncol=3)
         layout.footnote_below(fig, axes, [layout.note_handle("footnote")])
         assert plt.rcParams["font.size"] == style.BASE_FONT_PT
     assert [ax.texts[0].get_text() for ax in axes] == ["(a)", "(b)", "(c)"]

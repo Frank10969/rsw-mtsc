@@ -1,4 +1,4 @@
-"""Style constants, colours and number formats of the result figures."""
+"""Style constants, colors and number formats of the result figures."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ DOUBLE_COLUMN_WIDTH_IN = 7.0
 BASE_FONT_PT = 8
 LABEL_PT = BASE_FONT_PT - 1.5
 
-# Okabe-Ito palette (Okabe and Ito, 2008), distinguishable under the common colour vision deficiencies.
+# Okabe-Ito palette (Okabe and Ito, 2008), distinguishable under the common color vision deficiencies.
 OKABE_ITO_ORANGE = "#E69F00"
 OKABE_ITO_SKY_BLUE = "#56B4E9"
 OKABE_ITO_GREEN = "#009E73"
@@ -74,10 +74,10 @@ ARCHITECTURE_NAMES = {
     "hybrid": "Hybrid-Ensemble",
 }
 
-# Colour range of shares and recalls.
+# Color range of shares and recalls.
 SHARE_VMIN = 0.0
 SHARE_VMAX = 1.0
-# Horizontal centre in axes or figure fraction.
+# Horizontal center in axes or figure fraction.
 CENTER = 0.5
 
 VALUE_LABEL_DECIMALS = 4
@@ -111,7 +111,7 @@ RC_PARAMS: dict[Any, Any] = {
     "svg.fonttype": "none",
 }
 
-# Relative luminance after WCAG 2.2. At 0.179 black and white text have equal contrast on the cell colour.
+# Relative luminance after WCAG 2.2. At 0.179 black and white text have equal contrast on the cell color.
 LUMINANCE_WEIGHTS = (0.2126, 0.7152, 0.0722)
 LUMINANCE_FLIP = 0.179
 SRGB_KNEE = 0.03928
@@ -150,7 +150,7 @@ def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: 
     ax : Axes
         Axes holding the bars.
     positions : list of float
-        Bar centres on the x axis.
+        Bar centers on the x axis.
     values : list of float
         Bar heights, one per position.
     decimals : int, default=VALUE_LABEL_DECIMALS

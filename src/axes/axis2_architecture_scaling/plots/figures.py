@@ -17,6 +17,7 @@ from matplotlib.patches import Patch
 from axes.axis2_architecture_scaling.core.model_groups import ARCHITECTURE_FAMILY
 from axes.axis2_architecture_scaling.core.summary_table import EFFECTIVE_BALANCED_ACCURACY_COLUMN
 from lib.logging_setup import get_logger
+from lib.visualization import style
 from lib.visualization.common import whitegrid_style
 from lib.visualization.paired_scaling import (
     PROBE_MARK,
@@ -41,23 +42,20 @@ EFFECTIVE_COMPARISON_PANELS = (
     ("effective_f1_macro", "Effective F1-Macro"),
     ("effective_mcc", "Effective MCC"),
 )
-HEATMAP_TEXT_LUMINANCE_SWITCH = 0.55
-# ITU-R BT.601 luma weights for text contrast.
-LUMINANCE_WEIGHTS = (0.299, 0.587, 0.114)
 DUAL_HEATMAP_PANELS = (
     ("test_balanced_accuracy", "Raw view"),
     (EFFECTIVE_BALANCED_ACCURACY_COLUMN, "Effective view"),
 )
 DUAL_COLORBAR_WIDTH_RATIO = 0.05
 FAMILY_COLOR = {
-    "kernel": "#0072B2",
-    "interval": "#D55E00",
-    "deep_modern": "#009E73",
-    "deep_vanilla": "#CC79A7",
-    "in_context": "#E69F00",
-    "ensemble": "#56B4E9",
+    "kernel": style.OKABE_ITO_BLUE,
+    "interval": style.OKABE_ITO_VERMILLION,
+    "deep_modern": style.OKABE_ITO_GREEN,
+    "deep_vanilla": style.OKABE_ITO_PURPLE,
+    "in_context": style.OKABE_ITO_ORANGE,
+    "ensemble": style.OKABE_ITO_SKY_BLUE,
     "floor": "#999999",
-    "unknown": "#000000",
+    "unknown": style.OKABE_ITO_BLACK,
 }
 
 
@@ -105,11 +103,9 @@ def draw_metric_grid(
                 label = status_by_cell.get((model, int(size)), "missing")
                 ax.text(col_index, row_index, label, ha="center", va="center", fontsize=7, color="black")
             else:
-                rgba = image.cmap(image.norm(value))
-                luminance = sum(weight * channel for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3]))
-                colour = "black" if luminance > HEATMAP_TEXT_LUMINANCE_SWITCH else "white"
+                color = style.text_color(image.cmap(image.norm(value)))
                 mark = probe_suffix(model, size, probes)
-                ax.text(col_index, row_index, f"{value:.3f}{mark}", ha="center", va="center", fontsize=8, color=colour)
+                ax.text(col_index, row_index, f"{value:.3f}{mark}", ha="center", va="center", fontsize=8, color=color)
     return image
 
 
@@ -288,11 +284,9 @@ def write_cell_values(ax: Axes, grid: pd.DataFrame, image, marked_rows: Iterable
             if pd.isna(value):
                 ax.text(column_index, row, "n/a", ha="center", va="center", fontsize=7, color="black")
                 continue
-            rgba = image.cmap(image.norm(value))
-            luminance = sum(weight * channel for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3]))
-            colour = "black" if luminance > HEATMAP_TEXT_LUMINANCE_SWITCH else "white"
+            color = style.text_color(image.cmap(image.norm(value)))
             mark = PROBE_MARK if grid.index[row] in marked else ""
-            ax.text(column_index, row, f"{value:.3f}{mark}", ha="center", va="center", fontsize=7, color=colour)
+            ax.text(column_index, row, f"{value:.3f}{mark}", ha="center", va="center", fontsize=7, color=color)
 
 
 def family_colors(models: list[str]) -> list[str]:

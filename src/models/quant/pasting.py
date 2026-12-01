@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -200,7 +200,7 @@ class PastingQuantClassifier:
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return the most probable label per sample."""
         proba = self.predict_proba(X)
-        return self.classes_[np.argmax(proba, axis=1)]
+        return cast("NDArray[Any]", self.classes_[np.argmax(proba, axis=1)])
 
 
 __all__ = [

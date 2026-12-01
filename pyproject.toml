@@ -77,7 +77,7 @@ ignore = ["E501", "E402", "B008", "B023", "B028", "B904", "B905", "B007"]
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"
-files = ["src/lib"]
+files = ["src/lib", "src/models"]
 strict = true
 
 [[tool.mypy.overrides]]
@@ -98,6 +98,8 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = [
     "models.fcnn.*",
+    "models.hybrid_ensemble.*",
+    "models.hydra.*",
     "models.litemv.*",
     "models.minirocket.*",
     "models.point_majority.*",

@@ -54,7 +54,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
     random_state : int, default=RANDOM_STATE
         Seed used if ``xgb_params`` has none.
     use_scaler : bool, default=True
-        Standardise numeric input. Ignored for DataFrames with category columns.
+        Standardize numeric input. Ignored for DataFrames with category columns.
 
     Attributes
     ----------

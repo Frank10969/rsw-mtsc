@@ -139,7 +139,7 @@ def status_text(rows: pd.DataFrame) -> str:
 
 
 def ok_segments(table: pd.DataFrame, model: str) -> list[list[int]]:
-    """Return runs of neighbouring sizes with a value; only these are connected.
+    """Return runs of neighboring sizes with a value; only these are connected.
 
     A gap splits the line, and a probe cell is never connected because it comes from another run.
     """
@@ -167,7 +167,7 @@ def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
 def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
     """Draw ``metric`` per architecture over training size with end labels.
 
-    Lines connect neighbouring sizes of the same run. The majority-class baseline is a horizontal line at its
+    Lines connect neighboring sizes of the same run. The majority-class baseline is a horizontal line at its
     value for the largest size, the per-weld-point baseline a dashed line with marks. End values stand in one
     column right of the largest size; a series that ends earlier names its last size.
     """
@@ -325,7 +325,7 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
     Returns
     -------
     Figure
-        Panels (a) to (c). Colour and upper value show the corrected recall, the value in brackets the raw
+        Panels (a) to (c). Color and upper value show the corrected recall, the value in brackets the raw
         recall of corrected models.
     """
     rows = len(ARCHITECTURES) + len(REFERENCES)
