@@ -27,3 +27,9 @@ EARLY_STOPPING_MIN_DELTA = 1e-4
 REDUCE_LR_FACTOR = 0.5
 REDUCE_LR_PATIENCE = 50
 REDUCE_LR_MIN_LR = 1e-4
+
+PHASE_BOUNDARIES: dict[str, tuple[int, int]] = {
+    "PRE": (0, 100),
+    "MAIN": (100, 650),
+    "POST": (650, 800),
+}

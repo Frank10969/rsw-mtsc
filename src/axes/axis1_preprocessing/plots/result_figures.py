@@ -3,24 +3,33 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.cm import ScalarMappable
+from matplotlib.collections import LineCollection
+from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from axes.axis1_preprocessing.core.pipelines import N_SEED_REPEATS, NORM_LEVELS, TRIM_LEVELS
+from lib.columns import CHANNEL_COLUMNS
+from lib.constants import PHASE_BOUNDARIES
 from lib.visualization import style
 from lib.visualization.layout import REFERENCE_WIDTH, bottom_legend, panel_letters, reference_handle
 
 STEM_PRIMARY = "primary_metrics"
 STEM_GAP = "generalization_gap"
 STEM_CONFUSION = "confusion_matrices"
+STEM_ATTRIBUTION_OCCLUSION = "attribution_mean_occlusion"
+STEM_NORMALIZATION_FORCE = "normalization_force"
+STEM_ATTRIBUTION_CURVES_BS = "attribution_curves_burnt_spot"
+OPTIONAL_STEMS = frozenset({STEM_ATTRIBUTION_CURVES_BS})
 
 METRICS = ("balanced_accuracy", "f1_macro", "mcc")
 POINT_REFERENCE = "baseline_point"
@@ -38,13 +47,64 @@ COUNT_COLUMN = "count"
 SHARE_COLUMN = "share"
 SHARE_MIN_COLUMN = "share_min"
 SHARE_MAX_COLUMN = "share_max"
+CHANNEL_COLUMN = "channel"
+CLASS_COLUMN = "quality_class"
+WINDOW_START_COLUMN = "window_start"
+WINDOW_END_COLUMN = "window_end"
+ATTRIBUTION_COLUMN = "attribution"
+N_COLUMN = "n"
+TIMESTEP_COLUMN = "timestep"
+Q25_COLUMN = "q25"
+MEDIAN_COLUMN = "median"
+Q75_COLUMN = "q75"
+METHOD_COLUMN = "method"
+SIGNAL_COLUMN = "mean_signal"
 
 NORM_LABELS = {"none": "none", "global_z": "global", "instance_z": "instance", "point_z": "point"}
+NORM_HEADER_LABELS = {"none": "none", "global_z": "global z", "instance_z": "instance z", "point_z": "point z"}
 NORM_CODES = {"none": "N1", "global_z": "N2", "instance_z": "N3", "point_z": "N4"}
 TRIM_LABELS = {"pad": "pad (all phases)", "main": "MAIN window"}
+TRIM_SHORT_LABELS = {"pad": "pad", "main": "MAIN"}
+TRIM_LINESTYLES: dict[str, str] = {"pad": "-", "main": "--"}
 # pad is filled blue, MAIN is hollow and hatched orange.
 TRIM_COLORS = {"pad": style.OKABE_ITO_BLUE, "main": style.OKABE_ITO_ORANGE}
 MAIN_HATCH = "////"
+
+CHANNELS = tuple(CHANNEL_COLUMNS)
+CHANNEL_SYMBOLS = {"displacement": "$s$", "force": "$F$", "resistance": "$R$"}
+CHANNEL_UNIT_LABELS = {
+    "displacement": "$s$ in mm",
+    "force": "$F$ in kN",
+    "resistance": "$R$ in \u03bc\u03a9",
+}
+CLASS_DISPLAY_ORDER = ("OK", "Surface Defect", "Burnt Spot", "Critical Error")
+CLASS_COLORS = {
+    "OK": style.OKABE_ITO_SKY_BLUE,
+    "Surface Defect": style.OKABE_ITO_GREEN,
+    "Burnt Spot": style.OKABE_ITO_ORANGE,
+    "Critical Error": style.OKABE_ITO_VERMILLION,
+}
+CLASS_LINESTYLES: dict[str, str] = {
+    "OK": "-",
+    "Surface Defect": "-.",
+    "Burnt Spot": "--",
+    "Critical Error": ":",
+}
+ATTRIBUTION_METHODS = ("lime", "occlusion")
+METHOD_LABELS = {"lime": "LIME", "occlusion": "Occlusion"}
+ATTRIBUTION_CMAP = "plasma"
+COLORBAR_PERCENTILES = (2, 98)
+PHASE_SHADE_ALPHA = 0.06
+SPREAD_ALPHA = 0.22
+ZERO_LINE_WIDTH = 0.5
+CURVE_LINE_WIDTH = 0.8
+ATTRIBUTION_LINE_WIDTH = 2.0
+COLORBAR_SHRINK = 0.8
+TIMESTEP_LABEL = "Timestep"
+PHASE_TICKS_NARROW = [PHASE_BOUNDARIES["PRE"][1], PHASE_BOUNDARIES["MAIN"][1]]
+ATTRIBUTION_HEIGHT_IN = 4.3
+NORM_FORCE_HEIGHT_IN = 2.75
+CURVES_BS_HEIGHT_IN = 4.5
 
 AXIS_NORM = "Normalization"
 AXIS_TRUE = "True class"
@@ -308,8 +368,238 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
     return fig
 
 
-FIGURES = {
+def shade_pre_post_phases(ax: Axes) -> None:
+    """Shade PRE and POST welding phases on the 800-step timeline."""
+    for phase in ("PRE", "POST"):
+        ax.axvspan(
+            *PHASE_BOUNDARIES[phase],
+            color=style.REFERENCE_COLOR,
+            alpha=PHASE_SHADE_ALPHA,
+            linewidth=0,
+        )
+
+
+def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
+    """Draw class-mean Occlusion attributions for pad and MAIN N2 models.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``trim, quality_class, channel, window_start, window_end,
+        attribution, n``.
+
+    Returns
+    -------
+    Figure
+        Channel-by-class grid comparing pad and MAIN mean Occlusion profiles.
+    """
+    classes = sorted(str(name) for name in table[CLASS_COLUMN].unique())
+    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    with style.context():
+        fig, axes = plt.subplots(
+            len(CHANNELS),
+            len(classes),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, ATTRIBUTION_HEIGHT_IN),
+            sharex=True,
+            sharey="row",
+            squeeze=False,
+            layout="constrained",
+        )
+        for col_idx, quality_class in enumerate(classes):
+            counts: dict[str, int] = {}
+            for row_idx, channel in enumerate(CHANNELS):
+                ax = axes[row_idx, col_idx]
+                shade_pre_post_phases(ax)
+                for trim in TRIM_LEVELS:
+                    sub = table[
+                        (table[CLASS_COLUMN] == quality_class)
+                        & (table[CHANNEL_COLUMN] == channel)
+                        & (table[TRIM_COLUMN] == trim)
+                    ].sort_values(WINDOW_START_COLUMN)
+                    if sub.empty:
+                        continue
+                    counts[trim] = int(sub[N_COLUMN].iloc[0])
+                    edges = np.append(
+                        sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1])
+                    )
+                    ax.stairs(
+                        sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
+                        edges,
+                        label=TRIM_LABELS[trim],
+                        color=TRIM_COLORS[trim],
+                        linestyle=TRIM_LINESTYLES[trim],
+                    )
+                ax.axhline(0.0, color=style.REFERENCE_COLOR, linewidth=ZERO_LINE_WIDTH)
+                ax.set_xlim(0, timeline_end)
+                if col_idx == 0:
+                    ax.set_ylabel(f"Attribution {CHANNEL_SYMBOLS[channel]}")
+            axes[0, col_idx].set_title(
+                f"{quality_class}\n$n_\\mathrm{{pad}} = {counts.get('pad', 0)}$\n$n_\\mathrm{{MAIN}} = {counts.get('main', 0)}$"
+            )
+            axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
+        fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
+    return fig
+
+
+def draw_normalization_force(table: pd.DataFrame) -> Figure:
+    """Draw force-channel class medians and IQR bands across N1 to N4.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``norm, quality_class, timestep, q25, median, q75``, optionally
+        filtered by ``channel == "force"``.
+
+    Returns
+    -------
+    Figure
+        Four-panel comparison across ``none``, ``global_z``, ``instance_z``
+        and ``point_z``.
+    """
+    frame = table[table[CHANNEL_COLUMN] == "force"] if CHANNEL_COLUMN in table.columns else table
+    present_classes = [name for name in CLASS_DISPLAY_ORDER if name in set(frame[CLASS_COLUMN])]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    with style.context():
+        fig, axes = plt.subplots(
+            1,
+            len(NORM_LEVELS),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, NORM_FORCE_HEIGHT_IN),
+            sharex=True,
+            squeeze=False,
+            layout="constrained",
+        )
+        for col_idx, norm in enumerate(NORM_LEVELS):
+            ax = axes[0, col_idx]
+            shade_pre_post_phases(ax)
+            by_norm = frame[frame[NORM_COLUMN] == norm]
+            for quality_class in present_classes:
+                curve = by_norm[by_norm[CLASS_COLUMN] == quality_class].sort_values(TIMESTEP_COLUMN)
+                timesteps = curve[TIMESTEP_COLUMN].to_numpy(dtype=float)
+                color = CLASS_COLORS[quality_class]
+                ax.fill_between(
+                    timesteps,
+                    curve[Q25_COLUMN].to_numpy(dtype=float),
+                    curve[Q75_COLUMN].to_numpy(dtype=float),
+                    color=color,
+                    alpha=SPREAD_ALPHA,
+                    linewidth=0,
+                )
+                ax.plot(
+                    timesteps,
+                    curve[MEDIAN_COLUMN].to_numpy(dtype=float),
+                    color=color,
+                    linestyle=CLASS_LINESTYLES[quality_class],
+                    label=quality_class,
+                )
+            ax.set_xlim(0, timeline_end)
+            ax.set_xticks(PHASE_TICKS_NARROW)
+            ax.set_xlabel(TIMESTEP_LABEL)
+            ax.set_title(f"{NORM_HEADER_LABELS[norm]} ({NORM_CODES[norm]})")
+            ax.set_ylabel("$F$ in kN" if norm == "none" else "$F$ (normalized)")
+        fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
+    return fig
+
+
+def attribution_norm(table: pd.DataFrame, method: str) -> Normalize:
+    """Return a Normalize clipped at the 2nd and 98th window percentiles."""
+    sub = table[(table[METHOD_COLUMN] == method) & table[ATTRIBUTION_COLUMN].notna()]
+    unique_windows = sub.drop_duplicates([TRIM_COLUMN, CHANNEL_COLUMN, WINDOW_START_COLUMN])
+    low, high = np.percentile(unique_windows[ATTRIBUTION_COLUMN].to_numpy(dtype=float), COLORBAR_PERCENTILES)
+    return Normalize(float(low), float(high))
+
+
+def draw_colored_curve(
+    ax: Axes,
+    timesteps: np.ndarray,
+    signal: np.ndarray,
+    attributions: np.ndarray,
+    norm: Normalize,
+) -> None:
+    """Plot a gray raw curve overlaid with ``plasma``-colored attribution segments."""
+    ax.plot(timesteps, signal, color=style.REFERENCE_COLOR, linewidth=CURVE_LINE_WIDTH)
+    points = np.column_stack([timesteps, signal])
+    segments = np.stack([points[:-1], points[1:]], axis=1)
+    seg_values = attributions[:-1]
+    valid = np.isfinite(seg_values)
+    cmap = plt.get_cmap(ATTRIBUTION_CMAP)
+    ax.add_collection(
+        LineCollection(
+            segments[valid],
+            colors=cmap(norm(seg_values[valid])),
+            linewidths=ATTRIBUTION_LINE_WIDTH,
+            capstyle="butt",
+        )
+    )
+
+
+def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
+    """Draw Burnt Spot mean raw curves colored by LIME and Occlusion attribution.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``method, trim, channel, timestep, window_start, window_end,
+        mean_signal, attribution, n``.
+
+    Returns
+    -------
+    Figure
+        Channel-by-(method, trim) grid with ``plasma`` colorbars clipped at
+        ``(2, 98)`` percentiles and a white zero marker.
+    """
+    columns = [(method, trim) for method in ATTRIBUTION_METHODS for trim in TRIM_LEVELS]
+    norms = {method: attribution_norm(table, method) for method in ATTRIBUTION_METHODS}
+    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    with style.context():
+        fig, axes = plt.subplots(
+            len(CHANNELS),
+            len(columns),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, CURVES_BS_HEIGHT_IN),
+            sharex=True,
+            sharey="row",
+            squeeze=False,
+            layout="constrained",
+        )
+        for col_idx, (method, trim) in enumerate(columns):
+            sub_col = table[(table[METHOD_COLUMN] == method) & (table[TRIM_COLUMN] == trim)]
+            n_val = int(sub_col[N_COLUMN].iloc[0])
+            axes[0, col_idx].set_title(f"{METHOD_LABELS[method]} {TRIM_SHORT_LABELS[trim]}\n$n = {n_val}$")
+            axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
+            for row_idx, channel in enumerate(CHANNELS):
+                ax = axes[row_idx, col_idx]
+                shade_pre_post_phases(ax)
+                sub_ch = sub_col[sub_col[CHANNEL_COLUMN] == channel].sort_values(TIMESTEP_COLUMN)
+                draw_colored_curve(
+                    ax,
+                    sub_ch[TIMESTEP_COLUMN].to_numpy(dtype=float),
+                    sub_ch[SIGNAL_COLUMN].to_numpy(dtype=float),
+                    sub_ch[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
+                    norms[method],
+                )
+                ax.set_xlim(0, timeline_end)
+                if col_idx == 0:
+                    ax.set_ylabel(CHANNEL_UNIT_LABELS[channel])
+        cmap = plt.get_cmap(ATTRIBUTION_CMAP)
+        for m_idx, method in enumerate(ATTRIBUTION_METHODS):
+            span = len(TRIM_LEVELS)
+            cbar = fig.colorbar(
+                ScalarMappable(norms[method], cmap),
+                ax=axes[:, m_idx * span : (m_idx + 1) * span],
+                label=METHOD_LABELS[method],
+                location="bottom",
+                extend="both",
+                shrink=COLORBAR_SHRINK,
+            )
+            if norms[method].vmin < 0 < norms[method].vmax:
+                cbar.ax.axvline(0, color="white")
+    return fig
+
+
+FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     STEM_PRIMARY: draw_primary_metrics,
     STEM_GAP: draw_generalization_gap,
     STEM_CONFUSION: draw_confusion_matrices,
+    STEM_ATTRIBUTION_OCCLUSION: draw_attribution_mean_occlusion,
+    STEM_NORMALIZATION_FORCE: draw_normalization_force,
+    STEM_ATTRIBUTION_CURVES_BS: draw_attribution_curves_burnt_spot,
 }
