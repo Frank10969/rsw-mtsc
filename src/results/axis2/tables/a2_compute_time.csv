@@ -4,7 +4,7 @@ minirocket,100000,ok,False,6.6,2.3
 minirocket,1000000,oom,False,,
 quant,10000,ok,False,0.8,0.7
 quant,100000,ok,False,13.8,0.8
-quant,1000000,ok,False,,0.8
+quant,1000000,ok,False,13.6,0.8
 litemv,10000,ok,False,184.1,0.8
 litemv,100000,timeout,False,,
 litemv,1000000,timeout,False,,

@@ -10,9 +10,15 @@ import pandas as pd
 
 from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.core.prior_correction import (
+    build_prior_correction_matrix,
+    evaluate_tabpfn_prior_states,
+    evaluate_xgboost_prior_rows,
+)
 from axes.axis2_architecture_scaling.core.summary_table import effective_value
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
+from lib.columns import FACTORY_COLUMN
 from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import configure_root
 from lib.visualization.layout import write_table
@@ -27,14 +33,14 @@ CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
-SITE_SOURCE_COLUMN = "source"
-SITE_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
+FACTORY_COLUMN_CANDIDATES = (FACTORY_COLUMN, "source")
+FACTORY_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
 PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
 SECONDS_PER_MINUTE = 60
 MINUTE_DECIMALS = 1
 # Cells whose stored train time is not reported.
-UNREPORTED_TRAIN_TIMES = {("quant", rf.LARGEST)}
+UNREPORTED_TRAIN_TIMES: set[tuple[str, int]] = set()
 
 
 def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
@@ -149,26 +155,29 @@ def critical_error_counts(row: pd.Series) -> dict:
     return {"tp": tp, "fp": predicted - tp, "precision": round(tp / predicted, PRECISION_DECIMALS)}
 
 
-def site_recall(sites: pd.DataFrame | None, model: str, source: str) -> float:
-    """Return the Critical Error recall of ``model`` at one site or NaN."""
-    if sites is None:
+def factory_recall(factories: pd.DataFrame | None, model: str, factory: str) -> float:
+    """Return the Critical Error recall of ``model`` at one factory or NaN."""
+    if factories is None:
         return np.nan
-    rows = sites[(sites[rf.MODEL_COLUMN] == model) & (sites[SITE_SOURCE_COLUMN] == source)]
-    return round(float(rows[SITE_RECALL_COLUMN].iloc[0]), RECALL_DECIMALS) if not rows.empty else np.nan
+    column = next((name for name in FACTORY_COLUMN_CANDIDATES if name in factories.columns), FACTORY_COLUMN)
+    rows = factories[(factories[rf.MODEL_COLUMN] == model) & (factories[column] == factory)]
+    return round(float(rows[FACTORY_RECALL_COLUMN].iloc[0]), RECALL_DECIMALS) if not rows.empty else np.nan
 
 
-def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a: str, site_b: str) -> pd.DataFrame:
-    """Return Critical Error counts at the largest size and recall per site.
+def critical_error_table(
+    cells: pd.DataFrame, factories: pd.DataFrame | None, factory_a: str, factory_b: str
+) -> pd.DataFrame:
+    """Return Critical Error counts at the largest size and recall per factory.
 
     Parameters
     ----------
     cells : DataFrame
         Cells from ``read_cells``.
-    sites : DataFrame or None
-        Per-site metrics with ``model``, ``source`` and the Critical Error recall. None leaves the site
-        columns empty.
-    site_a, site_b : str
-        ``source`` values of the two sites.
+    factories : DataFrame or None
+        Per-factory metrics with ``model``, ``factory`` (or ``source``) and the Critical Error recall.
+        None leaves the factory columns empty.
+    factory_a, factory_b : str
+        Values identifying Factory A and Factory B in ``factories``.
 
     Returns
     -------
@@ -183,8 +192,8 @@ def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a
                 rf.MODEL_COLUMN: model,
                 rf.PROBE_COLUMN: row[rf.PROBE_COLUMN],
                 **critical_error_counts(row),
-                "recall_site_a": site_recall(sites, model, site_a),
-                "recall_site_b": site_recall(sites, model, site_b),
+                "recall_factory_a": factory_recall(factories, model, factory_a),
+                "recall_factory_b": factory_recall(factories, model, factory_b),
             }
         )
     return pd.DataFrame(rows)
@@ -218,14 +227,22 @@ def compute_time_table(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
+def prior_correction_matrix_table(run_dir: Path, prior_cells_dir: Path) -> pd.DataFrame:
+    """Return the five-line prior-correction matrix from TabPFN and XGBoost cells."""
+    tabpfn_states = evaluate_tabpfn_prior_states(run_dir, sizes=rf.SIZES)
+    xgb_rows = evaluate_xgboost_prior_rows(prior_cells_dir, sizes=rf.SIZES)
+    return build_prior_correction_matrix(tabpfn_states, xgb_rows, sizes=rf.SIZES)
+
+
 def export(
     run_dir: Path,
     probe_run_dir: Path | None,
-    site_table: Path | None,
-    site_a: str,
-    site_b: str,
+    factory_table: Path | None,
+    factory_a: str,
+    factory_b: str,
     data_dir: Path,
     tables_dir: Path,
+    prior_cells_dir: Path | None = None,
 ) -> list[Path]:
     """Write the figure CSVs to ``data_dir`` and the table CSVs to ``tables_dir``.
 
@@ -235,12 +252,15 @@ def export(
         Axis 2 run directory with ``summary.csv`` and the cell folders.
     probe_run_dir : Path or None
         Additional run whose finished cells replace those of the main run (see ``read_cells``).
-    site_table : Path or None
-        CSV with the per-site Critical Error recall. None leaves the site columns empty.
-    site_a, site_b : str
-        ``source`` values of the two sites in ``site_table``.
+    factory_table : Path or None
+        CSV with the per-factory Critical Error recall. None leaves the factory columns empty.
+    factory_a, factory_b : str
+        Values of Factory A and Factory B in ``factory_table``.
     data_dir, tables_dir : Path
         Output folders.
+    prior_cells_dir : Path or None, default=None
+        Optional folder with ``xgboost_unweighted`` and ``xgboost_balanced`` cells for
+        ``a2_prior_correction_matrix``.
 
     Returns
     -------
@@ -248,29 +268,49 @@ def export(
         Written files.
     """
     cells = read_cells(run_dir, probe_run_dir)
-    sites = pd.read_csv(site_table) if site_table is not None else None
-    return [
+    factories = pd.read_csv(factory_table) if factory_table is not None else None
+    written = [
         write_table(training_size_table(cells), data_dir, rf.STEM_TRAINING_SIZE),
         write_table(class_recall_table(cells), data_dir, rf.STEM_CLASS_RECALL),
         write_table(train_test_table(cells), data_dir, rf.STEM_TRAIN_TEST),
-        write_table(critical_error_table(cells, sites, site_a, site_b), tables_dir, STEM_CRITICAL_ERROR),
+        write_table(critical_error_table(cells, factories, factory_a, factory_b), tables_dir, STEM_CRITICAL_ERROR),
         write_table(compute_time_table(run_dir, probe_run_dir), tables_dir, STEM_COMPUTE_TIME),
     ]
+    if prior_cells_dir is not None:
+        written.append(
+            write_table(prior_correction_matrix_table(run_dir, prior_cells_dir), data_dir, rf.STEM_PRIOR_MATRIX)
+        )
+    return written
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Export the axis 2 figure and table CSVs from the command line."""
     configure_root()
     parser = argparse.ArgumentParser(description="Export the axis 2 figure and table CSVs from a run directory.")
     parser.add_argument("--run-dir", type=Path, required=True, help="axis 2 run directory with summary.csv")
     parser.add_argument("--probe-run-dir", type=Path, help="additional run whose finished cells replace the main run")
-    parser.add_argument("--site-table", type=Path, help="CSV with the Critical Error recall per site")
-    parser.add_argument("--site-a", default="", help="source value of site A in the site table")
-    parser.add_argument("--site-b", default="", help="source value of site B in the site table")
+    parser.add_argument("--factory-table", type=Path, help="CSV with the Critical Error recall per factory")
+    parser.add_argument("--factory-a", default="", help="value of Factory A in the factory table")
+    parser.add_argument("--factory-b", default="", help="value of Factory B in the factory table")
+    parser.add_argument(
+        "--prior-cells-dir",
+        type=Path,
+        default=None,
+        help="optional folder with xgboost_unweighted and xgboost_balanced cells for a2_prior_correction_matrix",
+    )
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder for the figure CSVs")
     parser.add_argument("--tables-dir", type=Path, default=TABLES_DIR, help="folder for the table CSVs")
-    args = parser.parse_args()
-    export(args.run_dir, args.probe_run_dir, args.site_table, args.site_a, args.site_b, args.data_dir, args.tables_dir)
+    args = parser.parse_args(argv)
+    export(
+        args.run_dir,
+        args.probe_run_dir,
+        args.factory_table,
+        args.factory_a,
+        args.factory_b,
+        args.data_dir,
+        args.tables_dir,
+        prior_cells_dir=args.prior_cells_dir,
+    )
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
+from axes.axis2_architecture_scaling.core.prior_correction import PRIOR_LINE_ORDER, PRIOR_MATRIX_STEM
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
@@ -30,10 +31,12 @@ SUPPORT_COLUMN = "support"
 TRAIN_COLUMN = "train"
 TEST_RAW_COLUMN = "test_raw"
 TEST_EFFECTIVE_COLUMN = "test_effective"
+LINE_COLUMN = "line"
 
 STEM_TRAINING_SIZE = "a2_training_size_metrics"
 STEM_CLASS_RECALL = "a2_class_recall"
 STEM_TRAIN_TEST = "a2_generalization_train_test"
+STEM_PRIOR_MATRIX = PRIOR_MATRIX_STEM
 
 SIZES = TRAIN_SIZES
 LARGEST = SIZES[-1]
@@ -120,6 +123,19 @@ CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
 PROBE_OFFSET_PT = (-6, 2)
 TRAIN_TEST_XLABEL = "Training welds"
+
+PRIOR_MATRIX_HEIGHT_IN = 3.0
+PRIOR_Y_PAD_FRACTION = 0.12
+PRIOR_Y_UPPER_LIMIT = 1.0
+PRIOR_VALUE_DECIMALS = 2
+PRIOR_LEGEND_COLUMNS = 2
+PRIOR_LINE_STYLES: dict[str, tuple[str, str, str, str]] = {
+    "tabpfn_raw": ("TabPFN raw", style.ARCHITECTURE_COLORS["tabpfn_icl"], "o", "-"),
+    "tabpfn_prior": ("TabPFN with prior adjustment", style.ARCHITECTURE_COLORS["tabpfn_icl"], "s", ":"),
+    "xgb_raw": ("XGBoost unweighted", style.OKABE_ITO_ORANGE, "o", "-"),
+    "xgb_balanced": ("XGBoost balanced (training weights)", style.OKABE_ITO_ORANGE, "^", "--"),
+    "xgb_prior": ("XGBoost unweighted + prior adjustment", style.OKABE_ITO_ORANGE, "s", ":"),
+}
 
 
 def cell(table: pd.DataFrame, model: str, size: int) -> pd.DataFrame:
@@ -469,9 +485,62 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
     return fig
 
 
+def draw_prior_correction_matrix(table: pd.DataFrame) -> Figure:
+    """Draw raw and prior-adjusted TabPFN vs. default XGBoost across metrics.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``train_size``, ``line`` (in ``PRIOR_LINE_ORDER``), and each metric in ``METRICS``.
+
+    Returns
+    -------
+    Figure
+        Three metric panels over log10 training size with a shared legend below.
+    """
+    sizes = sorted(int(size) for size in table[SIZE_COLUMN].unique())
+    with style.context(), plt.rc_context({"font.family": SUBSCRIPT_FONTS}):
+        fig, axes = plt.subplots(
+            1, len(METRICS), figsize=(style.DOUBLE_COLUMN_WIDTH_IN, PRIOR_MATRIX_HEIGHT_IN), sharex=True
+        )
+        for ax, metric in zip(axes, METRICS, strict=True):
+            for line in PRIOR_LINE_ORDER:
+                sub = table[table[LINE_COLUMN] == line].sort_values(SIZE_COLUMN)
+                if sub.empty:
+                    continue
+                label, color, marker, linestyle = PRIOR_LINE_STYLES[line]
+                ax.plot(
+                    sub[SIZE_COLUMN],
+                    sub[metric],
+                    color=color,
+                    marker=marker,
+                    linestyle=linestyle,
+                    linewidth=CURVE_WIDTH,
+                    label=label,
+                )
+            ax.set_xscale("log", base=10)
+            ax.set_xticks(sizes)
+            ax.set_xticklabels([style.format_int(size) for size in sizes])
+            ax.xaxis.set_minor_locator(NullLocator())
+            ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * LOG_X_MARGIN)
+            ax.set_xlabel(AXIS_TRAINING_SIZE)
+            values = table[metric].dropna().to_numpy(dtype=float)
+            low, high = float(np.min(values)), float(np.max(values))
+            span = high - low
+            pad = span * PRIOR_Y_PAD_FRACTION if span > 0 else style.DEGENERATE_SPAN_PAD
+            ax.set_ylim(low - pad, min(high + pad, PRIOR_Y_UPPER_LIMIT))
+            ax.yaxis.set_major_formatter(style.axis_formatter(PRIOR_VALUE_DECIMALS))
+        layout.panel_letters(axes, [style.METRIC_LABELS[metric] for metric in METRICS])
+        fig.tight_layout()
+        handles, _ = axes[0].get_legend_handles_labels()
+        layout.bottom_legend(fig, handles, ncol=PRIOR_LEGEND_COLUMNS)
+    return fig
+
+
 FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     STEM_TRAINING_SIZE: draw_training_size_metrics,
     STEM_CLASS_RECALL: draw_class_recall,
     STEM_TRAIN_TEST: draw_generalization_train_test,
+    STEM_PRIOR_MATRIX: draw_prior_correction_matrix,
 }
 FIGURE_DPI = {STEM_TRAIN_TEST: TRAIN_TEST_DPI}

@@ -3,8 +3,9 @@
 from lib.constants import BASELINE_MODELS as BASELINE_MODELS
 
 AXIS2_MODELS = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl", *BASELINE_MODELS)
+XGBOOST_MODELS = ("xgboost_unweighted", "xgboost_balanced")
 # Scored without validation calibration and prior shift.
-POSTHOC_EXCLUDED_MODELS = ("hybrid", "tabpfn_icl", *BASELINE_MODELS)
+POSTHOC_EXCLUDED_MODELS = ("hybrid", "tabpfn_icl", *BASELINE_MODELS, *XGBOOST_MODELS)
 PROBABILITY_FREE_MODELS = ("hybrid",)
 DOCKER_MODELS = ("litemv", "fcnn")
 
@@ -12,6 +13,8 @@ DOCKER_MODELS = ("litemv", "fcnn")
 EFFECTIVE_MECHANISM = {
     "tabpfn_icl": "native_balanced",
     "hybrid": "raw_hard_vote",
+    "xgboost_unweighted": "none",
+    "xgboost_balanced": "sample_weight_balanced",
     **dict.fromkeys(BASELINE_MODELS, "none"),
 }
 DEFAULT_MECHANISM = "ccv_p2p"

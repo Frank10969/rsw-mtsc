@@ -464,6 +464,8 @@ def test_exclusion_list_and_mechanism_map_carry_the_same_membership():
     assert EFFECTIVE_MECHANISM == {
         "hybrid": "raw_hard_vote",
         "tabpfn_icl": "native_balanced",
+        "xgboost_unweighted": "none",
+        "xgboost_balanced": "sample_weight_balanced",
         "baseline_majority": "none",
         "baseline_point": "none",
     }

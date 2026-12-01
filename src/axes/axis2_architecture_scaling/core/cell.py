@@ -36,6 +36,7 @@ from axes.axis2_architecture_scaling.core.hybrid_cell import build_hybrid
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.point_majority_cell import PointMajorityCellEstimator
 from axes.axis2_architecture_scaling.core.tabpfn_cell import build_tabpfn_icl
+from axes.axis2_architecture_scaling.core.xgboost_cell import xgboost_builder
 from axes.system_info import (
     MANIFEST_PACKAGES,
     git_revision,
@@ -90,6 +91,8 @@ MODEL_BUILDERS: dict[str, Callable[..., Any]] = {
     "fcnn": lambda seed, train_size: build_fcnn(seed),
     "tabpfn_icl": build_tabpfn_icl,
     "hybrid": build_hybrid,
+    "xgboost_unweighted": xgboost_builder(balanced=False),
+    "xgboost_balanced": xgboost_builder(balanced=True),
     "baseline_majority": lambda seed, train_size: DummyClassifier(strategy="most_frequent"),
     "baseline_point": lambda seed, train_size, context: PointMajorityCellEstimator(context),
 }
