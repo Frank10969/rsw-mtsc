@@ -54,7 +54,19 @@ def upsert_results_csv(
     fieldnames: Sequence[str],
     key_fields: Sequence[str],
 ) -> None:
-    """Insert or replace the row of one record in the results CSV atomically."""
+    """Insert or replace the row of one record in the results CSV atomically.
+
+    Parameters
+    ----------
+    csv_path : Path
+        Target CSV file path.
+    record : dataclass instance
+        Status record converted via ``dataclasses.asdict``.
+    fieldnames : sequence of str
+        Ordered CSV header columns.
+    key_fields : sequence of str
+        Record fields forming the composite row key.
+    """
     payload = asdict(record)
     target_key = record_key(payload, key_fields)
     rows: list[dict[str, str]] = []
@@ -76,6 +88,20 @@ def persist(
     fieldnames: Sequence[str],
     key_fields: Sequence[str],
 ) -> None:
-    """Write a status record to the results CSV and the run status JSON."""
+    """Write a status record to the results CSV and the run status JSON.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory containing ``results.csv`` and ``run_status.json``.
+    status_key : str
+        Entry key in ``run_status.json``.
+    record : dataclass instance
+        Status record converted via ``dataclasses.asdict``.
+    fieldnames : sequence of str
+        Ordered CSV header columns for ``results.csv``.
+    key_fields : sequence of str
+        Record fields forming the composite key in ``results.csv``.
+    """
     upsert_results_csv(run_dir / RESULTS_CSV_FILE, record, fieldnames, key_fields)
     upsert_run_status(run_dir / RUN_STATUS_FILE, status_key, record)

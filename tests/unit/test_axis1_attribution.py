@@ -28,9 +28,7 @@ def test_compute_norm_quartiles_and_separation_ratio_over_main_only() -> None:
     start, end = PHASE_BOUNDARIES["MAIN"]
     for cls_idx in range(n_classes):
         rows = slice(cls_idx * per_class, (cls_idx + 1) * per_class)
-        # In MAIN, class medians are 0, 10, 20, 30 and IQRs (Q75 - Q25) are 2.0 (at -1 and +1).
         X[rows, 1, start:end] = cls_idx * 10.0 + offsets[:, None]
-        # Distinct values in PRE/POST must not affect the MAIN-only separation ratio.
         X[rows, 1, :start] = cls_idx * 100.0
         X[rows, 1, end:] = -cls_idx * 100.0
 

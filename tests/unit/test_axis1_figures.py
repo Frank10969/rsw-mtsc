@@ -144,7 +144,7 @@ def data_dir(tmp_path: Path) -> Path:
         rf.STEM_CONFUSION: confusion_table(rng),
         rf.STEM_ATTRIBUTION_OCCLUSION: attribution_mean_occlusion_table(rng),
         rf.STEM_NORMALIZATION_FORCE: normalization_force_table(rng),
-        rf.STEM_ATTRIBUTION_CURVES_BS: attribution_curves_burnt_spot_table(rng),
+        rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT: attribution_curves_burnt_spot_table(rng),
     }
     for stem, table in tables.items():
         table.to_csv(tmp_path / f"{stem}.csv", index=False)
@@ -181,16 +181,16 @@ def test_confusion_panels_show_seed_range_on_diagonal(data_dir: Path) -> None:
 
 
 def test_render_figures_skips_missing_optional_burnt_spot_csv(data_dir: Path, tmp_path: Path) -> None:
-    (data_dir / f"{rf.STEM_ATTRIBUTION_CURVES_BS}{CSV_SUFFIX}").unlink()
+    (data_dir / f"{rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT}{CSV_SUFFIX}").unlink()
     paths = render_figures(data_dir, tmp_path / "figures")
-    expected = set(rf.FIGURES) - {rf.STEM_ATTRIBUTION_CURVES_BS}
+    expected = set(rf.FIGURES) - {rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT}
     assert {path.stem for path in paths} == expected
 
 
 def test_attribution_figures_use_plasma_white_zero_marker_and_no_beta_line(data_dir: Path) -> None:
     occ_fig = rf.draw_attribution_mean_occlusion(read_table(data_dir, rf.STEM_ATTRIBUTION_OCCLUSION))
     norm_fig = rf.draw_normalization_force(read_table(data_dir, rf.STEM_NORMALIZATION_FORCE))
-    curve_fig = rf.draw_attribution_curves_burnt_spot(read_table(data_dir, rf.STEM_ATTRIBUTION_CURVES_BS))
+    curve_fig = rf.draw_attribution_curves_burnt_spot(read_table(data_dir, rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT))
 
     assert len(occ_fig.axes) == len(rf.CHANNELS) * len(CLASS_NAMES)
     assert all(
@@ -271,5 +271,5 @@ def test_export_writes_the_axis1_figure_tables(tmp_path: Path) -> None:
     assert len(occ_csv) == 3 * (32 + 22) * len(CLASS_NAMES)
     norm_csv = read_table(tmp_path / "data", rf.STEM_NORMALIZATION_FORCE)
     assert rf.N_COLUMN not in norm_csv.columns
-    curve_csv = read_table(tmp_path / "data", rf.STEM_ATTRIBUTION_CURVES_BS)
+    curve_csv = read_table(tmp_path / "data", rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT)
     assert len(curve_csv) == 2 * 2 * 3 * 800

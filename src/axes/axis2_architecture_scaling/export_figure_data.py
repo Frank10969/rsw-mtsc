@@ -41,7 +41,6 @@ CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
-FACTORY_COLUMN_CANDIDATES = (FACTORY_COLUMN, "source")
 FACTORY_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
 PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
@@ -167,8 +166,7 @@ def factory_recall(factories: pd.DataFrame | None, model: str, factory: str) -> 
     """Return the Critical Error recall of ``model`` at one factory or NaN."""
     if factories is None:
         return np.nan
-    column = next((name for name in FACTORY_COLUMN_CANDIDATES if name in factories.columns), FACTORY_COLUMN)
-    rows = factories[(factories[rf.MODEL_COLUMN] == model) & (factories[column] == factory)]
+    rows = factories[(factories[rf.MODEL_COLUMN] == model) & (factories[FACTORY_COLUMN] == factory)]
     return round(float(rows[FACTORY_RECALL_COLUMN].iloc[0]), RECALL_DECIMALS) if not rows.empty else np.nan
 
 
@@ -182,7 +180,7 @@ def critical_error_table(
     cells : DataFrame
         Cells from ``read_cells``.
     factories : DataFrame or None
-        Per-factory metrics with ``model``, ``factory`` (or ``source``) and the Critical Error recall.
+        Per-factory metrics with ``model``, ``factory`` and the Critical Error recall.
         None leaves the factory columns empty.
     factory_a, factory_b : str
         Values identifying Factory A and Factory B in ``factories``.
@@ -256,7 +254,21 @@ def tabpfn_subsets_table(subsets_path: Path) -> pd.DataFrame:
 
 
 def hybrid_base_model_table(run_dir: Path, sizes: Sequence[int] = rf.SIZES) -> pd.DataFrame:
-    """Return Hybrid-Ensemble and XGBoost metadata metrics from ``probas.npz``."""
+    """Return Hybrid-Ensemble and XGBoost metadata metrics from ``probas.npz``.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Axis 2 run directory containing ``n<size>/hybrid/probas.npz`` archives.
+    sizes : sequence of int, default=rf.SIZES
+        Training subsample sizes to scan.
+
+    Returns
+    -------
+    DataFrame
+        Columns ``model, train_size, balanced_accuracy, f1_macro, mcc,
+        worst_class_recall, n_predicted_classes``.
+    """
     rows: list[dict[str, object]] = []
     for size in sizes:
         probas_path = cell_out_dir(run_dir, HYBRID_MODEL, size) / PROBAS_FILE

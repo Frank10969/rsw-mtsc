@@ -255,6 +255,9 @@ def test_export_cli_accepts_factory_flags_for_critical_error_table(tmp_path: Pat
     critical = read_table(tmp_path / "tables", export_figure_data.STEM_CRITICAL_ERROR).set_index(rf.MODEL_COLUMN)
     assert critical.loc["tabpfn_icl", "recall_factory_a"] == pytest.approx(0.912)
     assert critical.loc["tabpfn_icl", "recall_factory_b"] == pytest.approx(0.746)
+    legacy_frame = pd.DataFrame([{"model": "tabpfn_icl", "source": "A", "recall_Critical_Error": 0.9}])
+    with pytest.raises(KeyError):
+        export_figure_data.factory_recall(legacy_frame, "tabpfn_icl", "A")
 
 
 def test_prior_matrix_draws_three_panels_five_lines_and_clamps_ylim() -> None:
@@ -396,7 +399,6 @@ def test_export_writes_hybrid_base_model_table_from_probas(tmp_path: Path) -> No
             y_pred_test=hybrid_pred,
             base_learner_pred_xgboost_meta=meta_pred,
         )
-    # Size without base_learner_pred_xgboost_meta should be skipped cleanly.
     middle_dir = cell_out_dir(tmp_path / "run", "hybrid", rf.SIZES[1])
     middle_dir.mkdir(parents=True, exist_ok=True)
     np.savez(middle_dir / PROBAS_FILE, y_test=y_test, y_proba_test=y_proba, y_pred_test=hybrid_pred)

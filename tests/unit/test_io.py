@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lib.io import read_json, save_metrics_json, serialize, write_metrics
+from lib.io import close_memmap, read_json, save_metrics_json, serialize, write_metrics
 
 
 def test_serialize_passes_through_plain_python() -> None:
@@ -82,3 +82,17 @@ def test_read_json_returns_parsed_dict_or_default_when_missing_or_invalid(tmp_pa
     with caplog.at_level(logging.WARNING):
         assert read_json(broken, default={}) == {}
     assert "unreadable JSON" in caplog.text
+
+
+def test_close_memmap_releases_handle_and_ignores_plain_arrays(tmp_path: Path) -> None:
+    close_memmap(None)
+    close_memmap(np.zeros((2, 3), dtype=np.float32))
+
+    path = tmp_path / "sample.dat"
+    mm = np.memmap(path, dtype=np.float32, mode="w+", shape=(2, 3))
+    mm[:] = 1.0
+    mm.flush()
+    close_memmap(mm)
+    del mm
+    path.unlink()
+    assert not path.exists()

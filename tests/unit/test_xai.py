@@ -73,7 +73,6 @@ def test_occlusion_attribution_replaces_one_window_with_train_mean() -> None:
     assert len(batches_seen) == 2
     assert batches_seen[0].shape == (1 + n_channels * 2, n_channels, n_timepoints)
     np.testing.assert_allclose(batches_seen[0][0], X[0])
-    # Perturbation 1 replaces channel 0, window [0, 25) with train_mean and leaves the rest untouched.
     np.testing.assert_allclose(batches_seen[0][1, 0, :25], train_mean[0, :25])
     np.testing.assert_allclose(batches_seen[0][1, 0, 25:], X[0, 0, 25:])
     np.testing.assert_allclose(batches_seen[0][1, 1:], X[0, 1:])
@@ -143,7 +142,6 @@ def test_lime_attribution_includes_original_uses_train_mean_and_fits_ridge() -> 
     assert batch.shape == (n_perturbations, n_channels, n_timepoints)
     np.testing.assert_allclose(batch[0], X[0])
 
-    # Recover observed binary masks directly from which windows kept sample vs train_mean.
     reconstructed = np.empty((n_perturbations, n_channels * 2), dtype=np.float64)
     for ch in range(n_channels):
         for w_idx, (s, e) in enumerate([(0, 25), (25, 50)]):
@@ -207,9 +205,9 @@ def test_phase_shares_and_summarize_match_pad_and_main_geometry() -> None:
     )
 
     pad_attr = np.zeros((2, 3, len(pad_windows)))
-    pad_attr[0, 1, 3] = -2.0  # [75, 100): PRE and PRE|MAIN
-    pad_attr[1, 0, 4] = 6.0  # [100, 125): MAIN and PRE|MAIN
-    pad_attr[1, 2, 30] = 2.0  # [750, 775): POST
+    pad_attr[0, 1, 3] = -2.0
+    pad_attr[1, 0, 4] = 6.0
+    pad_attr[1, 2, 30] = 2.0
     assert phase_shares(pad_attr, pad_windows, time_offset=0) == pytest.approx(
         {"PRE": 0.2, "MAIN": 0.6, "POST": 0.2, "PRE|MAIN": 0.8, "MAIN|POST": 0.0}
     )

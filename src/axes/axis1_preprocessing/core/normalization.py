@@ -1,4 +1,4 @@
-"""Channel-wise N1-to-N4 quartile trajectories and descriptive separation ratios."""
+"""Channel-wise N1-to-N4 quartile trajectories and separation ratios."""
 
 from __future__ import annotations
 
@@ -121,7 +121,7 @@ def compute_norm_quartiles(
 
 
 def separation_ratio(quartiles: pd.DataFrame) -> pd.DataFrame:
-    """Return ``mean(max_median - min_median) / mean(IQR)`` over MAIN ``[100, 650)``.
+    """Return MAIN ``[100, 650)`` separation ratio across normalization levels.
 
     Parameters
     ----------

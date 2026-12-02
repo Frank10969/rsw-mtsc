@@ -13,9 +13,7 @@ from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 
 def main(argv: list[str] | None = None) -> None:
     """Run TabPFN five-subset feature refits from the CLI."""
-    parser = argparse.ArgumentParser(
-        description="Refit TabPFN on the five main-text feature subsets across train sizes."
-    )
+    parser = argparse.ArgumentParser(description="Refit TabPFN on the five TabPFN feature subsets across train sizes.")
     parser.add_argument(
         "--tabpfn-run-dir",
         type=Path,

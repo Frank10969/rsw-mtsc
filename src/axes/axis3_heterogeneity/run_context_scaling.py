@@ -27,6 +27,7 @@ from models.tabpfn.models import TABPFN_ICL_FIT_MODE
 logger = get_logger(__name__)
 
 CONTEXT_SCALING_LOG_FILE = "context_scaling.log"
+DEFAULT_N_JOBS = -1
 
 
 def run_one(
@@ -41,7 +42,36 @@ def run_one(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     estimator: str = TABPFN_ESTIMATOR,
 ) -> list[TrainingBaseRecord]:
-    """Draw sample ids and execute one ``(context_size, seed)`` run."""
+    """Draw sample ids and execute one ``(context_size, seed)`` run.
+
+    Parameters
+    ----------
+    run : ContextScalingRun
+        Scheduled context size, active training bases, and class floor.
+    seed : int
+        Draw and estimator random seed.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    feature_space : {"full", "catch22"}
+        Feature space passed to ``run_experiment``.
+    n_jobs : int
+        Joblib workers for catch22 extraction.
+    root : Path
+        Context-scaling root folder.
+    force : bool
+        Rerun training bases already marked ok.
+    dry_run : bool
+        Write draw overview JSON without fitting models.
+    classes : sequence of str, default=FOUR_CLASSES
+        Classes kept during training and evaluation.
+    estimator : str, default=TABPFN_ESTIMATOR
+        ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
+
+    Returns
+    -------
+    list of TrainingBaseRecord
+        Records returned by ``run_experiment``, or empty list on ``dry_run``.
+    """
     out_dir = cs.context_scaling_out_dir(root, run, seed)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -82,7 +112,7 @@ def run_context_scaling(
     feature_space: str = FEATURE_SPACE_FULL,
     context_sizes: Sequence[int] = cs.CONTEXT_SIZES,
     seeds: Sequence[int] = cs.CONTEXT_SEEDS,
-    n_jobs: int = -1,
+    n_jobs: int = DEFAULT_N_JOBS,
     force: bool = False,
     dry_run: bool = False,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
@@ -106,7 +136,7 @@ def run_context_scaling(
         Context sizes to run.
     seeds : sequence of int, default=cs.CONTEXT_SEEDS
         Draw seeds per context size.
-    n_jobs : int, default=-1
+    n_jobs : int, default=DEFAULT_N_JOBS
         Joblib workers for catch22 extraction.
     force : bool, default=False
         Rerun already completed training bases.
@@ -119,7 +149,7 @@ def run_context_scaling(
     main_run_dir : Path, default=None
         Optional uncapped main-run folder to append as the one-draw D-HI endpoint.
     smallest_train_rows : mapping of str to int, default=None
-        Smallest train rows per level. None uses ``SMALLEST_TRAIN_ROWS``.
+        Smallest train rows per level. None measures row counts via ``measure_smallest_train_rows(cut)``.
     small_size : int, default=None
         Context size using the smaller per-class floor. None uses ``CONTEXT_SIZES[0]``.
     out_csv : Path, default=None
@@ -130,6 +160,7 @@ def run_context_scaling(
     DataFrame
         Aggregated curve points in exporter schema ``CONTEXT_SCALING_COLUMNS``.
     """
+    # Validate class compatibility, prepare root directory, and build schedule
     assert_baseline_classes(estimator, classes)
     root = cs.default_context_scaling_root(estimator, classes) if run_dir is None else Path(run_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -137,9 +168,13 @@ def run_context_scaling(
     runs = cs.context_scaling_runs(
         context_sizes=context_sizes,
         seeds=seeds,
-        smallest_train_rows=cs.SMALLEST_TRAIN_ROWS if smallest_train_rows is None else smallest_train_rows,
+        smallest_train_rows=cs.measure_smallest_train_rows(cut)
+        if smallest_train_rows is None
+        else smallest_train_rows,
         small_size=cs.CONTEXT_SIZES[0] if small_size is None else small_size,
     )
+
+    # Execute or dry-run every scheduled (context_size, seed) draw
     for run in runs:
         for seed in run.seeds:
             logger.info(
@@ -169,6 +204,7 @@ def run_context_scaling(
                 estimator=estimator,
             )
 
+    # Aggregate completed draws into the exporter curve schema
     if dry_run:
         return pd.DataFrame(columns=cs.CONTEXT_SCALING_COLUMNS)
 
@@ -204,7 +240,12 @@ def main(argv: list[str] | None = None) -> None:
         choices=[FEATURE_SPACE_CATCH22, FEATURE_SPACE_FULL],
         help=f"Feature space (default {FEATURE_SPACE_FULL}).",
     )
-    parser.add_argument("--n-jobs", type=int, default=-1, help="catch22 joblib jobs (default -1).")
+    parser.add_argument(
+        "--n-jobs",
+        type=int,
+        default=DEFAULT_N_JOBS,
+        help=f"catch22 joblib jobs (default {DEFAULT_N_JOBS}).",
+    )
     parser.add_argument(
         "--estimator",
         default=TABPFN_ESTIMATOR,

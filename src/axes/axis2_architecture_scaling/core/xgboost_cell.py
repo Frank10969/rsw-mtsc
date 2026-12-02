@@ -1,4 +1,4 @@
-"""Default-parameter XGBoost cell estimator on the 186 TabPFN features."""
+"""Default-parameter XGBoost cell estimator on TabPFN tabular features."""
 
 from __future__ import annotations
 
@@ -30,6 +30,13 @@ class XGBoostCellClassifier:
         Random seed.
     balanced : bool
         If True, fit with inverse-frequency sample weights.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (n_classes,)
+        Sorted unique class labels observed during ``fit``.
+    model_ : xgboost.XGBClassifier
+        Fitted XGBoost booster instance.
     """
 
     def __init__(self, seed: int, balanced: bool) -> None:

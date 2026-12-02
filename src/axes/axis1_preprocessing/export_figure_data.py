@@ -216,7 +216,22 @@ def attribution_curves_burnt_spot_table(
 
 
 def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[str]) -> list[Path]:
-    """Export Axis 1 attribution and normalization CSV tables from ``xai_dir``."""
+    """Export Axis 1 attribution and normalization CSV tables from ``xai_dir``.
+
+    Parameters
+    ----------
+    xai_dir : Path
+        Directory holding attribution NPZ files, quartiles, and optional Burnt Spot curves.
+    out_dir : Path
+        Output directory for CSV tables.
+    class_names : sequence of str
+        Class labels indexed by integer class codes in attribution archives.
+
+    Returns
+    -------
+    list of Path
+        Written CSV file paths.
+    """
     pad_occ = load_attributions(
         xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="pad_global_z", method="occlusion")
     )
@@ -242,8 +257,10 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
         and attribution.BURNT_SPOT_CLASS in class_names
     ):
         with np.load(curves_path) as archive:
-            bs_curves = {p: np.asarray(archive[f"{p}_mean"], dtype=float) for p in attribution.ATTRIBUTION_PIPELINES}
-            bs_counts = {p: int(archive[f"{p}_n"]) for p in attribution.ATTRIBUTION_PIPELINES}
+            burnt_spot_curves = {
+                p: np.asarray(archive[f"{p}_mean"], dtype=float) for p in attribution.ATTRIBUTION_PIPELINES
+            }
+            burnt_spot_counts = {p: int(archive[f"{p}_n"]) for p in attribution.ATTRIBUTION_PIPELINES}
         by_panel = {
             ("lime", "pad"): load_attributions(pad_lime_path),
             ("lime", "main"): load_attributions(main_lime_path),
@@ -253,16 +270,16 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
         burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)
         written.append(
             write_table(
-                attribution_curves_burnt_spot_table(by_panel, bs_curves, bs_counts, burnt_idx),
+                attribution_curves_burnt_spot_table(by_panel, burnt_spot_curves, burnt_spot_counts, burnt_idx),
                 out_dir,
-                rf.STEM_ATTRIBUTION_CURVES_BS,
+                rf.STEM_ATTRIBUTION_CURVES_BURNT_SPOT,
             )
         )
     return written
 
 
 def export_figure_data(run_dir: Path, out_dir: Path, xai_dir: Path | None = None) -> list[Path]:
-    """Write the axis 1 figure tables of ``run_dir`` (and optional ``xai_dir``) to ``out_dir``.
+    """Write axis 1 figure tables from ``run_dir`` and optional ``xai_dir``.
 
     Parameters
     ----------

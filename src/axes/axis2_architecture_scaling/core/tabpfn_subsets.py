@@ -79,7 +79,7 @@ def select_subset_columns(
     catch22_columns: Sequence[str] | None = None,
     point_column: str = POINT_COLUMN,
 ) -> list[str]:
-    """Select feature columns belonging to one of the five main-text subsets.
+    """Select feature columns for one of the five TabPFN feature subsets.
 
     Parameters
     ----------
@@ -195,7 +195,26 @@ def load_test_catch22_or_extract(
     n_test_rows: int,
     extractor: CatchExtractor = extract_catch22,
 ) -> tuple[NDArray[Any], list[str]]:
-    """Return cached test catch22 features or extract them from the frozen split."""
+    """Return cached test catch22 features or extract them from the frozen split.
+
+    Parameters
+    ----------
+    data_dir : Path
+        Axis 2 subsample directory holding the catch22 cache.
+    split_dir : Path
+        Frozen split bundle directory containing ``split_test.npz``.
+    n_test_rows : int
+        Expected row count used to validate an existing cache.
+    extractor : callable, default=extract_catch22
+        Feature extractor invoked when the cache is absent or row-mismatched.
+
+    Returns
+    -------
+    features : ndarray of shape (n_test_rows, n_catch22)
+        Extracted or cached catch22 feature matrix.
+    names : list of str
+        Ordered catch22 feature column names.
+    """
     cache_path = catch22_test_cache_path(data_dir)
     if cache_path.exists():
         features, names, _ = load_feature_cache(cache_path)
@@ -224,7 +243,34 @@ def load_tabpfn_subset_data(
     tabpfn_run_dir: Path | None = None,
     extractor: CatchExtractor = extract_catch22,
 ) -> tuple[pd.DataFrame, NDArray[Any], pd.DataFrame, NDArray[Any], list[str]]:
-    """Load or build numeric TabPFN train and test features for ``train_size``."""
+    """Load or build numeric TabPFN train and test features for ``train_size``.
+
+    Parameters
+    ----------
+    train_size : int
+        Target training subsample size.
+    data_dir : Path
+        Axis 2 subsample and catch22 cache directory.
+    split_dir : Path
+        Frozen split bundle directory.
+    tabpfn_run_dir : Path or None, default=None
+        Optional Axis 2 run folder with persisted ``tabpfn_icl`` context arrays.
+    extractor : callable, default=extract_catch22
+        Catch22 extractor used when caches are absent.
+
+    Returns
+    -------
+    X_train : DataFrame of shape (train_size, n_features)
+        Numeric TabPFN training features.
+    y_train : ndarray of shape (train_size,)
+        Encoded training labels.
+    X_test : DataFrame of shape (n_test, n_features)
+        Numeric TabPFN test features matching ``X_train.columns``.
+    y_test : ndarray of shape (n_test,)
+        Encoded test labels.
+    catch22_names : list of str
+        Ordered catch22 feature column names.
+    """
     context_path = (
         cell_out_dir(tabpfn_run_dir, TABPFN_MODEL, train_size) / TABPFN_ICL_ARTIFACT_FILE
         if tabpfn_run_dir is not None
@@ -284,7 +330,7 @@ def run_tabpfn_subsets_analysis(
     sizes : sequence of int, default=TRAIN_SIZES
         Training sizes to evaluate.
     subsets : sequence of str, default=TABPFN_SUBSETS
-        Five main-text subsets to evaluate.
+        Five TabPFN feature subsets to evaluate.
     tabpfn_run_dir : Path or None, default=None
         Optional Axis 2 run folder with persisted ``tabpfn_icl`` contexts.
     data_dir, split_dir : Path or None, default=None

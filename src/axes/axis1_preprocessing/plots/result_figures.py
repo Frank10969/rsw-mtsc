@@ -28,8 +28,8 @@ STEM_GAP = "generalization_gap"
 STEM_CONFUSION = "confusion_matrices"
 STEM_ATTRIBUTION_OCCLUSION = "attribution_mean_occlusion"
 STEM_NORMALIZATION_FORCE = "normalization_force"
-STEM_ATTRIBUTION_CURVES_BS = "attribution_curves_burnt_spot"
-OPTIONAL_STEMS = frozenset({STEM_ATTRIBUTION_CURVES_BS})
+STEM_ATTRIBUTION_CURVES_BURNT_SPOT = "attribution_curves_burnt_spot"
+OPTIONAL_STEMS = frozenset({STEM_ATTRIBUTION_CURVES_BURNT_SPOT})
 
 METRICS = ("balanced_accuracy", "f1_macro", "mcc")
 POINT_REFERENCE = "baseline_point"
@@ -104,7 +104,7 @@ TIMESTEP_LABEL = "Timestep"
 PHASE_TICKS_NARROW = [PHASE_BOUNDARIES["PRE"][1], PHASE_BOUNDARIES["MAIN"][1]]
 ATTRIBUTION_HEIGHT_IN = 4.3
 NORM_FORCE_HEIGHT_IN = 2.75
-CURVES_BS_HEIGHT_IN = 4.5
+CURVES_BURNT_SPOT_HEIGHT_IN = 4.5
 
 AXIS_NORM = "Normalization"
 AXIS_TRUE = "True class"
@@ -515,7 +515,21 @@ def draw_colored_curve(
     attributions: np.ndarray,
     norm: Normalize,
 ) -> None:
-    """Plot a gray raw curve overlaid with ``plasma``-colored attribution segments."""
+    """Plot a gray raw curve with ``plasma``-colored attribution segments.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target subplot axes.
+    timesteps : ndarray of shape (n_timepoints,)
+        Timeline coordinates matching ``signal``.
+    signal : ndarray of shape (n_timepoints,)
+        Raw mean signal trajectory.
+    attributions : ndarray of shape (n_timepoints,)
+        Window attribution values aligned per timestep, or NaN outside trimmed windows.
+    norm : Normalize
+        Color normalization mapping attribution values onto ``ATTRIBUTION_CMAP``.
+    """
     ax.plot(timesteps, signal, color=style.REFERENCE_COLOR, linewidth=CURVE_LINE_WIDTH)
     points = np.column_stack([timesteps, signal])
     segments = np.stack([points[:-1], points[1:]], axis=1)
@@ -554,7 +568,7 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
         fig, axes = plt.subplots(
             len(CHANNELS),
             len(columns),
-            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, CURVES_BS_HEIGHT_IN),
+            figsize=(style.DOUBLE_COLUMN_WIDTH_IN, CURVES_BURNT_SPOT_HEIGHT_IN),
             sharex=True,
             sharey="row",
             squeeze=False,
@@ -601,5 +615,5 @@ FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     STEM_CONFUSION: draw_confusion_matrices,
     STEM_ATTRIBUTION_OCCLUSION: draw_attribution_mean_occlusion,
     STEM_NORMALIZATION_FORCE: draw_normalization_force,
-    STEM_ATTRIBUTION_CURVES_BS: draw_attribution_curves_burnt_spot,
+    STEM_ATTRIBUTION_CURVES_BURNT_SPOT: draw_attribution_curves_burnt_spot,
 }

@@ -75,7 +75,6 @@ class RecordingSubsetClassifier:
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         pred_cols = list(X.columns)
         self.log.append((self.fit_columns, pred_cols))
-        # Deterministic class rules by column subset so balanced accuracy separates subsets cleanly.
         if pred_cols == ["point"]:
             return np.where(np.arange(len(X)) % 2 == 0, 0, 1)
         if any("HistogramMode" in col for col in pred_cols) and "weld_energy" not in pred_cols:

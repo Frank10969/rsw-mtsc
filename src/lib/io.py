@@ -78,3 +78,16 @@ def load_npz_members(path: str | Path, *keys: str, dtype: Any = None) -> tuple[N
     """Return the named arrays of an npz archive, optionally cast to ``dtype``."""
     with np.load(path) as data:
         return tuple(np.asarray(data[key], dtype=dtype) for key in keys)
+
+
+def close_memmap(array: object) -> None:
+    """Close the underlying mmap handle when ``array`` is a numpy memmap.
+
+    Parameters
+    ----------
+    array : object
+        Candidate array or ``numpy.memmap`` instance.
+    """
+    mmap_handle = getattr(array, "_mmap", None)
+    if mmap_handle is not None:
+        mmap_handle.close()

@@ -38,7 +38,7 @@ from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pip
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import read_json, serialize
+from lib.io import close_memmap, read_json, serialize
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (
@@ -131,13 +131,6 @@ def ensure_subsample(run_dir: Path, train_size: int) -> None:
     log_prior_match(y, y[subsample_indices])
     X = read_npz_rows(train_path, "X", subsample_indices)
     save_subsample_npz(X, y[subsample_indices], point[subsample_indices], subsample_indices, path)
-
-
-def close_memmap(array: Any) -> None:
-    """Close the underlying mmap handle when ``array`` is a numpy memmap."""
-    mmap_handle = getattr(array, "_mmap", None)
-    if mmap_handle is not None:
-        mmap_handle.close()
 
 
 def run_pipeline(

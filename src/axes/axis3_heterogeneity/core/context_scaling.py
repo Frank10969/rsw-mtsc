@@ -51,19 +51,12 @@ from lib import paths
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import get_logger
-from lib.splits.axis3 import DEFECT_GROUP_COL, FOUR_CLASSES, LEVEL_DHI, LEVEL_DLO, LEVEL_DM, SPLITS_KIND, TRAIN_LABEL
+from lib.splits.axis3 import DEFECT_GROUP_COL, FOUR_CLASSES, LEVEL_DHI, SPLITS_KIND, TRAIN_LABEL
 
 logger = get_logger(__name__)
 
 CONTEXT_SIZES = (50_000, 100_000, 200_000, 400_000, 800_000)
 CONTEXT_SEEDS = (40, 42, 44)
-
-DHI_TRAIN_ROWS = 1_540_873
-SMALLEST_TRAIN_ROWS = {
-    LEVEL_DHI: DHI_TRAIN_ROWS,
-    LEVEL_DM: 433_673,
-    LEVEL_DLO: 121_213,
-}
 
 MIN_ROWS_PER_CLASS = 10
 SMALL_SIZE_MIN_ROWS_PER_CLASS = 5
@@ -123,30 +116,41 @@ def measure_smallest_train_rows(cut: str) -> dict[str, int]:
     }
 
 
-def levels_for_size(
-    n_train_rows: int,
-    smallest_train_rows: Mapping[str, int] = SMALLEST_TRAIN_ROWS,
-) -> list[str]:
+def levels_for_size(n_train_rows: int, smallest_train_rows: Mapping[str, int]) -> list[str]:
     """Return levels whose smallest training base has at least ``n_train_rows``."""
     return [level for level in LEVEL_ORDER if n_train_rows <= smallest_train_rows[level]]
 
 
-def training_bases_for_size(
-    n_train_rows: int,
-    smallest_train_rows: Mapping[str, int] = SMALLEST_TRAIN_ROWS,
-) -> tuple[str, ...]:
+def training_bases_for_size(n_train_rows: int, smallest_train_rows: Mapping[str, int]) -> tuple[str, ...]:
     """Return training base ids active at ``n_train_rows`` in standard order."""
     levels = set(levels_for_size(n_train_rows, smallest_train_rows))
     return tuple(training_base_id(base) for base in all_bases() if base.level in levels)
 
 
 def context_scaling_runs(
+    smallest_train_rows: Mapping[str, int],
     context_sizes: Sequence[int] = CONTEXT_SIZES,
     seeds: Sequence[int] = CONTEXT_SEEDS,
-    smallest_train_rows: Mapping[str, int] = SMALLEST_TRAIN_ROWS,
     small_size: int = CONTEXT_SIZES[0],
 ) -> list[ContextScalingRun]:
-    """Build the context-scaling schedule over the requested sizes and seeds."""
+    """Build the context-scaling schedule over the requested sizes and seeds.
+
+    Parameters
+    ----------
+    smallest_train_rows : mapping of str to int
+        Minimum train manifest row count per heterogeneity level.
+    context_sizes : sequence of int, default=CONTEXT_SIZES
+        Target training row counts to schedule.
+    seeds : sequence of int, default=CONTEXT_SEEDS
+        Random seeds per context size.
+    small_size : int, default=CONTEXT_SIZES[0]
+        Context size using ``SMALL_SIZE_MIN_ROWS_PER_CLASS``.
+
+    Returns
+    -------
+    list of ContextScalingRun
+        Sorted schedule entries across ``context_sizes``.
+    """
     seed_tuple = tuple(seeds)
     return [
         ContextScalingRun(
@@ -166,7 +170,7 @@ def proportional_share(available: int, n_rows: int, total: int) -> int:
 
 
 def lifted_classes(counts: Mapping[str, int], n_rows: int, minimum_per_class: int) -> list[str]:
-    """Return sorted class names raised to the floor above their proportional share."""
+    """Return sorted class names raised to the floor above proportional share."""
     total = sum(counts.values())
     return sorted(
         label
@@ -247,7 +251,26 @@ def stratified_positions(labels: np.ndarray, n_rows: int, seed: int, minimum_per
 
 
 def draw_train_ids(base: TrainingBase, cut: str, n_rows: int, seed: int, minimum_per_class: int) -> ContextDraw:
-    """Draw ``n_rows`` training sample ids for ``base`` proportionally with a floor."""
+    """Draw ``n_rows`` training sample ids proportionally with a floor.
+
+    Parameters
+    ----------
+    base : TrainingBase
+        Training base whose train split is drawn.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    n_rows : int
+        Exact number of training rows to draw.
+    seed : int
+        Random seed of the stratified draw.
+    minimum_per_class : int
+        Per-class minimum row floor, capped at available rows per class.
+
+    Returns
+    -------
+    ContextDraw
+        Selected sample ids, realized class counts, and floor-lifted classes.
+    """
     path = base_split_path(base, TRAIN_LABEL, cut)
     keep = manifest_side_positions(base, TRAIN_LABEL, cut)
     meta = read_metadata_frame(path, keep, [SAMPLE_ID_COLUMN, DEFECT_GROUP_COL])
@@ -333,7 +356,24 @@ def make_run_base_fn(
     classes: Sequence[str] = tuple(FOUR_CLASSES),
     dropped_rows: Mapping[str, int] | None = None,
 ) -> Callable[..., tuple[dict[str, Any], pd.DataFrame]]:
-    """Build a ``run_base`` wrapper restricting train rows to ``ids_by_base``."""
+    """Build a ``run_base`` wrapper restricting train rows to ``ids_by_base``.
+
+    Parameters
+    ----------
+    ids_by_base : mapping of str to set of str
+        Allowed training sample ids keyed by ``training_base_id``.
+    n_train_rows : int
+        Target draw size before any class-drop exclusions.
+    classes : sequence of str, default=FOUR_CLASSES
+        Active classes retained during training and evaluation.
+    dropped_rows : mapping of str to int or None, default=None
+        Optional count of rows excluded per base by ``classes``.
+
+    Returns
+    -------
+    callable
+        Wrapper matching ``run_base`` with ``train_restrict_ids`` fixed.
+    """
 
     def run_base_with_context(
         base: TrainingBase,
@@ -387,7 +427,27 @@ def assert_seam_signature(run_base_fn: Callable[..., Any]) -> None:
 
 
 def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> dict[str, Any]:
-    """Return the uncapped D-HI curve record from ``main_run_dir``."""
+    """Return the uncapped D-HI curve record from ``main_run_dir``.
+
+    Parameters
+    ----------
+    main_run_dir : Path
+        Uncapped main Axis 3 run folder with pooled tables or D-HI predictions.
+    classes : sequence of str or None
+        Active classes scored by ``balanced_accuracy``. None reads D-HI manifests.
+
+    Returns
+    -------
+    dict
+        Curve point record with ``level, n_train_rows, seed, balanced_accuracy``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If both pooled level table and D-HI predictions are missing.
+    ValueError
+        If the pooled D-HI row or ``n_train`` in ``dhi/metrics.json`` is missing.
+    """
     main_dir = Path(main_run_dir)
     level_csv = main_dir / POOLED_SUBDIR / f"{LEVEL_TABLE}.csv"
     dhi_dir = main_dir / DHI_ID
@@ -406,12 +466,11 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
         raise FileNotFoundError(f"{main_dir}: missing pooled level table and {DHI_ID} predictions")
 
     dhi_metrics = read_json(dhi_dir / METRICS_FILE, default={}) or {}
-    if "n_train" in dhi_metrics:
-        removed = dhi_metrics.get("config", {}).get("rows_removed_by_class", {})
-        removed_train = sum(int(entry.get(TRAIN_LABEL, 0)) for entry in removed.values())
-        n_train_rows = int(dhi_metrics["n_train"]) + removed_train
-    else:
-        n_train_rows = DHI_TRAIN_ROWS
+    if "n_train" not in dhi_metrics:
+        raise ValueError(f"{dhi_dir / METRICS_FILE}: missing n_train")
+    removed = dhi_metrics.get("config", {}).get("rows_removed_by_class", {})
+    removed_train = sum(int(entry.get(TRAIN_LABEL, 0)) for entry in removed.values())
+    n_train_rows = int(dhi_metrics["n_train"]) + removed_train
     return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": bacc}
 
 

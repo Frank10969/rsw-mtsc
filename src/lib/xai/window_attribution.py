@@ -33,7 +33,32 @@ REGION_BOUNDARIES: dict[str, tuple[int, int]] = {
 def validate_inputs(
     X: NDArray[Any], classes: NDArray[Any], train_mean: NDArray[Any]
 ) -> tuple[NDArray[Any], NDArray[np.intp], NDArray[Any]]:
-    """Validate shapes of ``X``, ``classes`` and ``train_mean``."""
+    """Validate shapes of ``X``, ``classes`` and ``train_mean``.
+
+    Parameters
+    ----------
+    X : ndarray of shape (n_cases, n_channels, n_timepoints)
+        Input time-series tensor.
+    classes : ndarray of shape (n_cases,)
+        Integer target class indices aligned with ``X``.
+    train_mean : ndarray of shape (n_channels, n_timepoints)
+        Channel-wise training mean matching ``X.shape[1:]``.
+
+    Returns
+    -------
+    X_arr : ndarray of shape (n_cases, n_channels, n_timepoints)
+        Array view of ``X``.
+    classes_arr : ndarray of shape (n_cases,)
+        Integer class index array with dtype ``intp``.
+    train_mean_arr : ndarray of shape (n_channels, n_timepoints)
+        Array view of ``train_mean``.
+
+    Raises
+    ------
+    ValueError
+        If ``X`` is not 3-D, ``train_mean`` mismatches ``X.shape[1:]``,
+        or ``classes`` length differs from ``len(X)``.
+    """
     X_arr = np.asarray(X)
     train_mean_arr = np.asarray(train_mean)
     classes_arr = np.asarray(classes, dtype=np.intp)
@@ -181,7 +206,7 @@ def window_attribution(
     n_perturbations: int = N_LIME_PERTURBATIONS,
     seed: int = RANDOM_STATE,
 ) -> NDArray[np.float64]:
-    """Compute window attributions of ``classes`` via ``"lime"`` or ``"occlusion"``.
+    """Compute window attributions via ``"lime"`` or ``"occlusion"``.
 
     Parameters
     ----------

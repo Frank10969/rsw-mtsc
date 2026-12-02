@@ -38,6 +38,7 @@ OK = "OK"
 SURFACE = "Surface Defect"
 BURNT = "Burnt Spot"
 CRITICAL = "Critical Error"
+SYNTHETIC_SMALLEST = {LEVEL_DHI: 1_000_000, LEVEL_DM: 500_000, LEVEL_DLO: 150_000}
 
 EXCLUSIONS = """
 [metadata]
@@ -162,16 +163,16 @@ def imbalanced_labels(counts: dict[str, int]) -> np.ndarray:
 
 
 def test_context_scaling_schedule_uses_five_doubling_sizes_three_seeds_and_floors() -> None:
-    runs = cs.context_scaling_runs()
+    runs = cs.context_scaling_runs(SYNTHETIC_SMALLEST)
 
     assert [run.n_train_rows for run in runs] == [50_000, 100_000, 200_000, 400_000, 800_000]
     assert all(run.seeds == (40, 42, 44) for run in runs)
     assert [run.minimum_per_class for run in runs] == [5, 10, 10, 10, 10]
-    assert cs.levels_for_size(50_000) == [LEVEL_DHI, LEVEL_DM, LEVEL_DLO]
-    assert cs.levels_for_size(100_000) == [LEVEL_DHI, LEVEL_DM, LEVEL_DLO]
-    assert cs.levels_for_size(200_000) == [LEVEL_DHI, LEVEL_DM]
-    assert cs.levels_for_size(400_000) == [LEVEL_DHI, LEVEL_DM]
-    assert cs.levels_for_size(800_000) == [LEVEL_DHI]
+    assert cs.levels_for_size(50_000, SYNTHETIC_SMALLEST) == [LEVEL_DHI, LEVEL_DM, LEVEL_DLO]
+    assert cs.levels_for_size(100_000, SYNTHETIC_SMALLEST) == [LEVEL_DHI, LEVEL_DM, LEVEL_DLO]
+    assert cs.levels_for_size(200_000, SYNTHETIC_SMALLEST) == [LEVEL_DHI, LEVEL_DM]
+    assert cs.levels_for_size(400_000, SYNTHETIC_SMALLEST) == [LEVEL_DHI, LEVEL_DM]
+    assert cs.levels_for_size(800_000, SYNTHETIC_SMALLEST) == [LEVEL_DHI]
     assert len(runs[0].training_bases) == 10
     assert len(runs[2].training_bases) == 4
     assert runs[4].training_bases == ("dhi",)
@@ -271,12 +272,20 @@ def test_run_context_scaling_orchestrates_five_sizes_three_seeds_and_floors(
         (out_dir / METRICS_FILE).write_text(json.dumps(metrics), encoding="utf-8")
         return metrics, predictions
 
+    measured_cuts: list[str] = []
+
+    def fake_measure_smallest(cut: str) -> dict[str, int]:
+        measured_cuts.append(cut)
+        return dict(SYNTHETIC_SMALLEST)
+
+    monkeypatch.setattr(cs, "measure_smallest_train_rows", fake_measure_smallest)
     monkeypatch.setattr(cs, "draw_train_ids", fake_draw_train_ids)
     monkeypatch.setattr(cs, "run_base", fake_run_base)
 
     run_dir = tmp_path / "scaling_run"
     curve = run_context_scaling.run_context_scaling(run_dir=run_dir)
 
+    assert measured_cuts == [GLOBAL_CUT]
     assert len(draw_calls) == (10 + 10 + 4 + 4 + 1) * 3
     assert len(run_calls) == len(draw_calls)
     assert {n for _, n, _, _ in draw_calls} == {50_000, 100_000, 200_000, 400_000, 800_000}
@@ -354,6 +363,13 @@ def test_run_context_scaling_end_to_end_on_synthetic_pools_and_fake_classifier(
 
 
 def test_dry_run_writes_overviews_without_fitting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    measured_cuts: list[str] = []
+
+    def fake_measure_smallest(cut: str) -> dict[str, int]:
+        measured_cuts.append(cut)
+        return dict(SYNTHETIC_SMALLEST)
+
+    monkeypatch.setattr(cs, "measure_smallest_train_rows", fake_measure_smallest)
     monkeypatch.setattr(
         cs,
         "draw_train_ids",
@@ -368,6 +384,7 @@ def test_dry_run_writes_overviews_without_fitting(tmp_path: Path, monkeypatch: p
     run_dir = tmp_path / "dry"
     curve = run_context_scaling.run_context_scaling(run_dir=run_dir, dry_run=True)
 
+    assert measured_cuts == [GLOBAL_CUT]
     assert curve.empty
     assert list(curve.columns) == export_figure_data.CONTEXT_SCALING_COLUMNS
     assert (run_dir / "n50000" / "seed40" / cs.CONTEXT_SCALING_OVERVIEW_FILE).exists()
@@ -464,3 +481,12 @@ def test_seam_guards_and_incomplete_aggregation_errors(tmp_path: Path, monkeypat
     (broken_dir / cs.CONTEXT_SCALING_OVERVIEW_FILE).write_text("{broken", encoding="utf-8")
     with pytest.raises(ValueError, match=cs.CONTEXT_SCALING_OVERVIEW_FILE):
         cs.aggregate_context_scaling(tmp_path / "broken_root")
+
+    incomplete_main = tmp_path / "incomplete_main"
+    pooled = incomplete_main / POOLED_SUBDIR
+    pooled.mkdir(parents=True)
+    pd.DataFrame([{"level": LEVEL_DHI, MATERIAL_GROUP_COL: "all", "balanced_accuracy": 0.7}]).to_csv(
+        pooled / f"{LEVEL_TABLE}.csv", index=False
+    )
+    with pytest.raises(ValueError, match="n_train"):
+        cs.main_run_dhi_record(incomplete_main, FOUR_CLASSES)

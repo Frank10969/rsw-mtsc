@@ -81,7 +81,7 @@ def hard_metrics(y_true: NDArray[Any], y_pred: NDArray[Any], n_classes: int) -> 
 
 
 def probability_state_metrics(y_true: NDArray[Any], proba: NDArray[Any]) -> dict[str, float]:
-    """Compute hard metrics, classwise ECE, and Brier score for one probability array.
+    """Compute hard, classwise ECE, and Brier metrics from probabilities.
 
     Parameters
     ----------
@@ -209,7 +209,26 @@ def run_prior_correction_cells(
     seed: int = RANDOM_STATE,
     estimator_factory: Callable[..., Any] | None = None,
 ) -> list[Path]:
-    """Fit ``xgboost_unweighted`` and ``xgboost_balanced`` cells across ``sizes``."""
+    """Fit ``xgboost_unweighted`` and ``xgboost_balanced`` cells across ``sizes``.
+
+    Parameters
+    ----------
+    cells_dir : Path
+        Root directory receiving ``n<size>/xgboost_unweighted`` and ``n<size>/xgboost_balanced``.
+    sizes : sequence of int, default=TRAIN_SIZES
+        Training subsample sizes to fit.
+    data_dir, split_dir : Path or None, default=None
+        Axis 2 subsample root and frozen split bundle passed to ``run_cell``.
+    seed : int, default=RANDOM_STATE
+        Random seed forwarded to XGBoost.
+    estimator_factory : callable or None, default=None
+        Optional cell estimator builder. None uses ``build_estimator``.
+
+    Returns
+    -------
+    list of Path
+        Cell output directories processed across sizes and models.
+    """
     factory = build_estimator if estimator_factory is None else estimator_factory
     written: list[Path] = []
     for size in sizes:

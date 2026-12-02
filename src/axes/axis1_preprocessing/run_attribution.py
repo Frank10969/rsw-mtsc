@@ -1,4 +1,4 @@
-"""Standalone Axis 1 Occlusion/LIME attribution and force-normalization runner."""
+"""Write Axis 1 Occlusion/LIME attributions and N1-N4 quartiles."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ logger = get_logger(__name__)
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run Axis 1 XAI attribution and N1-to-N4 normalization from the command line."""
+    """Run Axis 1 XAI attribution and N1-to-N4 normalization via the CLI."""
     parser = argparse.ArgumentParser(
         description="Fit Seed-42 N2 MiniRocket models directly for Occlusion/LIME and compute N1-N4 quartiles."
     )

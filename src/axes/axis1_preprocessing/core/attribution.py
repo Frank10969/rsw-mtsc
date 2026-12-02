@@ -21,6 +21,7 @@ from axes.axis1_preprocessing.core.seed_runs import (
     prepare_pipeline,
 )
 from lib.constants import RANDOM_STATE
+from lib.io import close_memmap
 from lib.logging_setup import get_logger
 from lib.preprocessing import PRE_PHASE_LENGTH
 from lib.xai import (
@@ -47,13 +48,6 @@ BURNT_SPOT_CURVES_FILE = "burnt_spot_curves.npz"
 BURNT_SPOT_CLASS = "Burnt Spot"
 
 
-def close_memmap(array: Any) -> None:
-    """Close the underlying mmap handle when ``array`` is a numpy memmap."""
-    mmap_handle = getattr(array, "_mmap", None)
-    if mmap_handle is not None:
-        mmap_handle.close()
-
-
 def pipeline_offset(pipeline_id: str) -> int:
     """Return the timeline start offset of ``pipeline_id`` on the 800-step axis."""
     return PRE_PHASE_LENGTH if pipeline_id.startswith("main") else 0
@@ -70,7 +64,28 @@ def attribute_pipeline(
     n_perturbations: int = N_LIME_PERTURBATIONS,
     width: int = WINDOW_WIDTH,
 ) -> tuple[dict[str, dict[str, Any]], NDArray[np.float64] | None, int]:
-    """Fit a Seed-42 N2 estimator directly and compute Occlusion and LIME attributions.
+    """Fit an N2 estimator and compute Occlusion and LIME attributions.
+
+    Parameters
+    ----------
+    pipeline_id : {"pad_global_z", "main_global_z"}
+        Pipeline identifier selecting trim and normalization.
+    inputs : dict
+        Loaded Axis 1 arrays from ``load_inputs``.
+    spill_dir : Path
+        Temporary directory for spilled memmap arrays.
+    out_dir : Path
+        Destination directory for attribution NPZ archives.
+    estimator_factory : callable or None, default=None
+        Maps a seed to an unfitted classifier. None uses ``default_estimator``.
+    seed : int, default=RANDOM_STATE
+        Random seed for fitting, instance selection, and LIME.
+    max_per_class : int, default=MAX_INSTANCES_PER_CLASS
+        Maximum selected correctly classified test welds per class.
+    n_perturbations : int, default=N_LIME_PERTURBATIONS
+        Number of LIME perturbations per weld.
+    width : int, default=WINDOW_WIDTH
+        Non-overlapping window width in timesteps.
 
     Returns
     -------
@@ -125,10 +140,10 @@ def attribute_pipeline(
     burnt_spot_n = 0
     if BURNT_SPOT_CLASS in class_names:
         burnt_idx = class_names.index(BURNT_SPOT_CLASS)
-        bs_mask = y_selected == burnt_idx
-        burnt_spot_n = int(bs_mask.sum())
+        burnt_spot_mask = y_selected == burnt_idx
+        burnt_spot_n = int(burnt_spot_mask.sum())
         if burnt_spot_n:
-            burnt_spot_mean = np.asarray(inputs["X_test"][indices[bs_mask]], dtype=np.float64).mean(axis=0)
+            burnt_spot_mean = np.asarray(inputs["X_test"][indices[burnt_spot_mask]], dtype=np.float64).mean(axis=0)
     return records, burnt_spot_mean, burnt_spot_n
 
 
@@ -193,10 +208,10 @@ def run_xai_analysis(
         try:
             class_names = [str(name) for name in inputs["classes_raw"]]
             attributions: dict[str, dict[str, dict[str, Any]]] = {}
-            bs_curves: dict[str, NDArray[np.float64]] = {}
-            bs_counts: dict[str, int] = {}
+            burnt_spot_curves: dict[str, NDArray[np.float64]] = {}
+            burnt_spot_counts: dict[str, int] = {}
             for pipeline_id in ATTRIBUTION_PIPELINES:
-                records, bs_mean, bs_n = attribute_pipeline(
+                records, burnt_spot_mean, burnt_spot_n = attribute_pipeline(
                     pipeline_id,
                     inputs,
                     spill_dir,
@@ -208,12 +223,12 @@ def run_xai_analysis(
                     width=width,
                 )
                 attributions[pipeline_id] = records
-                if bs_mean is not None:
-                    bs_curves[pipeline_id] = bs_mean
-                    bs_counts[pipeline_id] = bs_n
+                if burnt_spot_mean is not None:
+                    burnt_spot_curves[pipeline_id] = burnt_spot_mean
+                    burnt_spot_counts[pipeline_id] = burnt_spot_n
 
-            if bs_curves:
-                save_burnt_spot_curves(out_dir / BURNT_SPOT_CURVES_FILE, bs_curves, bs_counts)
+            if burnt_spot_curves:
+                save_burnt_spot_curves(out_dir / BURNT_SPOT_CURVES_FILE, burnt_spot_curves, burnt_spot_counts)
 
             shares = summarize_phase_shares(attributions, class_names)
             shares.to_csv(out_dir / PHASE_SHARES_FILE, index=False)

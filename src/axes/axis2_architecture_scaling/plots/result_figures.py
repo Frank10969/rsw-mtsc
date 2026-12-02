@@ -574,7 +574,7 @@ def format_size_power(size: int) -> str:
 
 
 def draw_tabpfn_feature_subsets(table: pd.DataFrame) -> Figure:
-    """Draw the three main-text TabPFN feature-subset bars across training sizes.
+    """Draw bars for the three primary TabPFN feature subsets across sizes.
 
     Parameters
     ----------
