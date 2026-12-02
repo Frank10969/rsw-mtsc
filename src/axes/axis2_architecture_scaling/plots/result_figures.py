@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -15,6 +16,13 @@ from matplotlib.ticker import NullLocator
 
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import PRIOR_LINE_ORDER, PRIOR_MATRIX_STEM
+from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
+    MAIN_FIGURE_SUBSETS,
+    SUBSET_ALL,
+    SUBSET_CATCH22_ONLY,
+    SUBSET_METADATA_ONLY,
+    SUBSETS_STEM,
+)
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
@@ -32,11 +40,14 @@ TRAIN_COLUMN = "train"
 TEST_RAW_COLUMN = "test_raw"
 TEST_EFFECTIVE_COLUMN = "test_effective"
 LINE_COLUMN = "line"
+SUBSET_COLUMN = "subset"
+BALANCED_ACCURACY_COLUMN = "balanced_accuracy"
 
 STEM_TRAINING_SIZE = "a2_training_size_metrics"
 STEM_CLASS_RECALL = "a2_class_recall"
 STEM_TRAIN_TEST = "a2_generalization_train_test"
 STEM_PRIOR_MATRIX = PRIOR_MATRIX_STEM
+STEM_TABPFN_SUBSETS = SUBSETS_STEM
 
 SIZES = TRAIN_SIZES
 LARGEST = SIZES[-1]
@@ -135,6 +146,22 @@ PRIOR_LINE_STYLES: dict[str, tuple[str, str, str, str]] = {
     "xgb_raw": ("XGBoost unweighted", style.OKABE_ITO_ORANGE, "o", "-"),
     "xgb_balanced": ("XGBoost balanced (training weights)", style.OKABE_ITO_ORANGE, "^", "--"),
     "xgb_prior": ("XGBoost unweighted + prior adjustment", style.OKABE_ITO_ORANGE, "s", ":"),
+}
+
+SUBSET_FIGURE_HEIGHT_IN = 3.8
+SUBSET_GROUP_STEP = 0.23
+SUBSET_BAR_FILL = 0.94
+SUBSET_VALUE_DECIMALS = 3
+SUBSET_LEGEND_COLUMNS = 2
+SUBSET_BAR_ZORDER = 3
+CHANCE_BALANCED_ACCURACY = 0.25
+CHANCE_DECIMALS = 2
+CHANCE_LINE_ZORDER = 2
+CHANCE_LINESTYLE = (0, (3, 2))
+SUBSET_SERIES: dict[str, tuple[str, str]] = {
+    SUBSET_METADATA_ONLY: ("Metadata only", style.OKABE_ITO_BLUE),
+    SUBSET_CATCH22_ONLY: ("Catch22 only", style.OKABE_ITO_VERMILLION),
+    SUBSET_ALL: ("Metadata and Catch22", style.OKABE_ITO_GREEN),
 }
 
 
@@ -537,10 +564,77 @@ def draw_prior_correction_matrix(table: pd.DataFrame) -> Figure:
     return fig
 
 
+def format_size_power(size: int) -> str:
+    """Return ``$10^k$`` for powers of ten, else a formatted integer."""
+    if size > 0:
+        exponent = round(math.log10(size))
+        if 10**exponent == size:
+            return f"$10^{exponent}$"
+    return style.format_int(size)
+
+
+def draw_tabpfn_feature_subsets(table: pd.DataFrame) -> Figure:
+    """Draw the three main-text TabPFN feature-subset bars across training sizes.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``train_size``, ``subset``, and ``balanced_accuracy``.
+
+    Returns
+    -------
+    Figure
+        Grouped bar chart comparing metadata-only, catch22-only, and combined features.
+    """
+    sizes = sorted(int(size) for size in table[SIZE_COLUMN].unique())
+    centers = np.arange(len(sizes), dtype=float)
+    offsets = np.array([-1.0, 0.0, 1.0]) * SUBSET_GROUP_STEP
+    width = SUBSET_GROUP_STEP * SUBSET_BAR_FILL
+    indexed = table.set_index([SIZE_COLUMN, SUBSET_COLUMN])[BALANCED_ACCURACY_COLUMN]
+
+    with style.context():
+        fig, ax = plt.subplots(figsize=(style.DOUBLE_COLUMN_WIDTH_IN, SUBSET_FIGURE_HEIGHT_IN))
+        for offset, subset in zip(offsets, MAIN_FIGURE_SUBSETS, strict=True):
+            label, color = SUBSET_SERIES[subset]
+            values = [float(indexed.loc[(size, subset)]) for size in sizes]
+            positions = (centers + offset).tolist()
+            ax.bar(positions, values, width=width, color=color, label=label, zorder=SUBSET_BAR_ZORDER)
+            for position, value in zip(positions, values, strict=True):
+                ax.annotate(
+                    style.format_number(value, SUBSET_VALUE_DECIMALS),
+                    (position, value),
+                    xytext=(0, style.VALUE_LABEL_OFFSET_PT),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=style.LABEL_PT,
+                    color=color,
+                )
+        ax.axhline(
+            CHANCE_BALANCED_ACCURACY,
+            color=style.REFERENCE_COLOR,
+            linestyle=CHANCE_LINESTYLE,
+            linewidth=layout.REFERENCE_WIDTH,
+            label=f"Chance level ({style.format_number(CHANCE_BALANCED_ACCURACY, CHANCE_DECIMALS)})",
+            zorder=CHANCE_LINE_ZORDER,
+        )
+        ax.set_xticks(centers)
+        ax.set_xticklabels([format_size_power(size) for size in sizes])
+        ax.set_xlabel(TRAIN_TEST_XLABEL)
+        ax.set_ylabel(style.METRIC_LABELS["balanced_accuracy"])
+        ax.set_ylim(0.0, 1.0)
+        ax.yaxis.set_major_formatter(style.axis_formatter(1))
+        ax.grid(axis="x", visible=False)
+        ax.legend(ncol=SUBSET_LEGEND_COLUMNS, loc="upper left")
+        fig.tight_layout()
+    return fig
+
+
 FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     STEM_TRAINING_SIZE: draw_training_size_metrics,
     STEM_CLASS_RECALL: draw_class_recall,
     STEM_TRAIN_TEST: draw_generalization_train_test,
     STEM_PRIOR_MATRIX: draw_prior_correction_matrix,
+    STEM_TABPFN_SUBSETS: draw_tabpfn_feature_subsets,
 }
 FIGURE_DPI = {STEM_TRAIN_TEST: TRAIN_TEST_DPI}

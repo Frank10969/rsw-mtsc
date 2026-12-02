@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
+from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import (
+    LINE_METRICS,
     build_prior_correction_matrix,
     evaluate_tabpfn_prior_states,
     evaluate_xgboost_prior_rows,
+    hard_metrics,
 )
 from axes.axis2_architecture_scaling.core.summary_table import effective_value
+from axes.axis2_architecture_scaling.core.tabpfn_subsets import SUBSET_COLUMNS, TABPFN_SUBSETS
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
 from lib.columns import FACTORY_COLUMN
@@ -29,6 +33,10 @@ RUN_DIR_COLUMN = "run_dir"
 
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
+STEM_HYBRID_BASE_MODEL = "a2_hybrid_base_model"
+HYBRID_MODEL = "hybrid"
+HYBRID_XGBOOST_META_MODEL = "hybrid_xgboost_meta"
+META_PRED_KEY = "base_learner_pred_xgboost_meta"
 CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
@@ -234,6 +242,39 @@ def prior_correction_matrix_table(run_dir: Path, prior_cells_dir: Path) -> pd.Da
     return build_prior_correction_matrix(tabpfn_states, xgb_rows, sizes=rf.SIZES)
 
 
+def tabpfn_subsets_table(subsets_path: Path) -> pd.DataFrame:
+    """Return the five-subset TabPFN table ordered by train size and subset."""
+    csv_path = subsets_path if subsets_path.is_file() else subsets_path / f"{rf.STEM_TABPFN_SUBSETS}.csv"
+    table = pd.read_csv(csv_path)
+    filtered = table[table[rf.SUBSET_COLUMN].isin(TABPFN_SUBSETS)].copy()
+    filtered[rf.SUBSET_COLUMN] = pd.Categorical(
+        filtered[rf.SUBSET_COLUMN], categories=list(TABPFN_SUBSETS), ordered=True
+    )
+    filtered = filtered.sort_values([rf.SIZE_COLUMN, rf.SUBSET_COLUMN], ignore_index=True)
+    filtered[rf.SUBSET_COLUMN] = filtered[rf.SUBSET_COLUMN].astype(str)
+    return filtered[list(SUBSET_COLUMNS)]
+
+
+def hybrid_base_model_table(run_dir: Path, sizes: Sequence[int] = rf.SIZES) -> pd.DataFrame:
+    """Return Hybrid-Ensemble and XGBoost metadata metrics from ``probas.npz``."""
+    rows: list[dict[str, object]] = []
+    for size in sizes:
+        probas_path = cell_out_dir(run_dir, HYBRID_MODEL, size) / PROBAS_FILE
+        if not probas_path.exists():
+            continue
+        with np.load(probas_path) as data:
+            if META_PRED_KEY not in data:
+                continue
+            y_test = np.asarray(data["y_test"])
+            hybrid_pred = np.asarray(data["y_pred_test"])
+            meta_pred = np.asarray(data[META_PRED_KEY])
+            n_classes = int(data["y_proba_test"].shape[1]) if "y_proba_test" in data else len(rf.CLASSES)
+        for model, pred in ((HYBRID_MODEL, hybrid_pred), (HYBRID_XGBOOST_META_MODEL, meta_pred)):
+            rows.append({rf.MODEL_COLUMN: model, rf.SIZE_COLUMN: int(size), **hard_metrics(y_test, pred, n_classes)})
+    columns = [rf.MODEL_COLUMN, rf.SIZE_COLUMN, *LINE_METRICS]
+    return pd.DataFrame(rows, columns=columns)
+
+
 def export(
     run_dir: Path,
     probe_run_dir: Path | None,
@@ -243,6 +284,7 @@ def export(
     data_dir: Path,
     tables_dir: Path,
     prior_cells_dir: Path | None = None,
+    tabpfn_subsets_dir: Path | None = None,
 ) -> list[Path]:
     """Write the figure CSVs to ``data_dir`` and the table CSVs to ``tables_dir``.
 
@@ -261,6 +303,8 @@ def export(
     prior_cells_dir : Path or None, default=None
         Optional folder with ``xgboost_unweighted`` and ``xgboost_balanced`` cells for
         ``a2_prior_correction_matrix``.
+    tabpfn_subsets_dir : Path or None, default=None
+        Optional folder or CSV produced by ``run_tabpfn_subsets`` for ``a2_tabpfn_feature_subsets``.
 
     Returns
     -------
@@ -276,10 +320,15 @@ def export(
         write_table(critical_error_table(cells, factories, factory_a, factory_b), tables_dir, STEM_CRITICAL_ERROR),
         write_table(compute_time_table(run_dir, probe_run_dir), tables_dir, STEM_COMPUTE_TIME),
     ]
+    hybrid_table = hybrid_base_model_table(run_dir, sizes=rf.SIZES)
+    if not hybrid_table.empty:
+        written.append(write_table(hybrid_table, tables_dir, STEM_HYBRID_BASE_MODEL))
     if prior_cells_dir is not None:
         written.append(
             write_table(prior_correction_matrix_table(run_dir, prior_cells_dir), data_dir, rf.STEM_PRIOR_MATRIX)
         )
+    if tabpfn_subsets_dir is not None:
+        written.append(write_table(tabpfn_subsets_table(tabpfn_subsets_dir), data_dir, rf.STEM_TABPFN_SUBSETS))
     return written
 
 
@@ -298,6 +347,12 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="optional folder with xgboost_unweighted and xgboost_balanced cells for a2_prior_correction_matrix",
     )
+    parser.add_argument(
+        "--tabpfn-subsets-dir",
+        type=Path,
+        default=None,
+        help="optional folder or CSV with TabPFN five-subset scores for a2_tabpfn_feature_subsets",
+    )
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder for the figure CSVs")
     parser.add_argument("--tables-dir", type=Path, default=TABLES_DIR, help="folder for the table CSVs")
     args = parser.parse_args(argv)
@@ -310,6 +365,7 @@ def main(argv: list[str] | None = None) -> None:
         args.data_dir,
         args.tables_dir,
         prior_cells_dir=args.prior_cells_dir,
+        tabpfn_subsets_dir=args.tabpfn_subsets_dir,
     )
 
 

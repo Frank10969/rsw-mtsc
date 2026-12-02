@@ -124,8 +124,6 @@ class TabPFNCellEstimator:
 
 def build_tabpfn_icl(seed: int, train_size: int, context: CellContext) -> TabPFNCellEstimator:
     """Build the class-balanced TabPFN cell estimator."""
-    from models.tabpfn.models import build_tabpfn_classifier
+    from models.tabpfn.models import build_tabpfn_icl_classifier
 
-    inner = build_tabpfn_classifier(random_state=seed, balance_probabilities=True)
-    inner.set_params(ignore_pretraining_limits=True, fit_mode=TABPFN_ICL_FIT_MODE)
-    return TabPFNCellEstimator(inner, context)
+    return TabPFNCellEstimator(build_tabpfn_icl_classifier(seed=seed), context)

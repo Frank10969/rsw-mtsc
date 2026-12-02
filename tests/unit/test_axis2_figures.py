@@ -95,11 +95,33 @@ def prior_correction_matrix_table() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def tabpfn_feature_subsets_table() -> pd.DataFrame:
+    scores = {
+        "metadata_only": (0.66, 0.73, 0.78),
+        "catch22_only": (0.33, 0.63, 0.72),
+        "all": (0.65, 0.73, 0.79),
+        "point_only": (0.38, 0.59, 0.61),
+        "without_point": (0.66, 0.73, 0.78),
+    }
+    rows = []
+    for size_idx, size in enumerate(rf.SIZES):
+        for subset, values in scores.items():
+            rows.append(
+                {
+                    rf.SIZE_COLUMN: size,
+                    rf.SUBSET_COLUMN: subset,
+                    rf.BALANCED_ACCURACY_COLUMN: values[size_idx],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 TABLES = {
     rf.STEM_TRAINING_SIZE: training_size_table,
     rf.STEM_CLASS_RECALL: class_recall_table,
     rf.STEM_TRAIN_TEST: train_test_table,
     rf.STEM_PRIOR_MATRIX: prior_correction_matrix_table,
+    rf.STEM_TABPFN_SUBSETS: tabpfn_feature_subsets_table,
 }
 
 
@@ -303,3 +325,98 @@ def test_run_figures_cli_renders_offline_without_env(tmp_path: Path) -> None:
     run_figures.main(["--data-dir", str(data_dir), "--out-dir", str(out_dir)])
 
     assert (out_dir / f"{rf.STEM_PRIOR_MATRIX}.png").stat().st_size > 0
+    assert (out_dir / f"{rf.STEM_TABPFN_SUBSETS}.png").stat().st_size > 0
+
+
+def test_tabpfn_subsets_draws_three_bars_per_size_with_chance_line() -> None:
+    table = tabpfn_feature_subsets_table()
+    fig = rf.draw_tabpfn_feature_subsets(table)
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    ax = fig.axes[0]
+    assert len(ax.containers) == 3
+    assert [bar.get_height() for bar in ax.containers[0]] == pytest.approx([0.66, 0.73, 0.78])
+    assert [bar.get_height() for bar in ax.containers[1]] == pytest.approx([0.33, 0.63, 0.72])
+    assert [bar.get_height() for bar in ax.containers[2]] == pytest.approx([0.65, 0.73, 0.79])
+    assert [tick.get_text() for tick in ax.get_xticklabels()] == ["$10^4$", "$10^5$", "$10^6$"]
+    assert any(np.allclose(line.get_ydata(), 0.25) for line in ax.lines)
+    texts = [child.get_text() for child in ax.texts]
+    assert len(texts) == 9
+    assert all("." in text and "," not in text for text in texts)
+    plt.close(fig)
+
+
+def test_export_with_tabpfn_subsets_dir_writes_subsets_csv(tmp_path: Path) -> None:
+    write_run(tmp_path / "run")
+    subsets_dir = tmp_path / "subsets"
+    subsets_dir.mkdir()
+    tabpfn_feature_subsets_table().sample(frac=1.0, random_state=3).to_csv(
+        subsets_dir / f"{rf.STEM_TABPFN_SUBSETS}{CSV_SUFFIX}", index=False
+    )
+
+    export_figure_data.main(
+        [
+            "--run-dir",
+            str(tmp_path / "run"),
+            "--tabpfn-subsets-dir",
+            str(subsets_dir),
+            "--data-dir",
+            str(tmp_path / "data"),
+            "--tables-dir",
+            str(tmp_path / "tables"),
+        ]
+    )
+
+    exported = read_table(tmp_path / "data", rf.STEM_TABPFN_SUBSETS)
+    assert len(exported) == len(rf.SIZES) * 5
+    assert list(exported[rf.SUBSET_COLUMN].iloc[:5]) == [
+        "metadata_only",
+        "catch22_only",
+        "all",
+        "point_only",
+        "without_point",
+    ]
+
+
+def test_export_writes_hybrid_base_model_table_from_probas(tmp_path: Path) -> None:
+    write_run(tmp_path / "run")
+    y_test = np.array([0, 0, 1, 1, 2, 2, 3, 3])
+    y_proba = np.full((len(y_test), len(rf.CLASSES)), 0.25)
+    hybrid_pred = np.array([0, 0, 1, 0, 2, 0, 3, 0])
+    meta_pred = np.array([0, 0, 1, 1, 2, 2, 3, 0])
+
+    for size in (rf.SIZES[0], rf.SIZES[2]):
+        hybrid_dir = cell_out_dir(tmp_path / "run", "hybrid", size)
+        hybrid_dir.mkdir(parents=True, exist_ok=True)
+        np.savez(
+            hybrid_dir / PROBAS_FILE,
+            y_test=y_test,
+            y_proba_test=y_proba,
+            y_pred_test=hybrid_pred,
+            base_learner_pred_xgboost_meta=meta_pred,
+        )
+    # Size without base_learner_pred_xgboost_meta should be skipped cleanly.
+    middle_dir = cell_out_dir(tmp_path / "run", "hybrid", rf.SIZES[1])
+    middle_dir.mkdir(parents=True, exist_ok=True)
+    np.savez(middle_dir / PROBAS_FILE, y_test=y_test, y_proba_test=y_proba, y_pred_test=hybrid_pred)
+
+    paths = export_figure_data.export(tmp_path / "run", None, None, "", "", tmp_path / "data", tmp_path / "tables")
+
+    assert export_figure_data.STEM_HYBRID_BASE_MODEL in [path.stem for path in paths]
+    table = read_table(tmp_path / "tables", export_figure_data.STEM_HYBRID_BASE_MODEL)
+    assert list(table.columns) == [
+        rf.MODEL_COLUMN,
+        rf.SIZE_COLUMN,
+        "balanced_accuracy",
+        "f1_macro",
+        "mcc",
+        "worst_class_recall",
+        "n_predicted_classes",
+    ]
+    assert sorted(table[rf.SIZE_COLUMN].unique().tolist()) == [rf.SIZES[0], rf.SIZES[2]]
+    indexed = table.set_index([rf.SIZE_COLUMN, rf.MODEL_COLUMN])
+    assert indexed.loc[(rf.SIZES[2], "hybrid"), "balanced_accuracy"] == pytest.approx(0.625)
+    assert indexed.loc[(rf.SIZES[2], "hybrid_xgboost_meta"), "balanced_accuracy"] == pytest.approx(0.875)
+    assert indexed.loc[(rf.SIZES[2], "hybrid_xgboost_meta"), "worst_class_recall"] == pytest.approx(0.5)
+    assert indexed.loc[(rf.SIZES[2], "hybrid_xgboost_meta"), "n_predicted_classes"] == pytest.approx(4.0)
