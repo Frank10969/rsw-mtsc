@@ -21,7 +21,7 @@ from axes.axis3_heterogeneity.run_axis3 import TrainingBaseRecord, run_experimen
 from lib.constants import BASELINE_MODELS
 from lib.io import write_text_atomic
 from lib.logging_setup import configure_root, get_logger
-from lib.splits.axis3 import FOUR_CLASSES, GLOBAL_CUT
+from lib.splits.axis3.layout import FOUR_CLASSES, GLOBAL_CUT
 from models.tabpfn.models import TABPFN_ICL_FIT_MODE
 
 logger = get_logger(__name__)

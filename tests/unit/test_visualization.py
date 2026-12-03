@@ -1,5 +1,7 @@
+import ast
 import subprocess
 import sys
+from pathlib import Path
 
 import matplotlib
 
@@ -68,12 +70,42 @@ def test_plot_confusion_matrix_saves_to_file(tmp_path, synthetic_predictions) ->
 
 def test_importing_common_does_not_mutate_global_style_or_palette() -> None:
     probe = (
+        "import importlib, pathlib; "
         "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; "
-        "g = plt.rcParams['axes.grid']; s = plt.rcParams['svg.fonttype']; "
-        "c = list(plt.rcParams['axes.prop_cycle'].by_key()['color']); "
-        "import lib.visualization.common; "
-        "assert plt.rcParams['axes.grid'] == g; "
-        "assert plt.rcParams['svg.fonttype'] == s; "
-        "assert list(plt.rcParams['axes.prop_cycle'].by_key()['color']) == c"
+        "before = plt.rcParams.copy(); "
+        "src_root = pathlib.Path('src'); "
+        "targets = ['lib.visualization', *[f'lib.visualization.{p.stem}' for p in sorted((src_root / 'lib' / 'visualization').glob('*.py')) if p.stem != '__init__']]; "
+        "targets += [f'axes.{p.parents[1].name}.plots.{p.stem}' if p.stem != '__init__' else f'axes.{p.parents[1].name}.plots' for p in sorted(src_root.glob('axes/*/plots/*.py'))]; "
+        "[importlib.import_module(name) for name in targets]; "
+        "assert plt.rcParams == before"
     )
-    subprocess.run([sys.executable, "-c", probe], check=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    subprocess.run([sys.executable, "-c", probe], cwd=repo_root, check=True)
+
+
+def test_plot_confusion_matrix_has_no_visible_gridlines(synthetic_predictions) -> None:
+    y_test, y_pred = synthetic_predictions
+    plot_confusion_matrix(y_test, y_pred, CLASS_NAMES)
+    fig = plt.gcf()
+    gridlines = [line for ax in fig.axes for line in [*ax.get_xgridlines(), *ax.get_ygridlines()]]
+    assert not any(line.get_visible() for line in gridlines)
+    plt.close("all")
+
+
+def test_src_modules_do_not_call_style_use() -> None:
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    offenders: list[str] = []
+    for path in sorted(src_root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "use"
+                and (
+                    (isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "style")
+                    or (isinstance(node.func.value, ast.Name) and node.func.value.id == "style")
+                )
+            ):
+                offenders.append(f"{path.relative_to(src_root)}:{node.lineno}")
+    assert offenders == []

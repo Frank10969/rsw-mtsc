@@ -77,7 +77,7 @@ ignore = ["E501", "E402", "B008", "B023", "B028", "B904", "B905", "B007"]
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"
-files = ["src/lib", "src/models"]
+files = ["src/lib", "src/models", "src/axes"]
 strict = true
 
 [[tool.mypy.overrides]]
@@ -97,6 +97,12 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = [
+    "axes.axis1_preprocessing.core.attribution",
+    "axes.axis1_preprocessing.core.normalization",
+    "axes.axis1_preprocessing.run_attribution",
+    "axes.axis2_architecture_scaling.core.prior_correction",
+    "axes.axis3_heterogeneity.core.context_scaling",
+    "axes.axis3_heterogeneity.run_context_scaling",
     "models.fcnn.*",
     "models.hybrid_ensemble.*",
     "models.hydra.*",

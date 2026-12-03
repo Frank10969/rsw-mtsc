@@ -18,14 +18,14 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     LEVEL_TABLE,
     POOLED_SUBDIR,
     PREDICTIONS_FILE,
+    class_indices,
+    metrics_record,
 )
 from axes.axis3_heterogeneity.core.base_features import read_metadata_frame
 from axes.axis3_heterogeneity.core.evaluate import (
     assert_pooled_equals_concatenated,
-    class_indices,
     confusion_from_predictions,
     load_predictions,
-    metrics_record,
     pool_confusions,
     read_sorted_predictions,
     tree_classes,
@@ -51,7 +51,7 @@ from lib import paths
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import get_logger
-from lib.splits.axis3 import DEFECT_GROUP_COL, FOUR_CLASSES, LEVEL_DHI, SPLITS_KIND, TRAIN_LABEL
+from lib.splits.axis3.layout import DEFECT_GROUP_COL, FOUR_CLASSES, LEVEL_DHI, SPLITS_KIND, TRAIN_LABEL
 
 logger = get_logger(__name__)
 
@@ -217,7 +217,9 @@ def class_allocation(counts: Mapping[str, int], n_rows: int, minimum_per_class: 
     return take
 
 
-def stratified_positions(labels: np.ndarray, n_rows: int, seed: int, minimum_per_class: int) -> np.ndarray:
+def stratified_positions(
+    labels: np.ndarray[Any, Any], n_rows: int, seed: int, minimum_per_class: int
+) -> np.ndarray[Any, Any]:
     """Return sorted row positions of a class-proportional draw with a floor.
 
     Parameters
