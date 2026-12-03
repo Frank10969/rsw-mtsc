@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 def main(argv: list[str] | None = None) -> None:
     """Run Axis 1 XAI attribution and N1-to-N4 normalization via the CLI."""
     parser = argparse.ArgumentParser(
-        description="Fit Seed-42 N2 MiniRocket models directly for Occlusion/LIME and compute N1-N4 quartiles."
+        description="Fit N2 MiniRocket models directly for Occlusion/LIME and compute N1-N4 quartiles."
     )
     parser.add_argument("--run-dir", type=Path, required=True, help="Axis 1 run folder holding subsample.npz.")
     parser.add_argument("--out-dir", type=Path, default=None, help="Output folder (default <run-dir>/xai).")
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> None:
         "--channels",
         nargs="+",
         default=list(DEFAULT_CHANNELS),
-        help="Channels included in N1-to-N4 normalization quartiles.",
+        help="Channels included in N1-to-N4 normalization quartiles (default all channels).",
     )
     parser.add_argument("--seed", type=int, default=RANDOM_STATE, help="Random seed for N2 fits and selection.")
     parser.add_argument("--max-per-class", type=int, default=MAX_INSTANCES_PER_CLASS, help="Max test welds per class.")

@@ -629,6 +629,7 @@ def run_scaling_experiment(
         logger.info("cell %s: %s (error_type=%s, duration=%.1fs)", cell, status, error_type, duration_s)
         records.append(record)
 
+    # Summary of the last train size.
     if finished_size is not None:
         summarize_after_size_row(root, finished_size)
 

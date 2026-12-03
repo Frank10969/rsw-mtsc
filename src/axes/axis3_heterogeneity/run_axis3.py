@@ -272,6 +272,7 @@ def run_experiment(
             records.append(record)
             continue
 
+        # Record timings of the finished base in the run status.
         record = TrainingBaseRecord(
             text,
             "ok",
@@ -287,6 +288,7 @@ def run_experiment(
         logger.info("%s: ok (duration=%.1fs)", text, record.duration_s)
         records.append(record)
 
+    # Runtime table over all bases of this run.
     write_runtime_overview(root, records, cut, feature_space)
     counts = Counter(r.status for r in records)
     logger.info("Axis 3 done: %d training bases %s (root=%s)", len(records), dict(counts), root)

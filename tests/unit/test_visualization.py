@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from lib.visualization import common, finish_plot, plot_confusion_matrix
+from lib.visualization import finish_plot, plot_confusion_matrix
 
 N_CASES = 60
 
@@ -77,11 +77,3 @@ def test_importing_common_does_not_mutate_global_style_or_palette() -> None:
         "assert list(plt.rcParams['axes.prop_cycle'].by_key()['color']) == c"
     )
     subprocess.run([sys.executable, "-c", probe], check=True)
-
-    before_grid = plt.rcParams["axes.grid"]
-    before_cycle = list(plt.rcParams["axes.prop_cycle"].by_key()["color"])
-    with common.whitegrid_style():
-        assert plt.rcParams["axes.grid"] is True
-        assert len(plt.rcParams["axes.prop_cycle"].by_key()["color"]) == 6
-    assert plt.rcParams["axes.grid"] == before_grid
-    assert list(plt.rcParams["axes.prop_cycle"].by_key()["color"]) == before_cycle

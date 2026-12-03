@@ -23,7 +23,7 @@ NORM_PIPELINES: dict[str, str] = {
     "point_z": "pad_point_z",
 }
 QUARTILE_PERCENTILES: dict[str, int] = {"q25": 25, "median": 50, "q75": 75}
-DEFAULT_CHANNELS: tuple[str, ...] = ("force",)
+DEFAULT_CHANNELS: tuple[str, ...] = tuple(CHANNEL_COLUMNS)
 
 
 def transform_channel(norm: str, X_channel: NDArray[Any], point_ids: NDArray[Any]) -> NDArray[Any]:

@@ -11,7 +11,7 @@ import pandas as pd
 
 from lib.constants import DEFAULT_DPI
 from lib.logging_setup import get_logger
-from lib.visualization.common import finish_plot, whitegrid_style
+from lib.visualization.common import finish_plot
 from lib.visualization.confusion import plot_confusion_matrix
 
 logger = get_logger(__name__)
@@ -47,19 +47,18 @@ def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None
         ("generalization_gap_f1_macro", "Generalization Gap F1-Macro"),
     ]
     x = np.arange(len(pipelines))
-    with whitegrid_style():
-        fig, axes = plt.subplots(1, 3, figsize=(16, 5))
-        for ax, (key, label) in zip(axes, panels):
-            values = [r[key] for r in results]
-            errors = [r.get(f"{key}_std", 0.0) for r in results]
-            ax.bar(x, values, yerr=errors, capsize=3, color="steelblue")
-            ax.set_xticks(x)
-            ax.set_xticklabels(pipelines, rotation=30, ha="right")
-            ax.set_title(label, fontweight="bold")
-            for position, value in zip(x, values):
-                ax.text(position, value, f"{value:.3f}", ha="center", va="bottom", fontsize=8)
-        fig.suptitle(f"Preprocessing pipelines x MiniROCKET (train n={train_size})", fontweight="bold")
-        finish_plot(fig, str(save_path))
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    for ax, (key, label) in zip(axes, panels):
+        values = [r[key] for r in results]
+        errors = [r.get(f"{key}_std", 0.0) for r in results]
+        ax.bar(x, values, yerr=errors, capsize=3, color="steelblue")
+        ax.set_xticks(x)
+        ax.set_xticklabels(pipelines, rotation=30, ha="right")
+        ax.set_title(label, fontweight="bold")
+        for position, value in zip(x, values):
+            ax.text(position, value, f"{value:.3f}", ha="center", va="bottom", fontsize=8)
+    fig.suptitle(f"Preprocessing pipelines x MiniROCKET (train n={train_size})", fontweight="bold")
+    finish_plot(fig, str(save_path))
 
 
 def save_upset(save_path: Path) -> None:
@@ -102,20 +101,19 @@ def plot_case_upset(
     pipeline_columns = list(membership.columns)
     frame = membership.copy()
     frame["true_class"] = [class_names[int(class_code)] for class_code in np.asarray(y_test)[membership.index]]
-    with whitegrid_style():
-        upset = UpSet(
-            frame.set_index(pipeline_columns),
-            sort_by="cardinality",
-            show_counts=True,
-        )
-        upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class")
-        upset.plot()
-        plt.suptitle(
-            f"Misclassified cases per pipeline combination ({len(membership)} of {len(y_test)})",
-            y=1.05,
-            fontsize=11,
-        )
-        save_upset(save_path)
+    upset = UpSet(
+        frame.set_index(pipeline_columns),
+        sort_by="cardinality",
+        show_counts=True,
+    )
+    upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class")
+    upset.plot()
+    plt.suptitle(
+        f"Misclassified cases per pipeline combination ({len(membership)} of {len(y_test)})",
+        y=1.05,
+        fontsize=11,
+    )
+    save_upset(save_path)
 
 
 def plot_point_upset(
@@ -165,20 +163,19 @@ def plot_point_upset(
     dominant = {p: Counter(y_test[index]).most_common(1)[0][0] for p, index in point_to_index.items()}
     frame = membership.copy()
     frame["true_class"] = [class_names[int(dominant[p])] for p in membership.index]
-    with whitegrid_style():
-        upset = UpSet(
-            frame.set_index(pipeline_columns),
-            sort_by="cardinality",
-            show_counts=True,
-        )
-        upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class (point mode)")
-        upset.plot()
-        plt.suptitle(
-            f"Welding points with misclassifications per pipeline combination ({len(membership)} points)",
-            y=1.05,
-            fontsize=11,
-        )
-        save_upset(save_path)
+    upset = UpSet(
+        frame.set_index(pipeline_columns),
+        sort_by="cardinality",
+        show_counts=True,
+    )
+    upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class (point mode)")
+    upset.plot()
+    plt.suptitle(
+        f"Welding points with misclassifications per pipeline combination ({len(membership)} points)",
+        y=1.05,
+        fontsize=11,
+    )
+    save_upset(save_path)
 
 
 def plot_pipeline(y_test: np.ndarray, y_pred: np.ndarray, class_names: list[str], pipeline_dir: Path) -> None:

@@ -92,7 +92,7 @@ uv run --extra cu128 python -m axes.axis1_preprocessing.run_attribution --run-di
 ```
 
 1. Fits MiniRocket across the 8 `trim x norm` pipelines and 5 seeds (`42` to `46`). The first run also creates the frozen 80/20 split in `DATA_DIR`, which axis 2 and the reference baselines use. A run restarts where it stopped.
-2. Standalone attribution and normalization step (`run_attribution`): fits the Seed-42 N2 MiniRocket models (`pad_global_z` and `main_global_z`) directly, runs 25-step non-overlapping window Occlusion and multivariate LIME (`n_perturbations=1000`, up to `200` correctly classified test welds per class), and writes N1 through N4 force-channel quartiles and separation ratios to `<axis1_run_dir>/xai`.
+2. Standalone attribution and normalization step (`run_attribution`): fits the Seed-42 N2 MiniRocket models (`pad_global_z` and `main_global_z`) directly, runs 25-step non-overlapping window Occlusion and multivariate LIME (`n_perturbations=1000`, up to `200` correctly classified test welds per class), and writes channel-wise N1 through N4 quartiles and separation ratios to `<axis1_run_dir>/xai`.
 
 ### Reference baselines
 

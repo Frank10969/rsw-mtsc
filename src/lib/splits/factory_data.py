@@ -173,6 +173,7 @@ def apply_factory_filters(
     )
     step("Non-steel welds (aluminium or unknown material)", df)
 
+    # Drop rows without defect group or defect class.
     before_label_dropna = len(df)
     df = df.dropna(subset=[DEFECT_GROUP_COL, DEFECT_CLASS_COL])
     if len(df) < before_label_dropna:
@@ -183,6 +184,7 @@ def apply_factory_filters(
         )
     step("Missing label (defect_group/defect_class)", df)
 
+    # Merge and exclude defect groups, then consolidate rare defect classes.
     before_harmonize = len(df)
     df = harmonize_labels(df, group_map, excluded_groups)
     if excluded_groups:
@@ -214,6 +216,7 @@ def apply_factory_filters(
         logger.info("%s dropped %d rows with NaN in metadata columns", factory, rows_dropped)
     step("Incomplete metadata", df)
 
+    # Drop rows whose signal arrays contain NaN.
     for column in ts_cols:
         has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
         n_bad = int(has_nan.sum())

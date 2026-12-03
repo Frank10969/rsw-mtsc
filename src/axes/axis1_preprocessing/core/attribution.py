@@ -1,4 +1,4 @@
-"""Standalone Axis 1 XAI attribution and force-normalization pipeline."""
+"""Standalone Axis 1 XAI attribution and normalization pipeline."""
 
 from __future__ import annotations
 

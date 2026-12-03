@@ -845,9 +845,11 @@ def run_evaluation(
     indices = class_indices(classes)
     if len(classes) != len(FOUR_CLASSES):
         logger.info("tree classes: %s", ", ".join(classes))
+    # Pool confusion matrices per level and material group
     materials = material_by_sample(frames)
     groups = partition_frames(frames, materials)
     pooled = pooled_confusions(groups)
+    # Pair test predictions of the same samples across levels
     frames_by_level = level_frames(frames)
     paired = paired_predictions(frames_by_level)
     logger.info("paired test rows over %d levels: %d", len(frames_by_level), len(paired))
@@ -857,6 +859,7 @@ def run_evaluation(
     assert_bottom_up_train_ids(frames_train)
     pooled_train = complete_pooled_train(frames_train, groups)
 
+    # Build and write the evaluation tables
     confusions = model_confusions(frames)
     tables = {
         MODEL_TABLE: model_table(frames, confusions, frames_train, indices),

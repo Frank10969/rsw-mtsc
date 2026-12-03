@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from axes.axis1_preprocessing import run_attribution
 from axes.axis1_preprocessing.core import attribution, normalization
 from axes.axis1_preprocessing.core.pipelines import NORM_LEVELS
+from lib.columns import CHANNEL_COLUMNS
 from lib.constants import PHASE_BOUNDARIES
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE, save_subsample_npz
@@ -89,3 +91,8 @@ def test_run_xai_analysis_fits_seed42_models_directly_and_writes_outputs(
     assert (out_dir / attribution.QUARTILES_FILE).exists()
     assert (out_dir / attribution.SEPARATION_FILE).exists()
     assert (out_dir / attribution.BURNT_SPOT_CURVES_FILE).exists()
+    assert tuple(CHANNEL_COLUMNS) == normalization.DEFAULT_CHANNELS
+    quartiles = pd.read_csv(out_dir / attribution.QUARTILES_FILE)
+    ratios = pd.read_csv(out_dir / attribution.SEPARATION_FILE, index_col=0)
+    assert set(quartiles["channel"]) == set(CHANNEL_COLUMNS)
+    assert set(ratios.index) == set(CHANNEL_COLUMNS)

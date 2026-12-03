@@ -174,13 +174,16 @@ def run_pipeline(
     try:
         for seed in seeds:
             seed_start = time.perf_counter()
+            # Training on the transformed train split
             estimator = estimator_factory(seed)
             estimator.fit(X_train_t, y_train)
             fit_s = time.perf_counter() - seed_start
+            # Prediction on both splits
             pred_train = predict_chunked(estimator, X_train_t)
             pred_test = predict_chunked(estimator, X_test_t)
             proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
             del estimator
+            # Scoring of this seed
             per_seed.append(
                 pipeline_metrics(
                     pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
@@ -218,6 +221,7 @@ def run_pipeline(
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
 
+    # Saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
     class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
