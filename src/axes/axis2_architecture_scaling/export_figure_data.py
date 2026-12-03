@@ -46,8 +46,6 @@ PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
 SECONDS_PER_MINUTE = 60
 MINUTE_DECIMALS = 1
-# Cells whose stored train time is not reported.
-UNREPORTED_TRAIN_TIMES: set[tuple[str, int]] = set()
 
 
 def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
@@ -222,11 +220,10 @@ def compute_time_table(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFram
         for model in COMPUTE_TIME_ORDER:
             for _, row in table[table[rf.MODEL_COLUMN] == model].sort_values(rf.SIZE_COLUMN).iterrows():
                 ok = is_ok(row)
-                reported = ok and (model, row[rf.SIZE_COLUMN]) not in UNREPORTED_TRAIN_TIMES
                 rows.append(
                     {
                         **identity(row),
-                        "train_min": minutes(row["train_time_s"]) if reported else np.nan,
+                        "train_min": minutes(row["train_time_s"]) if ok else np.nan,
                         "predict_min": minutes(row["predict_time_s"]) if ok else np.nan,
                     }
                 )

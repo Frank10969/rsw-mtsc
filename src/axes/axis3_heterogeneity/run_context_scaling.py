@@ -160,7 +160,6 @@ def run_context_scaling(
     DataFrame
         Aggregated curve points in exporter schema ``CONTEXT_SCALING_COLUMNS``.
     """
-    # Validate class compatibility, prepare root directory, and build schedule
     assert_baseline_classes(estimator, classes)
     root = cs.default_context_scaling_root(estimator, classes) if run_dir is None else Path(run_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -174,7 +173,6 @@ def run_context_scaling(
         small_size=cs.CONTEXT_SIZES[0] if small_size is None else small_size,
     )
 
-    # Execute or dry-run every scheduled (context_size, seed) draw
     for run in runs:
         for seed in run.seeds:
             logger.info(
@@ -204,7 +202,6 @@ def run_context_scaling(
                 estimator=estimator,
             )
 
-    # Aggregate completed draws into the exporter curve schema
     if dry_run:
         return pd.DataFrame(columns=cs.CONTEXT_SCALING_COLUMNS)
 

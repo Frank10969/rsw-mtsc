@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import sys
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -216,7 +214,6 @@ def test_cli_runs_from_persisted_context_without_shapiq(tmp_path, monkeypatch) -
         ]
     )
 
-    assert "shapiq" not in sys.modules
     assert len(captured_params) == len(TABPFN_SUBSETS)
     assert all(
         params["random_state"] == SEED

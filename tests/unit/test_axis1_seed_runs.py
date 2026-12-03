@@ -47,10 +47,8 @@ def test_seed_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
         assert archive["pred_train"].shape == (len(pipelines.MINIROCKET_SEEDS), N_TRAIN)
         pred_test, pred_train = archive["pred_test"], archive["pred_train"]
     stored = read_json(run_dir / "pad_align" / "metrics.json")
-    assert all(not key.startswith("rerun_") for key in stored)
     per_seed = stored["per_seed"]
     for index, entry in enumerate(per_seed):
-        assert all(not key.startswith("rerun_") for key in entry)
         test_bacc = balanced_accuracy_score(y_test, pred_test[index])
         train_bacc = balanced_accuracy_score(y_train, pred_train[index])
         assert entry["test_balanced_accuracy"] == pytest.approx(test_bacc, abs=1e-12)

@@ -76,7 +76,7 @@ def stack_footnotes(fig: Figure, texts: list[Text], top: float) -> None:
 
 
 def save_and_keep_open(fig: Figure, save_path: str | Path | None, figure_note: str = "") -> Figure:
-    """Lay out ``fig``, optionally add a figure note, save if a path is given, return it.
+    """Lay out ``fig``, add an optional note, save if given, and return it.
 
     Footnotes already placed below the axes are restacked together with the note.
     """

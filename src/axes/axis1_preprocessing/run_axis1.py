@@ -286,7 +286,7 @@ def pipeline_resumable(pipeline_dir: Path, seeds: list[int]) -> bool:
     Returns
     -------
     bool
-        True if the pipeline has stored predictions and rerun metrics and its metrics list the same seeds.
+        True if the pipeline has stored predictions and metrics for the same seeds.
     """
     if not pipeline_done(pipeline_dir):
         return False

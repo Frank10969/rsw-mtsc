@@ -181,8 +181,8 @@ def run_xai_analysis(
     out_dir : Path
         Destination directory for NPZ attributions, phase shares, quartiles and
         separation ratios.
-    estimator_factory : callable, default=default_estimator
-        Maps a seed to an unfitted classifier.
+    estimator_factory : callable or None, default=None
+        Maps a seed to an unfitted classifier. None uses ``default_estimator``.
     channels : sequence of str, default=DEFAULT_CHANNELS
         Channels included in normalization quartile and separation outputs.
     seed : int, default=RANDOM_STATE

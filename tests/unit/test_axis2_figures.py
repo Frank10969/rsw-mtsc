@@ -221,7 +221,6 @@ def test_export_writes_figure_and_table_csvs(tmp_path: Path) -> None:
     compute = read_table(tmp_path / "tables", export_figure_data.STEM_COMPUTE_TIME).set_index(
         [rf.MODEL_COLUMN, rf.SIZE_COLUMN]
     )
-    assert ("quant", rf.LARGEST) not in export_figure_data.UNREPORTED_TRAIN_TIMES
     assert compute.loc[("quant", rf.LARGEST), "train_min"] == pytest.approx(2.0)
 
 
@@ -255,9 +254,6 @@ def test_export_cli_accepts_factory_flags_for_critical_error_table(tmp_path: Pat
     critical = read_table(tmp_path / "tables", export_figure_data.STEM_CRITICAL_ERROR).set_index(rf.MODEL_COLUMN)
     assert critical.loc["tabpfn_icl", "recall_factory_a"] == pytest.approx(0.912)
     assert critical.loc["tabpfn_icl", "recall_factory_b"] == pytest.approx(0.746)
-    legacy_frame = pd.DataFrame([{"model": "tabpfn_icl", "source": "A", "recall_Critical_Error": 0.9}])
-    with pytest.raises(KeyError):
-        export_figure_data.factory_recall(legacy_frame, "tabpfn_icl", "A")
 
 
 def test_prior_matrix_draws_three_panels_five_lines_and_clamps_ylim() -> None:

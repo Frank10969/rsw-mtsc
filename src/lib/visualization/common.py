@@ -10,11 +10,9 @@ from matplotlib.figure import Figure
 
 from lib.constants import DEFAULT_DPI
 
-# Keep SVG text editable instead of converting it to paths.
-plt.rcParams["svg.fonttype"] = "none"
-
 VECTOR_SUFFIX = ".svg"
 PDF_FONTTYPE = 42
+SVG_FONTTYPE = "none"
 
 
 @contextmanager
@@ -28,9 +26,9 @@ def save_figure(fig: Figure, save_path: str | Path) -> None:
     """Save ``fig`` at ``save_path`` and as an SVG copy next to it."""
     path = Path(save_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with plt.rc_context({"pdf.fonttype": PDF_FONTTYPE}):
+    with plt.rc_context({"pdf.fonttype": PDF_FONTTYPE, "svg.fonttype": SVG_FONTTYPE}):
         fig.savefig(path, dpi=DEFAULT_DPI, bbox_inches="tight")
-    fig.savefig(path.with_suffix(VECTOR_SUFFIX), dpi=DEFAULT_DPI, bbox_inches="tight")
+        fig.savefig(path.with_suffix(VECTOR_SUFFIX), dpi=DEFAULT_DPI, bbox_inches="tight")
 
 
 def finish_plot(fig: Figure, save_path: str | None = None) -> None:

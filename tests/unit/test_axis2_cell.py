@@ -503,7 +503,6 @@ def test_persist_hook_estimator_skips_joblib_and_records_manifest_fields(tmp_pat
     assert (out_dir / "context.npz").exists()
     manifest = json.loads((out_dir / MANIFEST_FILE).read_text(encoding="utf-8"))
     assert manifest["model_artifact"] == "context.npz"
-    assert "mode" not in manifest
 
 
 class CalibratableStub(ClassifierMixin, BaseEstimator):

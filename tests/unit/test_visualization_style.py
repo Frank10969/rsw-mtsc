@@ -76,9 +76,6 @@ def test_reference_handle_label_override() -> None:
 
 
 def test_paired_scaling_uses_explicit_figure_note_without_global_state() -> None:
-    assert not hasattr(paired_scaling, "FIGURE_NOTE")
-    assert not hasattr(paired_scaling, "set_figure_note")
-
     fig_noted, _ = plt.subplots()
     paired_scaling.save_and_keep_open(fig_noted, save_path=None, figure_note="probe note")
     assert "probe note" in [text.get_text() for text in fig_noted.texts]

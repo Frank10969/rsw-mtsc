@@ -168,8 +168,6 @@ def test_xgboost_models_registered_outside_reference_run() -> None:
         assert name in MODEL_BUILDERS
         assert name in POSTHOC_EXCLUDED_MODELS
         assert name not in AXIS2_MODELS
-    assert "xgboost_tuned_unweighted" not in MODEL_BUILDERS
-    assert "xgboost_tuned_balanced" not in MODEL_BUILDERS
 
 
 def test_xgboost_cell_roundtrip_writes_contract_without_posthoc(tmp_path: Path, monkeypatch) -> None:

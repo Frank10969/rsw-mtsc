@@ -456,12 +456,12 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
         row = table[(table["level"] == LEVEL_DHI) & (table["material_group"] == ALL_MATERIALS)]
         if row.empty:
             raise ValueError(f"{level_csv}: missing pooled {LEVEL_DHI} row")
-        bacc = float(row["balanced_accuracy"].iloc[0])
+        balanced_accuracy = float(row["balanced_accuracy"].iloc[0])
     elif (dhi_dir / PREDICTIONS_FILE).exists():
         active_classes = tuple(classes) if classes is not None else tree_classes(main_dir, [DHI_ID])
         frame = read_sorted_predictions(dhi_dir / PREDICTIONS_FILE)
         matrix = confusion_from_predictions(frame)
-        bacc = float(metrics_record(matrix, class_indices(active_classes))["balanced_accuracy"])
+        balanced_accuracy = float(metrics_record(matrix, class_indices(active_classes))["balanced_accuracy"])
     else:
         raise FileNotFoundError(f"{main_dir}: missing pooled level table and {DHI_ID} predictions")
 
@@ -471,7 +471,7 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
     removed = dhi_metrics.get("config", {}).get("rows_removed_by_class", {})
     removed_train = sum(int(entry.get(TRAIN_LABEL, 0)) for entry in removed.values())
     n_train_rows = int(dhi_metrics["n_train"]) + removed_train
-    return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": bacc}
+    return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": balanced_accuracy}
 
 
 def aggregate_context_scaling(
@@ -531,13 +531,13 @@ def aggregate_context_scaling(
             level_parts = [frames[name] for name in level_bases]
             pooled = pool_confusions([confusion_from_predictions(part) for part in level_parts])
             assert_pooled_equals_concatenated(level_parts, pooled, f"{seed_dir.name}/{level}")
-            bacc = float(metrics_record(pooled, indices)["balanced_accuracy"])
+            balanced_accuracy = float(metrics_record(pooled, indices)["balanced_accuracy"])
             records.append(
                 {
                     "level": level,
                     "n_train_rows": int(overview["n_train_rows"]),
                     "seed": int(overview["seed"]),
-                    "balanced_accuracy": bacc,
+                    "balanced_accuracy": balanced_accuracy,
                 }
             )
 

@@ -255,7 +255,7 @@ def select_instances(
     seed: int = RANDOM_STATE,
     eligible: NDArray[np.bool_] | None = None,
 ) -> NDArray[np.intp]:
-    """Return sorted indices of up to ``max_per_class`` correct test welds per class.
+    """Return sorted indices of up to ``max_per_class`` correct test welds.
 
     Parameters
     ----------

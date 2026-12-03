@@ -183,7 +183,7 @@ def load_or_extract_features(
     expected_rows: int,
     extract: Callable[[], tuple[NDArray[Any], list[str]]],
 ) -> tuple[NDArray[Any], list[str]]:
-    """Return cached features when ``expected_rows`` matches, else extract and cache.
+    """Return cached features if row count matches, else extract and cache.
 
     Parameters
     ----------

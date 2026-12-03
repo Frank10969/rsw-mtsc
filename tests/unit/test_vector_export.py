@@ -42,8 +42,13 @@ def test_axis_labels_survive_as_text_not_as_paths(tmp_path, labelled_figure):
     assert any((text or "").strip() == AXIS_LABEL for text in texts)
 
 
-def test_the_font_setting_is_central_not_per_call(tmp_path, labelled_figure):
-    assert plt.rcParams["svg.fonttype"] == "none"
+def test_save_figure_scopes_svg_fonttype_without_mutating_rcparams(tmp_path, labelled_figure):
+    before = plt.rcParams["svg.fonttype"]
+
+    save_figure(labelled_figure, tmp_path / "scoped.png")
+
+    assert plt.rcParams["svg.fonttype"] == before
+    assert AXIS_LABEL in (tmp_path / "scoped.svg").read_text(encoding="utf-8")
 
 
 def test_finish_plot_also_writes_both(tmp_path):

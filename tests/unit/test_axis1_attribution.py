@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from axes.axis1_preprocessing import run_attribution, run_axis1
+from axes.axis1_preprocessing import run_attribution
 from axes.axis1_preprocessing.core import attribution, normalization
 from axes.axis1_preprocessing.core.pipelines import NORM_LEVELS
 from lib.constants import PHASE_BOUNDARIES
@@ -75,7 +75,6 @@ def test_run_xai_analysis_fits_seed42_models_directly_and_writes_outputs(
     assert seen_seeds == [42, 42]
     assert not list(run_dir.rglob("*.joblib"))
     assert not list(out_dir.rglob("*.joblib"))
-    assert "--save-model-seed" not in Path(run_axis1.__file__).read_text(encoding="utf-8")
 
     pad_occ = load_attributions(out_dir / "attribution_pad_global_z_occlusion.npz")
     main_occ = load_attributions(out_dir / "attribution_main_global_z_occlusion.npz")

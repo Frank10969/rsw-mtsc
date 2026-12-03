@@ -322,7 +322,7 @@ def prepare_pipeline(
 
 
 def pipeline_done(pipeline_dir: Path) -> bool:
-    """Return True if predictions and complete seed metrics of every seed are stored."""
+    """Return True if predictions and complete metrics exist for every seed."""
     if not (pipeline_dir / PREDICTIONS_FILE).exists() or not (pipeline_dir / METRICS_FILE).exists():
         return False
     metrics = read_json(pipeline_dir / METRICS_FILE)

@@ -69,9 +69,11 @@ def test_plot_confusion_matrix_saves_to_file(tmp_path, synthetic_predictions) ->
 def test_importing_common_does_not_mutate_global_style_or_palette() -> None:
     probe = (
         "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; "
-        "g = plt.rcParams['axes.grid']; c = list(plt.rcParams['axes.prop_cycle'].by_key()['color']); "
+        "g = plt.rcParams['axes.grid']; s = plt.rcParams['svg.fonttype']; "
+        "c = list(plt.rcParams['axes.prop_cycle'].by_key()['color']); "
         "import lib.visualization.common; "
         "assert plt.rcParams['axes.grid'] == g; "
+        "assert plt.rcParams['svg.fonttype'] == s; "
         "assert list(plt.rcParams['axes.prop_cycle'].by_key()['color']) == c"
     )
     subprocess.run([sys.executable, "-c", probe], check=True)
