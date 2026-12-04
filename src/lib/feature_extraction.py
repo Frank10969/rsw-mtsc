@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -177,6 +178,41 @@ def load_feature_cache(path: Any) -> tuple[NDArray[Any], list[str], dict[str, ND
     return features, names, extra
 
 
+def load_or_extract_features(
+    cache_path: str | Path,
+    expected_rows: int,
+    extract: Callable[[], tuple[NDArray[Any], list[str]]],
+) -> tuple[NDArray[Any], list[str]]:
+    """Return cached features if row count matches, else extract and cache.
+
+    Parameters
+    ----------
+    cache_path : str or Path
+        Cache archive path.
+    expected_rows : int
+        Required row count. A mismatched cache is recomputed and overwritten.
+    extract : callable
+        Zero-argument callable returning ``(features, feature_names)``.
+
+    Returns
+    -------
+    features : ndarray of shape (expected_rows, n_features)
+        Extracted or cached features.
+    names : list of str
+        Feature names.
+    """
+    path = Path(cache_path)
+    if path.exists():
+        features, names, _ = load_feature_cache(path)
+        if len(features) == expected_rows:
+            logger.info("Catch22 cache hit: %s", path)
+            return features, names
+        logger.warning("Catch22 cache %s: %d rows, %d expected, re-extract", path, len(features), expected_rows)
+    features, names = extract()
+    save_feature_cache(path, features, names)
+    return features, names
+
+
 __all__ = [
     "FEATURES_SUBDIR",
     "N_CATCH22_FEATURES",
@@ -186,5 +222,6 @@ __all__ = [
     "extract_catch22_sample",
     "get_catch22_feature_names",
     "load_feature_cache",
+    "load_or_extract_features",
     "save_feature_cache",
 ]

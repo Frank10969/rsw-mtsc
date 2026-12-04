@@ -1,3 +1,12 @@
+import os
+import tempfile
+from pathlib import Path
+
+if os.name == "nt" and not os.environ.get("NUMBA_CACHE_DIR"):
+    cache_dir = Path(tempfile.gettempdir()) / "numba_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["NUMBA_CACHE_DIR"] = str(cache_dir)
+
 import pytest
 
 from lib import paths

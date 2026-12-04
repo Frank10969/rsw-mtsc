@@ -35,6 +35,48 @@ def is_metadata_column(
     return not (pd.api.types.is_datetime64_any_dtype(df[column]) or isinstance(df[column].iloc[0], pd.Timestamp))
 
 
+def select_metadata_columns(
+    df: pd.DataFrame,
+    target_column: str,
+    channel_columns: list[str],
+    config: dict[str, Any] | ModelConfig | None = None,
+) -> list[str]:
+    """Return the scalar, non-datetime columns of ``df`` not excluded by config.
+
+    Parameters
+    ----------
+    df : DataFrame
+        Input rows.
+    target_column : str
+        Label column, always excluded.
+    channel_columns : list of str
+        Signal columns, always excluded.
+    config : dict or ModelConfig, default=None
+        Source of ``EXCLUDE_METADATA_COLUMNS`` and ``EXCLUDE_COLUMN_KEYWORDS``.
+        None reads them with ``metadata_exclusions()``.
+
+    Returns
+    -------
+    list of str
+        Selected metadata column names in frame order.
+    """
+    exclude_columns = set(ALWAYS_EXCLUDED_COLUMNS) | {target_column}
+    exclude_keywords: list[str] = []
+
+    if isinstance(config, ModelConfig):
+        config = config.asdict()
+    if config is None:
+        config = metadata_exclusions()
+    if config:
+        if "EXCLUDE_METADATA_COLUMNS" in config:
+            exclude_columns |= set(config["EXCLUDE_METADATA_COLUMNS"])
+        if "EXCLUDE_COLUMN_KEYWORDS" in config:
+            exclude_keywords = list(config["EXCLUDE_COLUMN_KEYWORDS"])
+
+    exclude_columns.update(channel_columns)
+    return [column for column in df.columns if is_metadata_column(column, df, exclude_columns, exclude_keywords)]
+
+
 def fit_metadata_features(
     df_train: pd.DataFrame,
     target_column: str,
@@ -69,26 +111,7 @@ def fit_metadata_features(
     fit_state : dict
         Columns and levels for ``transform_metadata_features``.
     """
-    exclude_columns = set(ALWAYS_EXCLUDED_COLUMNS) | {target_column}
-    exclude_keywords: list[str] = []
-
-    if isinstance(config, ModelConfig):
-        config = config.asdict()
-    if config is None:
-        config = metadata_exclusions()
-    if config:
-        if "EXCLUDE_METADATA_COLUMNS" in config:
-            exclude_columns |= set(config["EXCLUDE_METADATA_COLUMNS"])
-        if "EXCLUDE_COLUMN_KEYWORDS" in config:
-            exclude_keywords = config["EXCLUDE_COLUMN_KEYWORDS"]
-
-    exclude_columns.update(channel_columns)
-
-    metadata_cols = [
-        column
-        for column in df_train.columns
-        if is_metadata_column(column, df_train, exclude_columns, exclude_keywords)
-    ]
+    metadata_cols = select_metadata_columns(df_train, target_column, channel_columns, config)
 
     df_meta = df_train[metadata_cols].copy()
 

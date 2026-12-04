@@ -55,38 +55,9 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         """Return a new list holding the configured (name, estimator) pairs."""
         return [(name, estimator) for name, estimator in self.base_learners]
 
-    def fit(
-        self,
-        X: pd.DataFrame | NDArray[Any],
-        y: NDArray[Any],
-        sample_weight: NDArray[Any] | None = None,
-    ) -> HybridEnsembleEstimator:
-        """Fit every base learner on the full training data.
-
-        Parameters
-        ----------
-        X : DataFrame or ndarray
-            Training input, passed unchanged to each base learner.
-        y : ndarray of shape (n_samples,)
-            Class labels.
-        sample_weight : ndarray of shape (n_samples,), default=None
-            Ignored. A non-None value logs a warning.
-
-        Returns
-        -------
-        self : HybridEnsembleEstimator
-            Fitted ensemble.
-        """
-        # Overrides the base fit to keep DataFrame input. Each base learner selects its own view.
-        y = np.asarray(y)
-        self.classes_ = np.unique(y)
-        self.n_classes_ = len(self.classes_)
-        if sample_weight is not None and not self.supports_sample_weight:
-            logger.warning("%s ignores sample_weight (unsupported by the wrapped model).", type(self).__name__)
-            sample_weight = None
-        self.fit_model(X, y, sample_weight)
-        self.is_fitted_ = True
-        return self
+    def prepare_features(self, X: pd.DataFrame | NDArray[Any]) -> pd.DataFrame | NDArray[Any]:
+        """Keep DataFrames intact so each base learner selects its own view."""
+        return X if isinstance(X, pd.DataFrame) else np.asarray(X)
 
     def fit_model(self, X: pd.DataFrame | NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:
         """Fit each base learner and resolve the tie-break position."""

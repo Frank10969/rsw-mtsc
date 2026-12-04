@@ -4,10 +4,11 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity import export_figure_data, run_figures
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
@@ -21,9 +22,10 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_LEVEL_COMPARISON_TABLE,
 )
 from axes.axis3_heterogeneity.plots import figures
+from lib.io import METRICS_FILE
 
 CLASSES = ["Burnt Spot", "Critical Error", "OK"]
-RUNGS = [50_000.0, 100_000.0, 200_000.0]
+CONTEXT_SIZES = [50_000.0, 100_000.0, 200_000.0]
 
 
 def value(level: str, offset: float = 0.0) -> float:
@@ -32,19 +34,19 @@ def value(level: str, offset: float = 0.0) -> float:
 
 def synthetic_figure_data() -> dict[str, pd.DataFrame]:
     per_metric = [(level, metric) for metric in COMPARISON_METRICS for level in LEVEL_ORDER]
-    ladder = pd.DataFrame(
+    context_scaling = pd.DataFrame(
         [
             {
                 "level": level,
-                "n_train_rows": rung,
+                "n_train_rows": size,
                 "mean": value(level, 0.01 * step),
                 "low": value(level, 0.01 * step - 0.005),
                 "high": value(level, 0.01 * step + 0.005),
-                "n_draws": 1 if level == "D-HI" and rung == RUNGS[-1] else 3,
+                "n_draws": 1 if level == "D-HI" and size == CONTEXT_SIZES[-1] else 3,
                 "main_run": value(level, 0.05),
             }
             for level in LEVEL_ORDER
-            for step, rung in enumerate(RUNGS)
+            for step, size in enumerate(CONTEXT_SIZES)
         ]
     )
     return {
@@ -90,8 +92,8 @@ def synthetic_figure_data() -> dict[str, pd.DataFrame]:
                 for level in LEVEL_ORDER
             ]
         ),
-        figures.LADDER_STEM: ladder,
-        figures.LADDER_NO_CE_STEM: ladder,
+        figures.CONTEXT_SCALING_STEM: context_scaling,
+        figures.CONTEXT_SCALING_NO_CE_STEM: context_scaling,
     }
 
 
@@ -99,9 +101,11 @@ def synthetic_figure_data() -> dict[str, pd.DataFrame]:
 def test_each_figure_renders_from_synthetic_csv(tmp_path: Path, stem: str) -> None:
     csv = tmp_path / f"{stem}.csv"
     synthetic_figure_data()[stem].to_csv(csv, index=False)
-    path = run_figures.FIGURES[stem](pd.read_csv(csv), tmp_path)
-    assert path == tmp_path / f"{stem}.png"
-    assert path.stat().st_size > 0
+    fig = run_figures.FIGURES[stem](pd.read_csv(csv))
+    assert isinstance(fig, Figure)
+    assert fig.axes
+    assert not (tmp_path / f"{stem}.png").exists()
+    plt.close(fig)
 
 
 def test_render_figures_writes_every_figure(tmp_path: Path) -> None:
@@ -165,3 +169,104 @@ def test_ablation_data_takes_feature_counts_from_the_runs(tmp_path: Path) -> Non
         figures.FEATURE_SPACE_CATCH22: [5],
         figures.FEATURE_SPACE_FULL: [12],
     }
+
+
+def test_gap_data_reads_generalization_gap_from_level_table(tmp_path: Path) -> None:
+    pooled = tmp_path / POOLED_SUBDIR
+    pooled.mkdir()
+    rows = []
+    for level_idx, level in enumerate(LEVEL_ORDER):
+        row: dict[str, object] = {"level": level, "material_group": ALL_MATERIALS}
+        for metric_idx, metric in enumerate(COMPARISON_METRICS):
+            test_val = 0.60 + 0.05 * level_idx - 0.02 * metric_idx
+            train_val = 0.85 + 0.01 * level_idx
+            row[metric] = test_val
+            row[f"train_{metric}"] = train_val
+            row[f"generalization_gap_{metric}"] = train_val - test_val
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(pooled / f"{LEVEL_TABLE}.csv", index=False)
+
+    gap = export_figure_data.gap_data(tmp_path)
+
+    assert list(gap.columns) == ["level", "metric", "test", "train", "gap"]
+    assert len(gap) == len(COMPARISON_METRICS) * len(LEVEL_ORDER)
+    dhi_bacc = gap[(gap["level"] == "D-HI") & (gap["metric"] == "balanced_accuracy")].iloc[0]
+    assert dhi_bacc["test"] == pytest.approx(0.60)
+    assert dhi_bacc["train"] == pytest.approx(0.85)
+    assert dhi_bacc["gap"] == pytest.approx(0.25)
+    dlo_mcc = gap[(gap["level"] == "D-LO") & (gap["metric"] == "mcc")].iloc[0]
+    assert dlo_mcc["test"] == pytest.approx(0.66)
+    assert dlo_mcc["train"] == pytest.approx(0.87)
+    assert dlo_mcc["gap"] == pytest.approx(0.21)
+
+
+def write_minimal_pooled_run(run_dir: Path, scores: dict[str, float]) -> None:
+    pooled = run_dir / POOLED_SUBDIR
+    pooled.mkdir(parents=True)
+    pd.DataFrame(
+        [
+            {
+                "scope": LEVEL_SCOPE,
+                "level": level,
+                "material_group": ALL_MATERIALS,
+                "true_class": true,
+                "predicted_class": predicted,
+                "count": 10 if true == predicted else 1,
+            }
+            for level in LEVEL_ORDER
+            for true in ("OK", "Critical Error")
+            for predicted in ("OK", "Critical Error")
+        ]
+    ).to_csv(pooled / f"{CONFUSION_TABLE}.csv", index=False)
+    rows = []
+    for level in LEVEL_ORDER:
+        row: dict[str, object] = {"level": level, "material_group": ALL_MATERIALS, "n_partitions": 1}
+        for metric in COMPARISON_METRICS:
+            row[metric] = scores[level]
+            row[f"train_{metric}"] = scores[level] + 0.1
+            row[f"generalization_gap_{metric}"] = 0.1
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(pooled / f"{LEVEL_TABLE}.csv", index=False)
+
+
+def test_export_writes_context_scaling_and_no_ce_tables(tmp_path: Path) -> None:
+    main_dir = tmp_path / "main"
+    no_ce_dir = tmp_path / "no_ce"
+    out_dir = tmp_path / "results"
+    write_minimal_pooled_run(main_dir, {"D-HI": 0.73, "D-M": 0.72, "D-LO": 0.71})
+    write_minimal_pooled_run(no_ce_dir, {"D-HI": 0.75, "D-M": 0.74, "D-LO": 0.73})
+
+    points_main = tmp_path / "points_main.csv"
+    points_no_ce = tmp_path / "points_no_ce.csv"
+    pd.DataFrame(
+        [
+            {"level": "D-HI", "n_train_rows": 50_000, "mean": 0.67, "low": 0.66, "high": 0.68, "n_draws": 3},
+            {"level": "D-M", "n_train_rows": 50_000, "mean": 0.68, "low": 0.67, "high": 0.69, "n_draws": 3},
+        ]
+    ).to_csv(points_main, index=False)
+    pd.DataFrame(
+        [{"level": "D-LO", "n_train_rows": 100_000, "mean": 0.73, "low": 0.72, "high": 0.74, "n_draws": 3}]
+    ).to_csv(points_no_ce, index=False)
+
+    export_figure_data.main(
+        [
+            "--run-dir",
+            str(main_dir),
+            "--context-scaling-points",
+            str(points_main),
+            "--no-ce-run-dir",
+            str(no_ce_dir),
+            "--no-ce-context-scaling-points",
+            str(points_no_ce),
+            "--out-dir",
+            str(out_dir),
+        ]
+    )
+
+    data_dir = out_dir / export_figure_data.DATA_SUBDIR
+    exported_main = pd.read_csv(data_dir / f"{figures.CONTEXT_SCALING_STEM}.csv")
+    exported_no_ce = pd.read_csv(data_dir / f"{figures.CONTEXT_SCALING_NO_CE_STEM}.csv")
+    assert figures.CONTEXT_SCALING_STEM == "context_scaling"
+    assert figures.CONTEXT_SCALING_NO_CE_STEM == "context_scaling_no_ce"
+    assert exported_main.set_index("level")["main_run"].to_dict() == pytest.approx({"D-HI": 0.73, "D-M": 0.72})
+    assert exported_no_ce["main_run"].tolist() == pytest.approx([0.73])

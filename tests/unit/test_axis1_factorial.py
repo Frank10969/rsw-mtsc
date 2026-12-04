@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from axes.axis1_preprocessing.core import pipelines
 from lib.preprocessing import POST_PHASE_LENGTH, PRE_PHASE_LENGTH, P2MainGlobalZ
 from lib.tensors import TimeSeriesScaler
+from models.minirocket.estimator import MiniRocketEstimator
 
 N_CASES = 40
 N_CHANNELS = 3
@@ -68,3 +70,10 @@ def test_compute_factorial_effects_on_additive_grid():
         assert abs(effects["trim_x_norm_interactions"][norm]["effect"]) < 1e-9
     assert abs(effects["trim_main_effect"]["noise"] - 0.004) < 1e-9
     assert len(effects["pipelines"]) == 8
+
+
+def test_make_estimator_builds_minirocket_and_rejects_quant() -> None:
+    estimator = pipelines.make_estimator("minirocket", 42)
+    assert isinstance(estimator, MiniRocketEstimator)
+    with pytest.raises(ValueError, match="quant"):
+        pipelines.make_estimator("quant", 42)

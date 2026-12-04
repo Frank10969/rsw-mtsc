@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -14,6 +15,14 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
+from axes.axis2_architecture_scaling.core.prior_correction import PRIOR_LINE_ORDER, PRIOR_MATRIX_STEM
+from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
+    MAIN_FIGURE_SUBSETS,
+    SUBSET_ALL,
+    SUBSET_CATCH22_ONLY,
+    SUBSET_METADATA_ONLY,
+    SUBSETS_STEM,
+)
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
@@ -30,10 +39,15 @@ SUPPORT_COLUMN = "support"
 TRAIN_COLUMN = "train"
 TEST_RAW_COLUMN = "test_raw"
 TEST_EFFECTIVE_COLUMN = "test_effective"
+LINE_COLUMN = "line"
+SUBSET_COLUMN = "subset"
+BALANCED_ACCURACY_COLUMN = "balanced_accuracy"
 
 STEM_TRAINING_SIZE = "a2_training_size_metrics"
 STEM_CLASS_RECALL = "a2_class_recall"
 STEM_TRAIN_TEST = "a2_generalization_train_test"
+STEM_PRIOR_MATRIX = PRIOR_MATRIX_STEM
+STEM_TABPFN_SUBSETS = SUBSETS_STEM
 
 SIZES = TRAIN_SIZES
 LARGEST = SIZES[-1]
@@ -121,6 +135,35 @@ CORRECTED_LEGEND_MARKER_SIZE = 3
 PROBE_OFFSET_PT = (-6, 2)
 TRAIN_TEST_XLABEL = "Training welds"
 
+PRIOR_MATRIX_HEIGHT_IN = 3.0
+PRIOR_Y_PAD_FRACTION = 0.12
+PRIOR_Y_UPPER_LIMIT = 1.0
+PRIOR_VALUE_DECIMALS = 2
+PRIOR_LEGEND_COLUMNS = 2
+PRIOR_LINE_STYLES: dict[str, tuple[str, str, str, str]] = {
+    "tabpfn_raw": ("TabPFN raw", style.ARCHITECTURE_COLORS["tabpfn_icl"], "o", "-"),
+    "tabpfn_prior": ("TabPFN with prior adjustment", style.ARCHITECTURE_COLORS["tabpfn_icl"], "s", ":"),
+    "xgb_raw": ("XGBoost unweighted", style.OKABE_ITO_ORANGE, "o", "-"),
+    "xgb_balanced": ("XGBoost balanced (training weights)", style.OKABE_ITO_ORANGE, "^", "--"),
+    "xgb_prior": ("XGBoost unweighted + prior adjustment", style.OKABE_ITO_ORANGE, "s", ":"),
+}
+
+SUBSET_FIGURE_HEIGHT_IN = 3.8
+SUBSET_GROUP_STEP = 0.23
+SUBSET_BAR_FILL = 0.94
+SUBSET_VALUE_DECIMALS = 3
+SUBSET_LEGEND_COLUMNS = 2
+SUBSET_BAR_ZORDER = 3
+CHANCE_BALANCED_ACCURACY = 0.25
+CHANCE_DECIMALS = 2
+CHANCE_LINE_ZORDER = 2
+CHANCE_LINESTYLE = (0, (3, 2))
+SUBSET_SERIES: dict[str, tuple[str, str]] = {
+    SUBSET_METADATA_ONLY: ("Metadata only", style.OKABE_ITO_BLUE),
+    SUBSET_CATCH22_ONLY: ("Catch22 only", style.OKABE_ITO_VERMILLION),
+    SUBSET_ALL: ("Metadata and Catch22", style.OKABE_ITO_GREEN),
+}
+
 
 def cell(table: pd.DataFrame, model: str, size: int) -> pd.DataFrame:
     """Return the rows of one cell, empty if the table has none."""
@@ -139,7 +182,7 @@ def status_text(rows: pd.DataFrame) -> str:
 
 
 def ok_segments(table: pd.DataFrame, model: str) -> list[list[int]]:
-    """Return runs of neighbouring sizes with a value; only these are connected.
+    """Return runs of neighboring sizes with a value; only these are connected.
 
     A gap splits the line, and a probe cell is never connected because it comes from another run.
     """
@@ -167,7 +210,7 @@ def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
 def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
     """Draw ``metric`` per architecture over training size with end labels.
 
-    Lines connect neighbouring sizes of the same run. The majority-class baseline is a horizontal line at its
+    Lines connect neighboring sizes of the same run. The majority-class baseline is a horizontal line at its
     value for the largest size, the per-weld-point baseline a dashed line with marks. End values stand in one
     column right of the largest size; a series that ends earlier names its last size.
     """
@@ -325,7 +368,7 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
     Returns
     -------
     Figure
-        Panels (a) to (c). Colour and upper value show the corrected recall, the value in brackets the raw
+        Panels (a) to (c). Color and upper value show the corrected recall, the value in brackets the raw
         recall of corrected models.
     """
     rows = len(ARCHITECTURES) + len(REFERENCES)
@@ -469,9 +512,129 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
     return fig
 
 
+def draw_prior_correction_matrix(table: pd.DataFrame) -> Figure:
+    """Draw raw and prior-adjusted TabPFN vs. default XGBoost across metrics.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``train_size``, ``line`` (in ``PRIOR_LINE_ORDER``), and each metric in ``METRICS``.
+
+    Returns
+    -------
+    Figure
+        Three metric panels over log10 training size with a shared legend below.
+    """
+    sizes = sorted(int(size) for size in table[SIZE_COLUMN].unique())
+    with style.context(), plt.rc_context({"font.family": SUBSCRIPT_FONTS}):
+        fig, axes = plt.subplots(
+            1, len(METRICS), figsize=(style.DOUBLE_COLUMN_WIDTH_IN, PRIOR_MATRIX_HEIGHT_IN), sharex=True
+        )
+        for ax, metric in zip(axes, METRICS, strict=True):
+            for line in PRIOR_LINE_ORDER:
+                sub = table[table[LINE_COLUMN] == line].sort_values(SIZE_COLUMN)
+                if sub.empty:
+                    continue
+                label, color, marker, linestyle = PRIOR_LINE_STYLES[line]
+                ax.plot(
+                    sub[SIZE_COLUMN],
+                    sub[metric],
+                    color=color,
+                    marker=marker,
+                    linestyle=linestyle,
+                    linewidth=CURVE_WIDTH,
+                    label=label,
+                )
+            ax.set_xscale("log", base=10)
+            ax.set_xticks(sizes)
+            ax.set_xticklabels([style.format_int(size) for size in sizes])
+            ax.xaxis.set_minor_locator(NullLocator())
+            ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * LOG_X_MARGIN)
+            ax.set_xlabel(AXIS_TRAINING_SIZE)
+            values = table[metric].dropna().to_numpy(dtype=float)
+            low, high = float(np.min(values)), float(np.max(values))
+            span = high - low
+            pad = span * PRIOR_Y_PAD_FRACTION if span > 0 else style.DEGENERATE_SPAN_PAD
+            ax.set_ylim(low - pad, min(high + pad, PRIOR_Y_UPPER_LIMIT))
+            ax.yaxis.set_major_formatter(style.axis_formatter(PRIOR_VALUE_DECIMALS))
+        layout.panel_letters(axes, [style.METRIC_LABELS[metric] for metric in METRICS])
+        fig.tight_layout()
+        handles, _ = axes[0].get_legend_handles_labels()
+        layout.bottom_legend(fig, handles, ncol=PRIOR_LEGEND_COLUMNS)
+    return fig
+
+
+def format_size_power(size: int) -> str:
+    """Return ``$10^k$`` for powers of ten, else a formatted integer."""
+    if size > 0:
+        exponent = round(math.log10(size))
+        if 10**exponent == size:
+            return f"$10^{exponent}$"
+    return style.format_int(size)
+
+
+def draw_tabpfn_feature_subsets(table: pd.DataFrame) -> Figure:
+    """Draw bars for the three primary TabPFN feature subsets across sizes.
+
+    Parameters
+    ----------
+    table : DataFrame
+        Columns ``train_size``, ``subset``, and ``balanced_accuracy``.
+
+    Returns
+    -------
+    Figure
+        Grouped bar chart comparing metadata-only, catch22-only, and combined features.
+    """
+    sizes = sorted(int(size) for size in table[SIZE_COLUMN].unique())
+    centers = np.arange(len(sizes), dtype=float)
+    offsets = np.array([-1.0, 0.0, 1.0]) * SUBSET_GROUP_STEP
+    width = SUBSET_GROUP_STEP * SUBSET_BAR_FILL
+    indexed = table.set_index([SIZE_COLUMN, SUBSET_COLUMN])[BALANCED_ACCURACY_COLUMN]
+
+    with style.context():
+        fig, ax = plt.subplots(figsize=(style.DOUBLE_COLUMN_WIDTH_IN, SUBSET_FIGURE_HEIGHT_IN))
+        for offset, subset in zip(offsets, MAIN_FIGURE_SUBSETS, strict=True):
+            label, color = SUBSET_SERIES[subset]
+            values = [float(indexed.loc[(size, subset)]) for size in sizes]
+            positions = (centers + offset).tolist()
+            ax.bar(positions, values, width=width, color=color, label=label, zorder=SUBSET_BAR_ZORDER)
+            for position, value in zip(positions, values, strict=True):
+                ax.annotate(
+                    style.format_number(value, SUBSET_VALUE_DECIMALS),
+                    (position, value),
+                    xytext=(0, style.VALUE_LABEL_OFFSET_PT),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=style.LABEL_PT,
+                    color=color,
+                )
+        ax.axhline(
+            CHANCE_BALANCED_ACCURACY,
+            color=style.REFERENCE_COLOR,
+            linestyle=CHANCE_LINESTYLE,
+            linewidth=layout.REFERENCE_WIDTH,
+            label=f"Chance level ({style.format_number(CHANCE_BALANCED_ACCURACY, CHANCE_DECIMALS)})",
+            zorder=CHANCE_LINE_ZORDER,
+        )
+        ax.set_xticks(centers)
+        ax.set_xticklabels([format_size_power(size) for size in sizes])
+        ax.set_xlabel(TRAIN_TEST_XLABEL)
+        ax.set_ylabel(style.METRIC_LABELS["balanced_accuracy"])
+        ax.set_ylim(0.0, 1.0)
+        ax.yaxis.set_major_formatter(style.axis_formatter(1))
+        ax.grid(axis="x", visible=False)
+        ax.legend(ncol=SUBSET_LEGEND_COLUMNS, loc="upper left")
+        fig.tight_layout()
+    return fig
+
+
 FIGURES: dict[str, Callable[[pd.DataFrame], Figure]] = {
     STEM_TRAINING_SIZE: draw_training_size_metrics,
     STEM_CLASS_RECALL: draw_class_recall,
     STEM_TRAIN_TEST: draw_generalization_train_test,
+    STEM_PRIOR_MATRIX: draw_prior_correction_matrix,
+    STEM_TABPFN_SUBSETS: draw_tabpfn_feature_subsets,
 }
 FIGURE_DPI = {STEM_TRAIN_TEST: TRAIN_TEST_DPI}

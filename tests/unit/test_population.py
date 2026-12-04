@@ -15,7 +15,7 @@ def test_guard_rejects_a_cache_without_sample_id_column():
         verify_population(pd.DataFrame(index=range(3)), "cache old.parquet")
 
     assert SAMPLE_ID_COLUMN in str(excinfo.value)
-    assert "--refresh-cache" in str(excinfo.value)
+    assert "refresh=True" in str(excinfo.value)
 
 
 def test_a_stale_cache_is_rejected_rather_than_returned(tmp_path):

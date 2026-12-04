@@ -229,12 +229,34 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
     return {**derived_class_metrics(metrics), **scalars}
 
 
-def cell_fields(run_dir: Path, record: dict) -> tuple[dict | None, dict]:
+def load_cells_metrics(records: list[dict], run_dir: Path) -> dict[tuple[str, int], dict | None]:
+    """Load ``metrics.json`` once per ok cell in ``records``."""
+    return {
+        (record["model"], int(record["train_size"])): (
+            load_cell_metrics(run_dir, record["model"], int(record["train_size"]))
+            if record["status"] == "ok"
+            else None
+        )
+        for record in records
+    }
+
+
+def cell_fields(
+    run_dir: Path,
+    record: dict,
+    *,
+    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+) -> tuple[dict | None, dict]:
     """Return metrics and flat fields of a cell, or ``(None, {})`` unless ok."""
     if record["status"] != "ok":
         return None, {}
     model, train_size = record["model"], int(record["train_size"])
-    metrics = load_cell_metrics(run_dir, model, train_size)
+    key = (model, train_size)
+    metrics = (
+        metrics_by_cell[key]
+        if metrics_by_cell is not None and key in metrics_by_cell
+        else load_cell_metrics(run_dir, model, train_size)
+    )
     if metrics is None:
         return None, {}
     return metrics, {**derived_soft_metrics(run_dir, model, train_size), **scalar_metric_fields(metrics)}
@@ -245,7 +267,12 @@ def effective_value(model: str, raw: float, posthoc: float) -> float:
     return raw if model in POSTHOC_EXCLUDED_MODELS else posthoc
 
 
-def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
+def build_metric_table(
+    records: list[dict],
+    run_dir: Path,
+    *,
+    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+) -> pd.DataFrame:
     """Build the wide metric table, one row per cell.
 
     Parameters
@@ -254,6 +281,8 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
         Run status records.
     run_dir : Path
         Run directory.
+    metrics_by_cell : dict, default=None
+        Optional preloaded ``metrics.json`` mapping keyed by ``(model, train_size)``.
 
     Returns
     -------
@@ -265,7 +294,7 @@ def build_metric_table(records: list[dict], run_dir: Path) -> pd.DataFrame:
     -----
     ``effective_*`` columns hold the metric under the imbalance mechanism each model is evaluated with.
     """
-    loaded = [(record, *cell_fields(run_dir, record)) for record in records]
+    loaded = [(record, *cell_fields(run_dir, record, metrics_by_cell=metrics_by_cell)) for record in records]
     extra_columns = sorted({key for _, _, fields in loaded for key in fields} - set(TABLE_COLUMNS))
 
     rows = []
@@ -303,7 +332,12 @@ def confusion_entries(metrics: dict) -> dict[str, float]:
     return entries
 
 
-def build_long_table(metric_table: pd.DataFrame, run_dir: Path) -> pd.DataFrame:
+def build_long_table(
+    metric_table: pd.DataFrame,
+    run_dir: Path,
+    *,
+    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+) -> pd.DataFrame:
     """Build the long table with one row per cell and metric.
 
     Numeric columns of ``metric_table`` and all confusion counts become rows. String columns are left out.
@@ -311,7 +345,13 @@ def build_long_table(metric_table: pd.DataFrame, run_dir: Path) -> pd.DataFrame:
     per_cell: list[tuple[dict[str, Any], dict[str, float]]] = []
     for _, table_row in metric_table.iterrows():
         model, train_size, status = table_row["model"], int(table_row["train_size"]), table_row["status"]
-        metrics = load_cell_metrics(run_dir, model, train_size) if status == "ok" else None
+        key = (model, train_size)
+        if status != "ok":
+            metrics = None
+        elif metrics_by_cell is not None and key in metrics_by_cell:
+            metrics = metrics_by_cell[key]
+        else:
+            metrics = load_cell_metrics(run_dir, model, train_size)
         per_cell.append(
             (
                 {"model": model, "train_size": train_size, "status": status},

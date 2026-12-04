@@ -6,8 +6,6 @@ import pytest
 from pandas.testing import assert_frame_equal
 from sklearn.metrics import confusion_matrix
 
-pytest.importorskip("resource")
-
 from axes.axis3_heterogeneity.core import training_base
 from axes.axis3_heterogeneity.core.artifact_layout import TRUE_COLUMN
 from axes.axis3_heterogeneity.core.evaluate import PREDICTED_COLUMN, class_indices, metrics_record

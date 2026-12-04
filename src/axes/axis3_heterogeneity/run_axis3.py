@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import functools
-import io
 import json
 import time
 from collections import Counter
@@ -17,9 +15,6 @@ from typing import Any
 
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, load_run_status
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
-from axes.axis2_architecture_scaling.core.tabpfn_cell import TABPFN_ICL_FIT_MODE
 from axes.axis3_heterogeneity.core.base_features import (
     FEATURE_SPACE_CATCH22,
     FEATURE_SPACE_FULL,
@@ -35,16 +30,21 @@ from axes.axis3_heterogeneity.core.training_base import (
     run_base,
 )
 from axes.axis3_heterogeneity.core.training_base_io import BASE_FAILURE_ERRORS, TABPFN_ESTIMATOR, training_base_id
-from lib.constants import RANDOM_STATE
+from lib.constants import BASELINE_MODELS, RANDOM_STATE
 from lib.io import read_json, write_text_atomic
 from lib.logging_setup import configure_root, get_logger
+from lib.run_status import METRICS_FILE, RUN_STATUS_FILE, load_run_status
+from lib.run_status import RESULTS_CSV_FILE as RESULTS_CSV_FILE
+from lib.run_status import persist as persist_record
+from lib.run_status import restore_prior_record as restore_record
+from lib.run_status import upsert_results_csv as upsert_csv
+from lib.run_status import upsert_run_status as upsert_status
 from lib.runlog import now_iso
 from lib.splits.axis3 import GLOBAL_CUT, SPLITS_KIND
+from models.tabpfn.models import TABPFN_ICL_FIT_MODE
 
 logger = get_logger(__name__)
 
-RESULTS_CSV_FILE = "results.csv"
-RUN_STATUS_FILE = "run_status.json"
 RUNTIME_OVERVIEW_FILE = "runtime_overview.json"
 RUN_LOG_FILE = "run_axis3.log"
 
@@ -59,6 +59,7 @@ CSV_FIELDS = (
     "fit_seconds",
     "predict_seconds",
 )
+CSV_KEY_FIELDS = ("training_base",)
 PHASE_FIELDS = ("feature_seconds", "fit_seconds", "predict_seconds")
 
 DEFAULT_TRAINING_BASES: tuple[str, ...] = tuple(training_base_id(base) for base in all_bases())
@@ -86,12 +87,7 @@ def effective_feature_space(estimator: str, feature_space: str) -> str:
 
 def restore_prior_record(entry: object) -> TrainingBaseRecord | None:
     """Rebuild a record from a run status entry, or None if it is unusable."""
-    if not isinstance(entry, dict):
-        return None
-    try:
-        return TrainingBaseRecord(**entry)
-    except TypeError:
-        return None
+    return restore_record(entry, TrainingBaseRecord)
 
 
 def assert_matching_provenance(out_dir: Path, training_base_id: str, cut: str, feature_space: str) -> None:
@@ -150,29 +146,17 @@ def resolve_training_base_action(
 
 def upsert_results_csv(csv_path: Path, record: TrainingBaseRecord) -> None:
     """Replace or append the row of one training base in the results CSV."""
-    rows: list[dict[str, str]] = []
-    if csv_path.exists():
-        with csv_path.open(newline="", encoding="utf-8") as handle:
-            rows = [r for r in csv.DictReader(handle) if r["training_base"] != record.training_base]
-    rows.append({k: ("" if v is None else str(v)) for k, v in asdict(record).items()})
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    write_text_atomic(csv_path, buffer.getvalue())
+    upsert_csv(csv_path, record, CSV_FIELDS, CSV_KEY_FIELDS)
 
 
 def upsert_run_status(status_path: Path, record: TrainingBaseRecord) -> None:
     """Replace or add the entry of one training base in the run status JSON."""
-    data = load_run_status(status_path)
-    data[record.training_base] = asdict(record)
-    write_text_atomic(status_path, json.dumps(data, indent=2))
+    upsert_status(status_path, record.training_base, record)
 
 
 def persist(root: Path, record: TrainingBaseRecord) -> None:
     """Write a record to the results CSV and the run status JSON."""
-    upsert_results_csv(root / RESULTS_CSV_FILE, record)
-    upsert_run_status(root / RUN_STATUS_FILE, record)
+    persist_record(root, record.training_base, record, CSV_FIELDS, CSV_KEY_FIELDS)
 
 
 def build_runtime_overview(records: Sequence[TrainingBaseRecord], cut: str, feature_space: str) -> dict[str, Any]:

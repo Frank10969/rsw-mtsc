@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 def apply_aeon_patches() -> None:
     """Patch aeon's LITETime for seeding, fit retries and probabilities.
 
-    The probability patch renormalises each row to sum to one. All-zero rows become uniform.
+    The probability patch renormalizes each row to sum to one. All-zero rows become uniform.
     Each patch is applied at most once per process.
 
     Raises
@@ -46,13 +46,13 @@ def apply_aeon_patches() -> None:
         original_predict_proba = LITETimeClassifier._predict_proba
 
         @functools.wraps(original_predict_proba)
-        def renormalised_predict_proba(self: Any, X: Any) -> Any:
+        def renormalized_predict_proba(self: Any, X: Any) -> Any:
             probabilities = np.asarray(original_predict_proba(self, X), dtype=np.float64)
             row_sums = probabilities.sum(axis=1, keepdims=True)
             uniform = np.full_like(probabilities, 1.0 / probabilities.shape[1])
             return np.divide(probabilities, row_sums, out=uniform, where=row_sums > 0)
 
-        LITETimeClassifier._predict_proba = renormalised_predict_proba
+        LITETimeClassifier._predict_proba = renormalized_predict_proba
         LITETimeClassifier.rsw_proba_renormalised = True
 
     patch_aeon_fit_retry(LITETimeClassifier)

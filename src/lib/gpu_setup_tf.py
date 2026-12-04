@@ -135,7 +135,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
             for gpu in gpus:
                 if config.get("GPU_MEMORY_GROWTH", True):
                     tf.config.experimental.set_memory_growth(gpu, True)
-                    logger.debug(f"GPU memory growth enabled for: {gpu.name}")
+                    logger.debug("GPU memory growth enabled for: %s", gpu.name)
 
             for gpu in gpus:
                 details = tf.config.experimental.get_device_details(gpu)
@@ -143,7 +143,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
                 # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
                 if cc[0] >= 12:
                     patch_cast_for_blackwell()
-                    logger.info(f"Blackwell GPU detected (CC {cc[0]}.{cc[1]}). Cast CPU-fallback enabled.")
+                    logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
                     break
 
             policy_name = config.get("MIXED_PRECISION_POLICY")
@@ -159,9 +159,9 @@ def configure_gpu(config: dict[str, Any]) -> None:
                 tf.config.optimizer.set_jit(True)
                 logger.info("XLA JIT compilation enabled.")
 
-            logger.debug(f"GPU configured: {len(gpus)} device(s) available")
+            logger.debug("GPU configured: %d device(s) available", len(gpus))
             for gpu in gpus:
-                logger.debug(f"  - {gpu.name}")
+                logger.debug("  - %s", gpu.name)
 
         except RuntimeError as e:
             logger.warning("GPU configuration failed; memory growth may be off: %s", e)

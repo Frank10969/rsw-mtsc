@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import resource
 import subprocess
 import sys
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+
+try:
+    import resource
+except ImportError:
+    resource = None  # type: ignore[assignment]
 
 from lib.constants import BYTES_PER_MB, KB_PER_MB
 from lib.logging_setup import get_logger
@@ -81,14 +85,25 @@ def reap_parallel_workers() -> None:
         logger.debug("Could not reap parallel workers before the memory reading: %s", exc)
 
 
+def psutil_peak_ram_mb() -> float:
+    """Return process peak working set or current RSS in MB via psutil."""
+    import psutil
+
+    info = psutil.Process().memory_info()
+    return float(getattr(info, "peak_wset", info.rss)) / BYTES_PER_MB
+
+
 def peak_ram_mb() -> float:
     """Return the peak RSS in MB of this process or its largest finished child.
 
     Notes
     -----
     ``RUSAGE_CHILDREN`` covers only terminated children, so the loky workers are shut down first.
+    Falls back to ``psutil`` on non-POSIX hosts without ``resource``.
     """
     reap_parallel_workers()
+    if resource is None:
+        return psutil_peak_ram_mb()
     peak_kb = max(
         resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
@@ -98,6 +113,8 @@ def peak_ram_mb() -> float:
 
 def process_peak_ram_mb() -> float:
     """Return the peak RSS of this process in MB."""
+    if resource is None:
+        return psutil_peak_ram_mb()
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / KB_PER_MB
 
 

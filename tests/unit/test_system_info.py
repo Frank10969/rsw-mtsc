@@ -6,8 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 
-resource = pytest.importorskip("resource")
-
 from axes import system_info
 from lib.constants import KB_PER_MB
 
@@ -53,6 +51,7 @@ def test_git_revision_returns_empty_fields_outside_a_repository(monkeypatch):
 
 
 def test_peak_ram_mb_is_the_larger_rusage_high_water_mark_in_mb(monkeypatch):
+    resource = pytest.importorskip("resource")
     monkeypatch.setattr(system_info, "reap_parallel_workers", lambda: None)
     peak_kb = max(
         resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -77,10 +76,31 @@ def test_reap_parallel_workers_is_inert_without_joblib_loky(monkeypatch):
 
 def test_process_peak_ram_mb_reads_only_rusage_self_and_never_reaps(monkeypatch):
     monkeypatch.setattr(system_info, "reap_parallel_workers", lambda: pytest.fail())
-    readings = {resource.RUSAGE_SELF: 512, resource.RUSAGE_CHILDREN: 768}
-    monkeypatch.setattr(system_info.resource, "getrusage", lambda who: SimpleNamespace(ru_maxrss=readings[who]))
+    readings = {0: 512, 1: 768}
+    fake_resource = SimpleNamespace(
+        RUSAGE_SELF=0,
+        RUSAGE_CHILDREN=1,
+        getrusage=lambda who: SimpleNamespace(ru_maxrss=readings[who]),
+    )
+    monkeypatch.setattr(system_info, "resource", fake_resource)
 
     assert system_info.process_peak_ram_mb() == 512 / KB_PER_MB
+
+
+def test_peak_ram_mb_falls_back_when_resource_is_unavailable(monkeypatch):
+    reaped: list[bool] = []
+    monkeypatch.setattr(system_info, "resource", None)
+    monkeypatch.setattr(system_info, "reap_parallel_workers", lambda: reaped.append(True))
+
+    assert system_info.peak_ram_mb() > 0
+    assert reaped == [True]
+
+
+def test_process_peak_ram_mb_falls_back_without_reaping_when_resource_is_unavailable(monkeypatch):
+    monkeypatch.setattr(system_info, "resource", None)
+    monkeypatch.setattr(system_info, "reap_parallel_workers", lambda: pytest.fail())
+
+    assert system_info.process_peak_ram_mb() > 0
 
 
 def test_manifest_packages_name_the_libraries_of_both_gpu_axes():

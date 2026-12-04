@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
+from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
+from axes.axis2_architecture_scaling.core.prior_correction import (
+    LINE_METRICS,
+    build_prior_correction_matrix,
+    evaluate_tabpfn_prior_states,
+    evaluate_xgboost_prior_rows,
+    hard_metrics,
+)
 from axes.axis2_architecture_scaling.core.summary_table import effective_value
+from axes.axis2_architecture_scaling.core.tabpfn_subsets import SUBSET_COLUMNS, TABPFN_SUBSETS
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
+from lib.columns import FACTORY_COLUMN
 from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import configure_root
 from lib.visualization.layout import write_table
@@ -23,18 +33,19 @@ RUN_DIR_COLUMN = "run_dir"
 
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
+STEM_HYBRID_BASE_MODEL = "a2_hybrid_base_model"
+HYBRID_MODEL = "hybrid"
+HYBRID_XGBOOST_META_MODEL = "hybrid_xgboost_meta"
+META_PRED_KEY = "base_learner_pred_xgboost_meta"
 CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
-SITE_SOURCE_COLUMN = "source"
-SITE_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
+FACTORY_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
 PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
 SECONDS_PER_MINUTE = 60
 MINUTE_DECIMALS = 1
-# Cells whose stored train time is not reported.
-UNREPORTED_TRAIN_TIMES = {("quant", rf.LARGEST)}
 
 
 def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
@@ -149,26 +160,28 @@ def critical_error_counts(row: pd.Series) -> dict:
     return {"tp": tp, "fp": predicted - tp, "precision": round(tp / predicted, PRECISION_DECIMALS)}
 
 
-def site_recall(sites: pd.DataFrame | None, model: str, source: str) -> float:
-    """Return the Critical Error recall of ``model`` at one site or NaN."""
-    if sites is None:
+def factory_recall(factories: pd.DataFrame | None, model: str, factory: str) -> float:
+    """Return the Critical Error recall of ``model`` at one factory or NaN."""
+    if factories is None:
         return np.nan
-    rows = sites[(sites[rf.MODEL_COLUMN] == model) & (sites[SITE_SOURCE_COLUMN] == source)]
-    return round(float(rows[SITE_RECALL_COLUMN].iloc[0]), RECALL_DECIMALS) if not rows.empty else np.nan
+    rows = factories[(factories[rf.MODEL_COLUMN] == model) & (factories[FACTORY_COLUMN] == factory)]
+    return round(float(rows[FACTORY_RECALL_COLUMN].iloc[0]), RECALL_DECIMALS) if not rows.empty else np.nan
 
 
-def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a: str, site_b: str) -> pd.DataFrame:
-    """Return Critical Error counts at the largest size and recall per site.
+def critical_error_table(
+    cells: pd.DataFrame, factories: pd.DataFrame | None, factory_a: str, factory_b: str
+) -> pd.DataFrame:
+    """Return Critical Error counts at the largest size and recall per factory.
 
     Parameters
     ----------
     cells : DataFrame
         Cells from ``read_cells``.
-    sites : DataFrame or None
-        Per-site metrics with ``model``, ``source`` and the Critical Error recall. None leaves the site
-        columns empty.
-    site_a, site_b : str
-        ``source`` values of the two sites.
+    factories : DataFrame or None
+        Per-factory metrics with ``model``, ``factory`` and the Critical Error recall.
+        None leaves the factory columns empty.
+    factory_a, factory_b : str
+        Values identifying Factory A and Factory B in ``factories``.
 
     Returns
     -------
@@ -183,8 +196,8 @@ def critical_error_table(cells: pd.DataFrame, sites: pd.DataFrame | None, site_a
                 rf.MODEL_COLUMN: model,
                 rf.PROBE_COLUMN: row[rf.PROBE_COLUMN],
                 **critical_error_counts(row),
-                "recall_site_a": site_recall(sites, model, site_a),
-                "recall_site_b": site_recall(sites, model, site_b),
+                "recall_factory_a": factory_recall(factories, model, factory_a),
+                "recall_factory_b": factory_recall(factories, model, factory_b),
             }
         )
     return pd.DataFrame(rows)
@@ -207,25 +220,80 @@ def compute_time_table(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFram
         for model in COMPUTE_TIME_ORDER:
             for _, row in table[table[rf.MODEL_COLUMN] == model].sort_values(rf.SIZE_COLUMN).iterrows():
                 ok = is_ok(row)
-                reported = ok and (model, row[rf.SIZE_COLUMN]) not in UNREPORTED_TRAIN_TIMES
                 rows.append(
                     {
                         **identity(row),
-                        "train_min": minutes(row["train_time_s"]) if reported else np.nan,
+                        "train_min": minutes(row["train_time_s"]) if ok else np.nan,
                         "predict_min": minutes(row["predict_time_s"]) if ok else np.nan,
                     }
                 )
     return pd.DataFrame(rows)
 
 
+def prior_correction_matrix_table(run_dir: Path, prior_cells_dir: Path) -> pd.DataFrame:
+    """Return the five-line prior-correction matrix from TabPFN and XGBoost cells."""
+    tabpfn_states = evaluate_tabpfn_prior_states(run_dir, sizes=rf.SIZES)
+    xgb_rows = evaluate_xgboost_prior_rows(prior_cells_dir, sizes=rf.SIZES)
+    return build_prior_correction_matrix(tabpfn_states, xgb_rows, sizes=rf.SIZES)
+
+
+def tabpfn_subsets_table(subsets_path: Path) -> pd.DataFrame:
+    """Return the five-subset TabPFN table ordered by train size and subset."""
+    csv_path = subsets_path if subsets_path.is_file() else subsets_path / f"{rf.STEM_TABPFN_SUBSETS}.csv"
+    table = pd.read_csv(csv_path)
+    filtered = table[table[rf.SUBSET_COLUMN].isin(TABPFN_SUBSETS)].copy()
+    filtered[rf.SUBSET_COLUMN] = pd.Categorical(
+        filtered[rf.SUBSET_COLUMN], categories=list(TABPFN_SUBSETS), ordered=True
+    )
+    filtered = filtered.sort_values([rf.SIZE_COLUMN, rf.SUBSET_COLUMN], ignore_index=True)
+    filtered[rf.SUBSET_COLUMN] = filtered[rf.SUBSET_COLUMN].astype(str)
+    return filtered[list(SUBSET_COLUMNS)]
+
+
+def hybrid_base_model_table(run_dir: Path, sizes: Sequence[int] = rf.SIZES) -> pd.DataFrame:
+    """Return Hybrid-Ensemble and XGBoost metadata metrics from ``probas.npz``.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Axis 2 run directory containing ``n<size>/hybrid/probas.npz`` archives.
+    sizes : sequence of int, default=rf.SIZES
+        Training subsample sizes to scan.
+
+    Returns
+    -------
+    DataFrame
+        Columns ``model, train_size, balanced_accuracy, f1_macro, mcc,
+        worst_class_recall, n_predicted_classes``.
+    """
+    rows: list[dict[str, object]] = []
+    for size in sizes:
+        probas_path = cell_out_dir(run_dir, HYBRID_MODEL, size) / PROBAS_FILE
+        if not probas_path.exists():
+            continue
+        with np.load(probas_path) as data:
+            if META_PRED_KEY not in data:
+                continue
+            y_test = np.asarray(data["y_test"])
+            hybrid_pred = np.asarray(data["y_pred_test"])
+            meta_pred = np.asarray(data[META_PRED_KEY])
+            n_classes = int(data["y_proba_test"].shape[1]) if "y_proba_test" in data else len(rf.CLASSES)
+        for model, pred in ((HYBRID_MODEL, hybrid_pred), (HYBRID_XGBOOST_META_MODEL, meta_pred)):
+            rows.append({rf.MODEL_COLUMN: model, rf.SIZE_COLUMN: int(size), **hard_metrics(y_test, pred, n_classes)})
+    columns = [rf.MODEL_COLUMN, rf.SIZE_COLUMN, *LINE_METRICS]
+    return pd.DataFrame(rows, columns=columns)
+
+
 def export(
     run_dir: Path,
     probe_run_dir: Path | None,
-    site_table: Path | None,
-    site_a: str,
-    site_b: str,
+    factory_table: Path | None,
+    factory_a: str,
+    factory_b: str,
     data_dir: Path,
     tables_dir: Path,
+    prior_cells_dir: Path | None = None,
+    tabpfn_subsets_dir: Path | None = None,
 ) -> list[Path]:
     """Write the figure CSVs to ``data_dir`` and the table CSVs to ``tables_dir``.
 
@@ -235,12 +303,17 @@ def export(
         Axis 2 run directory with ``summary.csv`` and the cell folders.
     probe_run_dir : Path or None
         Additional run whose finished cells replace those of the main run (see ``read_cells``).
-    site_table : Path or None
-        CSV with the per-site Critical Error recall. None leaves the site columns empty.
-    site_a, site_b : str
-        ``source`` values of the two sites in ``site_table``.
+    factory_table : Path or None
+        CSV with the per-factory Critical Error recall. None leaves the factory columns empty.
+    factory_a, factory_b : str
+        Values of Factory A and Factory B in ``factory_table``.
     data_dir, tables_dir : Path
         Output folders.
+    prior_cells_dir : Path or None, default=None
+        Optional folder with ``xgboost_unweighted`` and ``xgboost_balanced`` cells for
+        ``a2_prior_correction_matrix``.
+    tabpfn_subsets_dir : Path or None, default=None
+        Optional folder or CSV produced by ``run_tabpfn_subsets`` for ``a2_tabpfn_feature_subsets``.
 
     Returns
     -------
@@ -248,29 +321,61 @@ def export(
         Written files.
     """
     cells = read_cells(run_dir, probe_run_dir)
-    sites = pd.read_csv(site_table) if site_table is not None else None
-    return [
+    factories = pd.read_csv(factory_table) if factory_table is not None else None
+    written = [
         write_table(training_size_table(cells), data_dir, rf.STEM_TRAINING_SIZE),
         write_table(class_recall_table(cells), data_dir, rf.STEM_CLASS_RECALL),
         write_table(train_test_table(cells), data_dir, rf.STEM_TRAIN_TEST),
-        write_table(critical_error_table(cells, sites, site_a, site_b), tables_dir, STEM_CRITICAL_ERROR),
+        write_table(critical_error_table(cells, factories, factory_a, factory_b), tables_dir, STEM_CRITICAL_ERROR),
         write_table(compute_time_table(run_dir, probe_run_dir), tables_dir, STEM_COMPUTE_TIME),
     ]
+    hybrid_table = hybrid_base_model_table(run_dir, sizes=rf.SIZES)
+    if not hybrid_table.empty:
+        written.append(write_table(hybrid_table, tables_dir, STEM_HYBRID_BASE_MODEL))
+    if prior_cells_dir is not None:
+        written.append(
+            write_table(prior_correction_matrix_table(run_dir, prior_cells_dir), data_dir, rf.STEM_PRIOR_MATRIX)
+        )
+    if tabpfn_subsets_dir is not None:
+        written.append(write_table(tabpfn_subsets_table(tabpfn_subsets_dir), data_dir, rf.STEM_TABPFN_SUBSETS))
+    return written
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Export the axis 2 figure and table CSVs from the command line."""
     configure_root()
     parser = argparse.ArgumentParser(description="Export the axis 2 figure and table CSVs from a run directory.")
     parser.add_argument("--run-dir", type=Path, required=True, help="axis 2 run directory with summary.csv")
     parser.add_argument("--probe-run-dir", type=Path, help="additional run whose finished cells replace the main run")
-    parser.add_argument("--site-table", type=Path, help="CSV with the Critical Error recall per site")
-    parser.add_argument("--site-a", default="", help="source value of site A in the site table")
-    parser.add_argument("--site-b", default="", help="source value of site B in the site table")
+    parser.add_argument("--factory-table", type=Path, help="CSV with the Critical Error recall per factory")
+    parser.add_argument("--factory-a", default="", help="value of Factory A in the factory table")
+    parser.add_argument("--factory-b", default="", help="value of Factory B in the factory table")
+    parser.add_argument(
+        "--prior-cells-dir",
+        type=Path,
+        default=None,
+        help="optional folder with xgboost_unweighted and xgboost_balanced cells for a2_prior_correction_matrix",
+    )
+    parser.add_argument(
+        "--tabpfn-subsets-dir",
+        type=Path,
+        default=None,
+        help="optional folder or CSV with TabPFN five-subset scores for a2_tabpfn_feature_subsets",
+    )
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder for the figure CSVs")
     parser.add_argument("--tables-dir", type=Path, default=TABLES_DIR, help="folder for the table CSVs")
-    args = parser.parse_args()
-    export(args.run_dir, args.probe_run_dir, args.site_table, args.site_a, args.site_b, args.data_dir, args.tables_dir)
+    args = parser.parse_args(argv)
+    export(
+        args.run_dir,
+        args.probe_run_dir,
+        args.factory_table,
+        args.factory_a,
+        args.factory_b,
+        args.data_dir,
+        args.tables_dir,
+        prior_cells_dir=args.prior_cells_dir,
+        tabpfn_subsets_dir=args.tabpfn_subsets_dir,
+    )
 
 
 if __name__ == "__main__":

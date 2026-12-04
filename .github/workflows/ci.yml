@@ -16,3 +16,6 @@ jobs:
       - run: uv run --extra cpu ruff format --check .
       - run: uv run --extra cpu mypy
       - run: uv run --extra cpu pytest
+      - run: uv run --extra cpu python -m axes.axis1_preprocessing.run_figures --data-dir src/results/axis1/data --out-dir "${{ runner.temp }}/figs_a1"
+      - run: uv run --extra cpu python -m axes.axis2_architecture_scaling.run_figures --data-dir src/results/axis2/data --out-dir "${{ runner.temp }}/figs_a2"
+      - run: uv run --extra cpu python -m axes.axis3_heterogeneity.run_figures --data-dir src/results/axis3/data --out-dir "${{ runner.temp }}/figs_a3"

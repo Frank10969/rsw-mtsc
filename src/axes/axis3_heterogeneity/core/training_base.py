@@ -11,12 +11,6 @@ from typing import Any, NamedTuple
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
-from axes.axis2_architecture_scaling.core.tabpfn_cell import (
-    catch22_test_cache_path,
-    catch22_train_cache_path,
-    to_tabpfn_numeric,
-)
 from axes.axis3_heterogeneity.core import baseline_arm
 from axes.axis3_heterogeneity.core.artifact_layout import TRAIN_BLOCK_KEY
 from axes.axis3_heterogeneity.core.base_features import (
@@ -47,7 +41,7 @@ from axes.axis3_heterogeneity.core.training_base_io import (
 )
 from axes.system_info import peak_ram_mb, peak_vram_mb, peak_vram_reserved_mb
 from lib import paths
-from lib.constants import SAMPLE_ID_COLUMN
+from lib.constants import BASELINE_MODELS, SAMPLE_ID_COLUMN
 from lib.feature_extraction import catch22_cache_dir
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
@@ -62,6 +56,7 @@ from lib.splits.axis3 import (
     THICKNESS_LABELS,
     TRAIN_LABEL,
 )
+from models.tabpfn.features import catch22_test_cache_path, catch22_train_cache_path, to_tabpfn_numeric
 
 logger = get_logger(__name__)
 

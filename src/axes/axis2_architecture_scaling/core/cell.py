@@ -24,7 +24,6 @@ from sklearn.metrics import (
     recall_score,
 )
 
-from axes.axis1_preprocessing.core.pipelines import make_estimator
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.cell_layout import (
     MANIFEST_FILE,
@@ -37,6 +36,7 @@ from axes.axis2_architecture_scaling.core.hybrid_cell import build_hybrid
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.point_majority_cell import PointMajorityCellEstimator
 from axes.axis2_architecture_scaling.core.tabpfn_cell import build_tabpfn_icl
+from axes.axis2_architecture_scaling.core.xgboost_cell import xgboost_builder
 from axes.system_info import (
     MANIFEST_PACKAGES,
     git_revision,
@@ -58,25 +58,41 @@ from lib.splits.axis2.subsample_creation import (
 from lib.splits.split_bundle import frozen_split_dir
 from models.fcnn.models import build_fcnn
 from models.litemv.models import build_litemv
+from models.minirocket.estimator import MINI_DEFAULT_N_KERNELS, MiniRocketEstimator
+from models.quant.estimator import QuantEstimator
 from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS as QUANT_PASTING_BATCH_ROWS
 
 logger = get_logger(__name__)
 
+ALL_CPU_JOBS = -1
 POSTHOC_ERROR_MAXLEN = 500
+
+
+def build_minirocket(seed: int, train_size: int) -> Any:
+    """Build the MiniRocket estimator using all CPU workers."""
+    return MiniRocketEstimator(n_kernels=MINI_DEFAULT_N_KERNELS, random_state=seed, n_jobs=ALL_CPU_JOBS)
 
 
 def build_quant(seed: int, train_size: int) -> Any:
     """Build the GPU QUANT estimator with batched pasting."""
-    return make_estimator("quant", seed, use_gpu=True, pasting_batch_rows=QUANT_PASTING_BATCH_ROWS)
+    return QuantEstimator(
+        random_state=seed,
+        n_jobs=ALL_CPU_JOBS,
+        use_gpu=True,
+        class_weight="balanced",
+        pasting_batch_rows=QUANT_PASTING_BATCH_ROWS,
+    )
 
 
 MODEL_BUILDERS: dict[str, Callable[..., Any]] = {
-    "minirocket": lambda seed, train_size: make_estimator("minirocket", seed),
+    "minirocket": build_minirocket,
     "quant": build_quant,
     "litemv": lambda seed, train_size: build_litemv(seed),
     "fcnn": lambda seed, train_size: build_fcnn(seed),
     "tabpfn_icl": build_tabpfn_icl,
     "hybrid": build_hybrid,
+    "xgboost_unweighted": xgboost_builder(balanced=False),
+    "xgboost_balanced": xgboost_builder(balanced=True),
     "baseline_majority": lambda seed, train_size: DummyClassifier(strategy="most_frequent"),
     "baseline_point": lambda seed, train_size, context: PointMajorityCellEstimator(context),
 }
@@ -465,9 +481,6 @@ def write_raw_outputs(
     )
     manifest["model_artifact"] = artifact_name
     manifest.update(estimator_feature_identity(estimator))
-    mode = getattr(estimator, "mode", None)
-    if mode is not None:
-        manifest["mode"] = mode
     write_text_atomic(out_dir / MANIFEST_FILE, json.dumps(manifest, indent=2))
     write_metrics(out_dir, record)
 

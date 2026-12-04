@@ -27,7 +27,7 @@ class MiniRocketEstimator(BaseTSCEstimator):
     n_jobs : int, default=1
         Parallel jobs of the transform.
     use_scaler : bool, default=True
-        Scale features to unit variance, without centring, before the ridge fit.
+        Scale features to unit variance, without centering, before the ridge fit.
     class_weight : {"balanced"}, dict or None, default="balanced"
         Class weights of ``RidgeClassifierCV``.
 
@@ -93,7 +93,7 @@ class MiniRocketEstimator(BaseTSCEstimator):
         return np.asarray(self.classifier_.predict(self.transform_features(X)))
 
     def predict_proba(self, X: NDArray[Any]) -> NDArray[Any]:
-        """Return softmax-normalised ridge scores of shape (n_samples, n_classes)."""
+        """Return softmax-normalized ridge scores of shape (n_samples, n_classes)."""
         proba = scores_to_proba(self.classifier_, self.transform_features(X))
         assert proba is not None
         return proba

@@ -29,13 +29,13 @@ def render_figures(data_dir: Path, out_dir: Path) -> list[Path]:
     ]
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Render the axis 2 result figures from the command line."""
     configure_root()
     parser = argparse.ArgumentParser(description="Render the axis 2 result figures from their CSV tables.")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder with the figure CSV tables")
     parser.add_argument("--out-dir", type=Path, default=FIGURES_DIR, help="folder for the PNG files")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     render_figures(args.data_dir, args.out_dir)
 
 

@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.artifact_layout import (
     ALL_MATERIALS,
     COMPARISON_METRICS,
@@ -20,7 +19,9 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_COMPARISON_SUBDIR,
     RUN_LEVEL_COMPARISON_TABLE,
 )
+from axes.axis3_heterogeneity.core.context_scaling import CONTEXT_SCALING_COLUMNS
 from axes.axis3_heterogeneity.plots import figures
+from lib.io import METRICS_FILE
 from lib.logging_setup import configure_root
 from lib.paths import DEFAULT_RESULTS_DIR
 from lib.visualization.layout import CSV_SUFFIX, write_table
@@ -30,7 +31,6 @@ DATA_SUBDIR = "data"
 TABLES_SUBDIR = "tables"
 CRITICAL_ERROR_TABLE = "critical_error_argmax"
 CRITICAL_ERROR_CLASS = "Critical Error"
-LADDER_COLUMNS = ["level", "n_train_rows", "mean", "low", "high", "n_draws"]
 
 
 def read_pooled(run_dir: Path, name: str) -> pd.DataFrame:
@@ -92,7 +92,7 @@ def gap_data(run_dir: Path) -> pd.DataFrame:
                 "metric": metric,
                 "test": levels.loc[level, metric],
                 "train": levels.loc[level, f"train_{metric}"],
-                "gap": levels.loc[level, f"gap_{metric}"],
+                "gap": levels.loc[level, f"generalization_gap_{metric}"],
             }
             for metric in COMPARISON_METRICS
             for level in LEVEL_ORDER
@@ -156,9 +156,9 @@ def ablation_data(run_dir: Path, ablation_run_dir: Path) -> pd.DataFrame:
     )
 
 
-def ladder_data(ladder_points: Path, run_dir: Path) -> pd.DataFrame:
-    """Return the ladder curve points with the main-run balanced accuracy."""
-    points = pd.read_csv(ladder_points)[LADDER_COLUMNS]
+def context_scaling_data(curve_points: Path, run_dir: Path) -> pd.DataFrame:
+    """Return the context-scaling curve points with the main-run balanced accuracy."""
+    points = pd.read_csv(curve_points)[CONTEXT_SCALING_COLUMNS]
     main_run = pooled_level_rows(run_dir)["balanced_accuracy"]
     return points.assign(main_run=points["level"].map(main_run))
 
@@ -208,9 +208,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--run-dir", required=True, help="Main run folder with pooled tables.")
     parser.add_argument("--baseline-run-dir", default=None, help="Point baseline run folder (metric comparison).")
     parser.add_argument("--ablation-run-dir", default=None, help="Catch22-only run folder with run comparison.")
-    parser.add_argument("--ladder-points", default=None, help="Ladder curve point CSV of the four-class ladder.")
+    parser.add_argument(
+        "--context-scaling-points", default=None, help="Context-scaling curve point CSV of the four-class run."
+    )
     parser.add_argument("--no-ce-run-dir", default=None, help="Main run folder without Critical Error.")
-    parser.add_argument("--no-ce-ladder-points", default=None, help="Ladder curve point CSV without Critical Error.")
+    parser.add_argument(
+        "--no-ce-context-scaling-points", default=None, help="Context-scaling curve point CSV without Critical Error."
+    )
     parser.add_argument("--out-dir", default=str(AXIS_RESULTS_DIR), help=f"Output root (default {AXIS_RESULTS_DIR}).")
     args = parser.parse_args(argv)
     configure_root()
@@ -227,11 +231,13 @@ def main(argv: list[str] | None = None) -> None:
         )
     if args.ablation_run_dir:
         write_table(ablation_data(run_dir, Path(args.ablation_run_dir)), data_dir, figures.ABLATION_STEM)
-    if args.ladder_points:
-        write_table(ladder_data(Path(args.ladder_points), run_dir), data_dir, figures.LADDER_STEM)
-    if args.no_ce_run_dir and args.no_ce_ladder_points:
-        ladder = ladder_data(Path(args.no_ce_ladder_points), Path(args.no_ce_run_dir))
-        write_table(ladder, data_dir, figures.LADDER_NO_CE_STEM)
+    if args.context_scaling_points:
+        write_table(
+            context_scaling_data(Path(args.context_scaling_points), run_dir), data_dir, figures.CONTEXT_SCALING_STEM
+        )
+    if args.no_ce_run_dir and args.no_ce_context_scaling_points:
+        scaling = context_scaling_data(Path(args.no_ce_context_scaling_points), Path(args.no_ce_run_dir))
+        write_table(scaling, data_dir, figures.CONTEXT_SCALING_NO_CE_STEM)
 
 
 if __name__ == "__main__":

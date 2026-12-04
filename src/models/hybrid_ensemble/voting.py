@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
+from numpy.typing import NDArray
 
 
-def hard_vote(predictions: np.ndarray, tie_break_index: int) -> np.ndarray:
+def hard_vote(predictions: NDArray[Any], tie_break_index: int) -> NDArray[Any]:
     """Return the most frequent label per sample.
 
     Parameters
@@ -34,7 +37,7 @@ def hard_vote(predictions: np.ndarray, tie_break_index: int) -> np.ndarray:
     return out
 
 
-def votes_to_proba(predictions: np.ndarray, classes: np.ndarray) -> np.ndarray:
+def votes_to_proba(predictions: NDArray[Any], classes: NDArray[Any]) -> NDArray[Any]:
     """Return the fraction of learners voting for each class.
 
     Parameters

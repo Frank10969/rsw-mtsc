@@ -7,9 +7,6 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("resource")
-
-from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE
 from axes.axis3_heterogeneity.core.base_features import FEATURE_SPACE_CATCH22, FEATURE_SPACE_FULL, FEATURE_SPACE_NONE
 from axes.axis3_heterogeneity.core.training_base_io import MAJORITY_ESTIMATOR, TABPFN_ESTIMATOR
 from axes.axis3_heterogeneity.run_axis3 import (
@@ -25,7 +22,7 @@ from axes.axis3_heterogeneity.run_axis3 import (
     run_experiment,
 )
 from lib.constants import RANDOM_STATE
-from lib.io import write_metrics
+from lib.io import METRICS_FILE, write_metrics
 from lib.splits.axis3 import FOUR_CLASSES, GLOBAL_CUT, LOCAL_CUT, SPLITS_KIND
 
 SEED = 42

@@ -134,36 +134,37 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
     pool_writers: dict[str, dict[tuple[str, str], pq.ParquetWriter]] = {cut: {} for cut in CUTS}
     n_kept = 0
 
-    for factory, group_map, excluded in FACTORIES:
-        pf = pq.ParquetFile(paths.factory_file(factory))
-        logger.info("Pass 2 %s: streaming %d rows in batches of %d", factory, pf.metadata.num_rows, BATCH_SIZE)
-        row_offset = 0
-        for bi, batch in enumerate(pf.iter_batches(batch_size=BATCH_SIZE, columns=base_cols)):
-            bdf = batch.to_pandas()
-            # Ids from raw row positions before any filter, as in build_population.
-            bdf[SAMPLE_ID_COL] = assign_sample_ids(bdf, factory, row_offset)
-            row_offset += len(bdf)
-            bdf = bdf[bdf[SAMPLE_ID_COL].isin(whitelist)]
-            if bdf.empty:
-                continue
-            bdf = clean_batch(bdf, group_map, excluded)
-            bdf = consolidate_conv_material(bdf)
-            n_kept += len(bdf)
+    try:
+        for factory, group_map, excluded in FACTORIES:
+            pf = pq.ParquetFile(paths.factory_file(factory))
+            logger.info("Pass 2 %s: streaming %d rows in batches of %d", factory, pf.metadata.num_rows, BATCH_SIZE)
+            row_offset = 0
+            for bi, batch in enumerate(pf.iter_batches(batch_size=BATCH_SIZE, columns=base_cols)):
+                bdf = batch.to_pandas()
+                # Ids from raw row positions before any filter, as in build_population.
+                bdf[SAMPLE_ID_COL] = assign_sample_ids(bdf, factory, row_offset)
+                row_offset += len(bdf)
+                bdf = bdf[bdf[SAMPLE_ID_COL].isin(whitelist)]
+                if bdf.empty:
+                    continue
+                bdf = clean_batch(bdf, group_map, excluded)
+                bdf = consolidate_conv_material(bdf)
+                n_kept += len(bdf)
 
-            bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
-            bdf[THICKNESS_BIN_GLOBAL_COL] = pd.cut(
-                bdf[THICKNESS_COL], bins=global_edges, labels=THICKNESS_LABELS
-            ).astype(str)
-            bdf[THICKNESS_BIN_LOCAL_COL] = assign_local_thickness_bins(bdf, local_edges)
-            bdf[FACTORY_COLUMN] = factory
-            bdf = pad_and_cast_timeseries(bdf)
+                bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
+                bdf[THICKNESS_BIN_GLOBAL_COL] = pd.cut(
+                    bdf[THICKNESS_COL], bins=global_edges, labels=THICKNESS_LABELS
+                ).astype(str)
+                bdf[THICKNESS_BIN_LOCAL_COL] = assign_local_thickness_bins(bdf, local_edges)
+                bdf[FACTORY_COLUMN] = factory
+                bdf = pad_and_cast_timeseries(bdf)
 
-            for cut, key, sub in pool_routes(bdf):
-                write_pool(pool_writers[cut], key, sub, out_cols, cut_dir(cut, "pools"))
-            if (bi + 1) % LOG_BATCH_INTERVAL == 0:
-                logger.info("  %s: processed %d batches", factory, bi + 1)
-
-    for writers in pool_writers.values():
-        for writer in writers.values():
-            writer.close()
+                for cut, key, sub in pool_routes(bdf):
+                    write_pool(pool_writers[cut], key, sub, out_cols, cut_dir(cut, "pools"))
+                if (bi + 1) % LOG_BATCH_INTERVAL == 0:
+                    logger.info("  %s: processed %d batches", factory, bi + 1)
+    finally:
+        for writers in pool_writers.values():
+            for writer in writers.values():
+                writer.close()
     return n_kept

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
+
 import numpy as np
+import pandas as pd
 import pytest
 
 from lib.estimators import BaseTSCEstimator
@@ -180,3 +183,43 @@ def test_xgboost_meta_without_native_categories_takes_the_ndarray_path():
     view.fit(df, y)
     assert view.inner.categorical_ is False
     assert view.inner.scaler_ is not None
+
+
+class InputCaptureStub(BaseTSCEstimator):
+    def __init__(self, constant: int = 0) -> None:
+        self.constant = constant
+        self.fit_inputs: list[object] = []
+
+    def prepare_features(self, X):
+        return X
+
+    def fit_model(self, X, y, sample_weight):
+        self.fit_inputs.append(X)
+
+    def predict(self, X):
+        return np.full(len(X), self.constant, dtype=np.int64)
+
+    def predict_proba(self, X):
+        proba = np.zeros((len(X), self.n_classes_))
+        proba[:, 0] = 1.0
+        return proba
+
+
+def test_ensemble_preserves_dataframe_and_coerces_array_like_with_sample_weight_warning(caplog):
+    df = pd.DataFrame({"feat": [1.0, 2.0, 3.0, 4.0], "cat": ["a", "b", "a", "b"]})
+    y = np.array([0, 1, 0, 1])
+
+    stub_df = InputCaptureStub(0)
+    ens_df = HybridEnsembleEstimator(base_learners=[("stub", stub_df)])
+    ens_df.fit(df, y)
+    assert stub_df.fit_inputs[0] is df
+    assert ens_df.is_fitted_ is True
+    assert ens_df.n_classes_ == 2
+    assert np.array_equal(ens_df.predict(df), np.zeros(len(df), dtype=np.int64))
+
+    stub_arr = InputCaptureStub(1)
+    ens_arr = HybridEnsembleEstimator(base_learners=[("stub", stub_arr)])
+    with caplog.at_level(logging.WARNING):
+        ens_arr.fit([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], y, sample_weight=np.ones(4))
+    assert isinstance(stub_arr.fit_inputs[0], np.ndarray)
+    assert "ignores sample_weight" in caplog.text

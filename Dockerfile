@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir \
         pyarrow \
         matplotlib \
         seaborn \
-        pycatch22 \
+        "pycatch22>=0.4.0,<0.5" \
         xgboost \
     && pip cache purge
 

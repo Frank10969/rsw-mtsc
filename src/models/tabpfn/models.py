@@ -9,6 +9,9 @@ from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+TABPFN_ICL_FIT_MODE = "fit_with_cache"
+TABPFN_ICL_ARTIFACT_FILE = "tabpfn_icl_context.npz"
+
 
 def build_tabpfn_classifier(
     random_state: int = RANDOM_STATE,
@@ -40,3 +43,10 @@ def build_tabpfn_classifier(
     kwargs.update(overrides)
     logger.info("Using local TabPFN (device=%s)", device or "auto")
     return TabPFNClassifier.create_default_for_version(ModelVersion.V3, **kwargs)
+
+
+def build_tabpfn_icl_classifier(seed: int = RANDOM_STATE, device: str | None = None) -> Any:
+    """Return an unfitted class-balanced TabPFN v3 classifier with caching."""
+    inner = build_tabpfn_classifier(random_state=seed, device=device, balance_probabilities=True)
+    inner.set_params(ignore_pretraining_limits=True, fit_mode=TABPFN_ICL_FIT_MODE)
+    return inner

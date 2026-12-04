@@ -1,4 +1,4 @@
-model,probe,tp,fp,precision,recall_site_a,recall_site_b
+model,probe,tp,fp,precision,recall_factory_a,recall_factory_b
 tabpfn_icl,False,261,15500,0.0166,0.977,0.778
 hybrid,False,238,7185,0.0321,0.94,0.54
 litemv,True,250,23217,0.0107,0.963,0.651

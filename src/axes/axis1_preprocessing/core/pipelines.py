@@ -113,19 +113,15 @@ def transform_train_test(
     return transformer.transform(X_train), transformer.transform(X_test), {}
 
 
-def make_estimator(model: str, seed: int, use_gpu: bool = True, pasting_batch_rows: int | None = None) -> Any:
+def make_estimator(model: str, seed: int) -> Any:
     """Return an unfitted classifier for one seed.
 
     Parameters
     ----------
-    model : {"minirocket", "quant"}
+    model : {"minirocket"}
         Model family.
     seed : int
         Random state of the estimator.
-    use_gpu : bool, default=True
-        Fit QUANT on the GPU. Ignored for MiniRocket.
-    pasting_batch_rows : int, default=None
-        Rows per pasting batch for QUANT. None fits one classifier on all rows. Ignored for MiniRocket.
 
     Returns
     -------
@@ -144,16 +140,6 @@ def make_estimator(model: str, seed: int, use_gpu: bool = True, pasting_batch_ro
             n_kernels=MINIROCKET_N_KERNELS,
             random_state=seed,
             n_jobs=MINIROCKET_N_JOBS,
-        )
-    if model == "quant":
-        from models.quant.estimator import QuantEstimator
-
-        return QuantEstimator(
-            random_state=seed,
-            n_jobs=MINIROCKET_N_JOBS,
-            use_gpu=use_gpu,
-            class_weight="balanced",
-            pasting_batch_rows=pasting_batch_rows,
         )
     raise ValueError(f"Unknown model {model!r}")
 
@@ -259,7 +245,7 @@ def compute_factorial_effects(results: list[dict[str, Any]], metric: str = "test
     results : list of dict
         One record per pipeline, as read by ``collect_pipeline_stats``. All eight cells must be present.
     metric : str, default="test_f1_macro"
-        Metric key to analyse.
+        Metric key to analyze.
 
     Returns
     -------

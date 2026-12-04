@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from axes.axis2_architecture_scaling.core.tabpfn_cell import category_levels, combine_features
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN, metadata_exclusions
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.data_loading import N_TIMEPOINTS
@@ -18,8 +17,7 @@ from lib.feature_extraction import (
     catch22_cache_dir,
     extract_catch22,
     get_catch22_feature_names,
-    load_feature_cache,
-    save_feature_cache,
+    load_or_extract_features,
 )
 from lib.io import write_text_atomic
 from lib.logging_setup import get_logger
@@ -34,7 +32,7 @@ from lib.splits.axis3 import (
 )
 from lib.splits.axis3.layout import DHI_KIND
 from lib.tensors import build_tensor
-from models.tabpfn.features import get_metadata_features_for_tabpfn
+from models.tabpfn.features import category_levels, combine_features, get_metadata_features_for_tabpfn
 
 logger = get_logger(__name__)
 
@@ -175,15 +173,11 @@ def get_or_extract_catch22_split(
 
     A cache whose row count differs from ``n_rows`` is extracted again and overwritten.
     """
-    if cache_path.exists():
-        features, names, _ = load_feature_cache(cache_path)
-        if len(features) == n_rows:
-            logger.info("catch22 cache hit: %s", cache_path)
-            return features, names
-        logger.warning("catch22 cache %s: %d rows, %d expected, re-extract", cache_path, len(features), n_rows)
-    features, names = extract_catch22_streaming(path, keep, n_jobs, f"catch22 {cache_path.stem}")
-    save_feature_cache(cache_path, features, names)
-    return features, names
+    return load_or_extract_features(
+        cache_path,
+        n_rows,
+        lambda: extract_catch22_streaming(path, keep, n_jobs, f"catch22 {cache_path.stem}"),
+    )
 
 
 def read_metadata_frame(path: Path, keep: np.ndarray | None, columns: list[str] | None = None) -> pd.DataFrame:

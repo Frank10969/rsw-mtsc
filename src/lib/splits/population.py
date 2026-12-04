@@ -121,7 +121,8 @@ def verify_population(population: pd.DataFrame, source: str) -> None:
     """Raise RuntimeError if the population lacks the sample id column."""
     if SAMPLE_ID_COLUMN not in population.columns:
         raise RuntimeError(
-            f"Population without a {SAMPLE_ID_COLUMN} column ({source}); outdated cache, rebuild it with --refresh-cache."
+            f"Population without a {SAMPLE_ID_COLUMN} column ({source}); "
+            "outdated cache, delete it or pass refresh=True to load_population."
         )
 
 

@@ -19,16 +19,14 @@ DEFECT_CLASS_COL = "defect_class"
 
 FINAL_DEFECT_GROUPS = {"OK", "Burnt Spot", "Critical Error", "Surface Defect"}
 
-FACTORY_B_GROUP_MAP = {
+DEFECT_GROUP_MAP = {
     "Open/Loose/Small Nugget": "Critical Error",
     "No/Adhesive Bond": "Critical Error",
 }
+FACTORY_B_GROUP_MAP = DEFECT_GROUP_MAP
 FACTORY_B_EXCLUDE_GROUPS: set[str] = set()
 
-FACTORY_A_GROUP_MAP = {
-    "Open/Loose/Small Nugget": "Critical Error",
-    "No/Adhesive Bond": "Critical Error",
-}
+FACTORY_A_GROUP_MAP = DEFECT_GROUP_MAP
 FACTORY_A_EXCLUDE_GROUPS = {"Location/Offset", "Not Evaluable"}
 
 DEFECT_CLASS_CONSOLIDATION = {

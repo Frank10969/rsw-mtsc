@@ -14,8 +14,6 @@ import pandas as pd
 import pytest
 from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score, matthews_corrcoef
 
-pytest.importorskip("resource")
-
 from axes.axis2_architecture_scaling.core.cell_layout import METRICS_FILE, RUN_STATUS_FILE, cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import (
     ARCHITECTURE_FAMILY,
@@ -466,6 +464,8 @@ def test_exclusion_list_and_mechanism_map_carry_the_same_membership():
     assert EFFECTIVE_MECHANISM == {
         "hybrid": "raw_hard_vote",
         "tabpfn_icl": "native_balanced",
+        "xgboost_unweighted": "none",
+        "xgboost_balanced": "sample_weight_balanced",
         "baseline_majority": "none",
         "baseline_point": "none",
     }
@@ -950,3 +950,50 @@ def test_class_recall_panel_without_recalls_shows_not_available():
 
     assert [text.get_text() for text in fig.axes[0].texts] == ["n/a"]
     plt.close(fig)
+
+
+def test_heatmap_cell_text_uses_shared_wcag_contrast_thresholds():
+    table = pd.DataFrame(
+        [
+            {
+                "model": "a",
+                "train_size": 10,
+                "status": "ok",
+                "test_balanced_accuracy": 0.0,
+                "effective_balanced_accuracy": 0.5,
+            },
+            {
+                "model": "b",
+                "train_size": 10,
+                "status": "ok",
+                "test_balanced_accuracy": 1.0,
+                "effective_balanced_accuracy": 1.0,
+            },
+        ]
+    )
+
+    fig = plot_dual_heatmap(table)
+    texts_by_value = {t.get_text(): t.get_color() for ax in fig.axes[:2] for t in ax.texts}
+    assert texts_by_value["0.000"] == "white"
+    assert texts_by_value["0.500"] == "black"
+    assert texts_by_value["1.000"] == "black"
+    plt.close(fig)
+
+
+def test_summarize_reads_each_cell_metrics_json_only_once(tmp_path, monkeypatch):
+    import axes.axis2_architecture_scaling.core.summary_table as summary_table
+
+    root = build_posthoc_fixture_tree(tmp_path)
+    real_read_json = summary_table.read_json
+    reads: list[Path] = []
+
+    def counting_read_json(path, *args, **kwargs):
+        reads.append(Path(path))
+        return real_read_json(path, *args, **kwargs)
+
+    monkeypatch.setattr(summary_table, "read_json", counting_read_json)
+    summarize(root)
+
+    ok_cells = sum(1 for _, _, status, _ in POSTHOC_TREE_CELLS if status == "ok")
+    metrics_reads = [p for p in reads if p.name == METRICS_FILE]
+    assert len(metrics_reads) == ok_cells

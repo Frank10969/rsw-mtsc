@@ -20,7 +20,7 @@ dependencies = [
     "pandas>=2.0.0,<3",
     "psutil>=7.2.1",
     "pyarrow>=15.0.0",
-    "pycatch22>=0.4.0",
+    "pycatch22>=0.4.0,<0.5",
     "python-dotenv>=1.0.0",
     "scikit-learn==1.8.0",
     "scipy>=1.10.0",
@@ -77,7 +77,7 @@ ignore = ["E501", "E402", "B008", "B023", "B028", "B904", "B905", "B007"]
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"
-files = ["src/lib"]
+files = ["src/lib", "src/models", "src/axes"]
 strict = true
 
 [[tool.mypy.overrides]]
@@ -97,7 +97,15 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = [
+    "axes.axis1_preprocessing.core.attribution",
+    "axes.axis1_preprocessing.core.normalization",
+    "axes.axis1_preprocessing.run_attribution",
+    "axes.axis2_architecture_scaling.core.prior_correction",
+    "axes.axis3_heterogeneity.core.context_scaling",
+    "axes.axis3_heterogeneity.run_context_scaling",
     "models.fcnn.*",
+    "models.hybrid_ensemble.*",
+    "models.hydra.*",
     "models.litemv.*",
     "models.minirocket.*",
     "models.point_majority.*",

@@ -11,16 +11,9 @@ from matplotlib.text import Text
 
 from lib.visualization.common import save_figure
 
-FIGURE_NOTE = ""
 FIGURE_NOTE_Y = -0.02
 NOTE_GAP = 0.01
 PROBE_MARK = "*"
-
-
-def set_figure_note(note: str) -> None:
-    """Set the note printed below figures saved by ``save_and_keep_open``."""
-    global FIGURE_NOTE
-    FIGURE_NOTE = note
 
 
 def scaling_curve_frame(metric_table: pd.DataFrame, metric: str) -> pd.DataFrame:
@@ -82,15 +75,15 @@ def stack_footnotes(fig: Figure, texts: list[Text], top: float) -> None:
         top = text.get_window_extent(renderer).y0 / fig.bbox.height - NOTE_GAP
 
 
-def save_and_keep_open(fig: Figure, save_path: str | Path | None) -> Figure:
-    """Lay out ``fig``, add the figure note, save if a path is given, return it.
+def save_and_keep_open(fig: Figure, save_path: str | Path | None, figure_note: str = "") -> Figure:
+    """Lay out ``fig``, add an optional note, save if given, and return it.
 
     Footnotes already placed below the axes are restacked together with the note.
     """
     fig.tight_layout()
-    if FIGURE_NOTE:
+    if figure_note:
         notes = footnotes(fig, below=0.0)
-        stamp = fig.text(0.0, FIGURE_NOTE_Y, FIGURE_NOTE, fontsize=6, color="dimgray", va="top")
+        stamp = fig.text(0.0, FIGURE_NOTE_Y, figure_note, fontsize=6, color="dimgray", va="top")
         if notes:
             stack_footnotes(fig, [*notes, stamp], max(text.get_position()[1] for text in notes))
     if save_path is not None:

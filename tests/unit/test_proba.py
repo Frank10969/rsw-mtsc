@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from lib.proba import scores_to_proba, softmax
+from lib import proba
+from lib.proba import chunked, scores_to_proba, softmax
 
 
 def hand_rolled_softmax(scores: np.ndarray) -> np.ndarray:
@@ -56,3 +57,25 @@ def test_scores_to_proba_falls_back_to_decision_function():
 
 def test_scores_to_proba_none_without_methods():
     assert scores_to_proba(object(), np.zeros((1, 2))) is None
+
+
+def test_chunked_is_exported_in_all():
+    assert "chunked" in proba.__all__
+
+
+def test_chunked_splits_large_inputs_and_passes_small_inputs():
+    seen_lengths: list[int] = []
+
+    def predict(x: np.ndarray) -> np.ndarray:
+        seen_lengths.append(len(x))
+        return x[:, 0] * 2
+
+    wrapped = chunked(predict, chunk_rows=3)
+    small = np.arange(4, dtype=float).reshape(2, 2)
+    np.testing.assert_allclose(wrapped(small), [0.0, 4.0])
+    assert seen_lengths == [2]
+
+    seen_lengths.clear()
+    large = np.arange(14, dtype=float).reshape(7, 2)
+    np.testing.assert_allclose(wrapped(large), [0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0])
+    assert seen_lengths == [3, 3, 1]
