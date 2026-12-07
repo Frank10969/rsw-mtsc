@@ -66,11 +66,9 @@ def folder_is_usable(path):
         return False
 
 
-def docker_image_exists(image):
+def docker_succeeds(*arguments):
     docker = shutil.which("docker")
-    return (
-        docker is not None and subprocess.run([docker, "image", "inspect", image], capture_output=True).returncode == 0
-    )
+    return docker is not None and subprocess.run([docker, *arguments], capture_output=True).returncode == 0
 
 
 def run_without_error_details(what, function, show_message=()):
@@ -130,14 +128,13 @@ def test_cuda_is_available():
 
 def test_docker_image_is_present():
     assert shutil.which("docker"), "docker is not on PATH"
-    assert docker_image_exists(DOCKER_IMAGE), (
-        f"docker image {DOCKER_IMAGE} is missing or the docker daemon is not running"
-    )
+    assert docker_succeeds("version"), "docker daemon is not running"
+    assert docker_succeeds("image", "inspect", DOCKER_IMAGE), f"docker image {DOCKER_IMAGE} is missing"
 
 
 @pytest.mark.parametrize("model", DOCKER_MODELS)
 def test_docker_model_trains_one_epoch(model):
-    if not docker_image_exists(DOCKER_IMAGE):
+    if not docker_succeeds("image", "inspect", DOCKER_IMAGE):
         pytest.skip(f"docker image {DOCKER_IMAGE} is missing or the docker daemon is not running")
     command = ["docker", "run", "--rm", "--gpus", "all", "-w", "/tmp", "-e", f"PYTHONPATH={DOCKER_REPO_MOUNT}/src"]
     command += ["-v", f"{repo_root()}:{DOCKER_REPO_MOUNT}:ro", DOCKER_IMAGE, "python3", "-c", TRAIN_ONE_EPOCH, model]

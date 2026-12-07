@@ -18,11 +18,11 @@ from lib.evaluation.metrics import (
 )
 
 
-def test_class_averaged_brier_reproduces_known_constant_probability_fixture() -> None:
+def test_class_averaged_brier_matches_a_hand_computed_value() -> None:
     y_true = np.array([0, 0, 1])
-    y_proba = np.array([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]])
+    y_proba = np.array([[0.9, 0.1], [0.7, 0.3], [0.4, 0.6]])
 
-    assert class_averaged_brier(y_true, y_proba) == 0.25
+    assert class_averaged_brier(y_true, y_proba) == pytest.approx(0.26 / 3)
 
 
 def test_classwise_ece_unweighted_differs_from_frequency_weighted() -> None:

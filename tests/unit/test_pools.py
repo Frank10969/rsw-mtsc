@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from lib.constants import TEST_SIZE
-from lib.splits.axis3.binning import quantile_edges
+from lib.splits.axis3.binning import compute_edge_sets, quantile_edges
 from lib.splits.axis3.layout import (
     CRITICAL_ERROR_LABEL,
     DEFECT_GROUP_COL,
@@ -33,7 +33,14 @@ from lib.splits.axis3.pool_splits import (
     split_pool_metadata,
     union_manifest,
 )
-from lib.splits.sample_identity import MATERIAL_GROUP_COL, MATERIAL_GROUPS
+from lib.splits.sample_identity import (
+    AHSS_COL,
+    IF_COL,
+    MATERIAL_GROUP_COL,
+    MATERIAL_GROUPS,
+    MILD_COL,
+    PHS_COL,
+)
 
 
 def test_quantile_edges_shape_and_bounds():
@@ -68,6 +75,25 @@ def test_pool_routes_uses_each_cuts_own_bin_column_for_the_pool_key():
     assert len({key for cut, key, _ in routes if cut == LOCAL_CUT}) == 4
 
 
+def test_local_thickness_edges_follow_each_materials_own_distribution():
+    population = pd.DataFrame(
+        {
+            THICKNESS_COL: np.r_[np.linspace(1, 2, 20), np.linspace(4, 5, 20)],
+            PHS_COL: 0,
+            AHSS_COL: [0] * 20 + [1] * 20,
+            MILD_COL: 1,
+            IF_COL: 0,
+        }
+    )
+
+    global_edges, local_edges = compute_edge_sets(population)
+
+    assert global_edges[1] == pytest.approx(3.0)
+    assert {material: edges[1] for material, edges in local_edges.items()} == pytest.approx(
+        {"conv_steel": 1.5, "ahss": 4.5}
+    )
+
+
 def pool_metadata_frame(material: str, tbin: str, class_counts: dict[str, int], id_offset: int = 0) -> pd.DataFrame:
     records = [
         {DEFECT_GROUP_COL: cls, POINT_COLUMN: f"{material}_{tbin}_{cls}_{i // 5}"}
@@ -94,10 +120,13 @@ def synthetic_manifest_set() -> tuple[dict, dict, pd.DataFrame]:
     return manifests, dm, union_manifest(list(dm.values()))
 
 
-def test_pool_split_is_roughly_80_20():
-    labeled = split_pool_metadata(pool_metadata_frame("conv_steel", "t1", {"OK": 500, CRITICAL_ERROR_LABEL: 100}))
+def test_pool_split_puts_the_test_share_of_every_class_into_test():
+    class_counts = {"OK": 500, CRITICAL_ERROR_LABEL: 100, "Burnt Spot": 40}
+    labeled = split_pool_metadata(pool_metadata_frame("conv_steel", "t1", class_counts))
 
-    assert (labeled[SPLIT_COL] == TEST_LABEL).mean() == pytest.approx(TEST_SIZE, abs=0.02)
+    test_rows = labeled[labeled[SPLIT_COL] == TEST_LABEL].groupby(DEFECT_GROUP_COL).size()
+
+    assert test_rows.to_dict() == {cls: round(TEST_SIZE * n) for cls, n in class_counts.items()}
 
 
 def test_dhi_test_set_is_the_sample_exact_union_of_the_dlo_test_sets():

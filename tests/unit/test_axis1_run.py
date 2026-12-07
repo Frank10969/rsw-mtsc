@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -11,11 +12,12 @@ from axes.axis1_preprocessing.core import pipelines, point_reference, seed_runs
 from lib.columns import CHANNEL_COLUMNS, TARGET_COLUMN
 from lib.io import read_json
 from lib.splits import factory_data
-from lib.splits.split_bundle import SPLIT_META_FILE, frozen_split_dir
+from lib.splits.split_bundle import SPLIT_META_FILE, frozen_split_dir, load_split_bundle
 from tests.unit.axis1_fakes import CLASS_NAMES, N_POINTS, small_estimator
 
 N_CASES = 120
 TRAIN_SIZE = 40
+TEST_ROWS_PER_POINT_AND_CLASS = 2
 CHANNEL_LENGTH = 700
 RESULT_JSONS = [
     "summary.json",
@@ -58,6 +60,8 @@ def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(
     split_meta = read_json(frozen_split_dir() / SPLIT_META_FILE)
     assert split_meta["classes_raw"] == CLASS_NAMES
     assert split_meta["n_train"] + split_meta["n_test"] == N_CASES
+    bundle = load_split_bundle(frozen_split_dir())
+    assert set(Counter(zip(bundle.point_test, bundle.y_test)).values()) == {TEST_ROWS_PER_POINT_AND_CLASS}
     assert read_json(run_dir / "pad_align" / "metrics.json")["train_size"] == TRAIN_SIZE
     for name in RESULT_JSONS:
         assert (run_dir / name).exists(), name

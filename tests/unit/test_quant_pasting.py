@@ -37,8 +37,9 @@ def test_one_batch_identical_to_single_shot_head(class_weight):
     single_shot = QuantEstimator(class_weight=class_weight, pasting_batch_rows=None, **shared).fit(x, y)
     pasting = QuantEstimator(class_weight=class_weight, pasting_batch_rows=len(y), **shared).fit(x, y)
 
-    np.testing.assert_array_equal(single_shot.predict(x), pasting.predict(x))
-    np.testing.assert_allclose(single_shot.predict_proba(x), pasting.predict_proba(x), rtol=0, atol=1e-9)
+    unseen, _ = make_xy(CLASS_COUNTS, seed=2)
+    np.testing.assert_array_equal(single_shot.predict(unseen), pasting.predict(unseen))
+    np.testing.assert_allclose(single_shot.predict_proba(unseen), pasting.predict_proba(unseen), rtol=0, atol=1e-9)
 
 
 def test_stratified_batches_carry_every_class():
@@ -50,3 +51,15 @@ def test_stratified_batches_carry_every_class():
     all_classes = set(np.unique(y).tolist())
     for batch in batches:
         assert set(y[batch].tolist()) == all_classes
+
+
+def test_pasting_keeps_the_trees_of_every_batch():
+    x, y = make_xy({0: 31, 1: 25, 2: 19, 3: 12}, seed=3)
+    batch_rows = 44
+    batch_sizes = {len(batch) for batch in stratified_row_batches(y, batch_rows, SEED)}
+    shared = {"interval_depth": INTERVAL_DEPTH, "quantile_divisor": QUANTILE_DIVISOR, "random_state": SEED}
+    model = QuantEstimator(pasting_batch_rows=batch_rows, **shared).fit(x, y)
+
+    root_sizes = {tree.tree_.n_node_samples[0] for tree in model.classifier_.estimator_.estimators_}
+
+    assert root_sizes == batch_sizes == {44, 43}
