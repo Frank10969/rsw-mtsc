@@ -30,10 +30,11 @@ uv sync --extra cu128            # or: uv sync --extra cpu
 
 Pass the same extra to every `uv run`, otherwise uv replaces the installed torch build. All commands below use `cu128`.
 
-Check the installation without data or `.env`:
+Check the installation without data or `.env`; the first tests check Python, package versions, imports and model construction:
 
 ```bash
 uv run --extra cu128 pytest
+uv run --locked --extra cpu pytest    # on a machine without a GPU
 ```
 
 ## Data setup
@@ -58,7 +59,9 @@ Check that everything is in place before the first real run:
 uv run --extra cu128 pytest tests/setup --run-setup
 ```
 
-The check names missing variables, paths, sections of the exclusion file, the GPU and the Docker image.
+The check names missing variables, unreadable paths, a faulty exclusion file, missing columns in the factory files, missing TabPFN weights, no GPU and a missing Docker image or stopped Docker daemon. It also trains `litemv` and `fcnn` for one epoch in the Docker image. `DATA_DIR` and `RESULTS_DIR` need not exist, but they must be writable or creatable.
+
+TabPFN downloads its weights on the first `fit` after a one-time license acceptance: log in at [ux.priorlabs.ai](https://ux.priorlabs.ai) in the browser that opens, or set `TABPFN_TOKEN` to your API key in a shell without a browser. `TABPFN_MODEL_CACHE_DIR` sets the download folder. The check only looks for the downloaded file.
 
 ## Input data schema
 
@@ -207,7 +210,7 @@ src/
 tests/
 ├── unit/                    data-free tests with fakes
 ├── integration/             smoke runs on synthetic data
-└── setup/                   readiness checks, run with --run-setup
+└── setup/                   installation checks; readiness checks run with --run-setup
 ```
 
 ## Citation

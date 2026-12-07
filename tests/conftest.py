@@ -19,7 +19,9 @@ def pytest_addoption(parser):
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--run-setup"):
         return
-    skip_setup = pytest.mark.skip(reason="use --run-setup to check the environment")
+    skip_setup = pytest.mark.skip(
+        reason="needs .env, data, GPU, Docker image and TabPFN weights; run pytest tests/setup --run-setup"
+    )
     for item in items:
         if "requires_env" in item.keywords:
             item.add_marker(skip_setup)

@@ -1,28 +1,18 @@
 import os
 import shutil
 import subprocess
-import tomllib
 from pathlib import Path
+
+from dotenv import dotenv_values
 
 from lib import paths
 from lib.io import repo_root
 
-ENV_EXAMPLE = repo_root() / ".env.example"
-EXCLUSION_SECTIONS = ("metadata", "axis2")
 OPTIONAL_VARIABLES = ("RESULTS_DIR",)
 
 
-def example_variable_names(path: Path = ENV_EXAMPLE) -> list[str]:
-    names = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        name, separator, _ = line.partition("=")
-        if separator and not name.startswith("#"):
-            names.append(name.strip())
-    return names
-
-
-def required_variable_names(path: Path = ENV_EXAMPLE) -> list[str]:
-    return [name for name in example_variable_names(path) if name not in OPTIONAL_VARIABLES]
+def required_variable_names() -> list[str]:
+    return [name for name in dotenv_values(repo_root() / ".env.example") if name not in OPTIONAL_VARIABLES]
 
 
 def is_set(name: str) -> bool:
@@ -30,22 +20,13 @@ def is_set(name: str) -> bool:
     return bool(os.environ.get(name))
 
 
-def target_exists(name: str) -> bool:
-    return paths.required_path(name).exists()
+def is_readable(name: str) -> bool:
+    return is_set(name) and os.access(paths.required_path(name), os.R_OK)
 
 
-def results_dir_is_usable(path: Path | None = None) -> bool:
-    target = paths.results_dir() if path is None else path
-    if target.exists():
-        return True
-    parent = next((ancestor for ancestor in target.parents if ancestor.exists()), None)
-    return parent is not None and os.access(parent, os.W_OK)
-
-
-def missing_exclusion_sections(path: Path) -> list[str]:
-    with path.open("rb") as handle:
-        tables = tomllib.load(handle)
-    return [section for section in EXCLUSION_SECTIONS if section not in tables]
+def folder_is_usable(path: Path) -> bool:
+    existing = next((folder for folder in (path, *path.parents) if folder.exists()), None)
+    return existing is not None and os.access(existing, os.W_OK)
 
 
 def docker_image_exists(image: str) -> bool:
