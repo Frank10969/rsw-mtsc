@@ -3,11 +3,7 @@ from __future__ import annotations
 import numpy as np
 from sklearn.linear_model import Ridge
 
-from lib.xai import (
-    N_LIME_PERTURBATIONS,
-    lime_attribution,
-    occlusion_attribution,
-)
+from lib.xai import N_LIME_PERTURBATIONS, lime_attribution, occlusion_attribution
 
 
 def test_occlusion_attribution_replaces_one_window_with_train_mean() -> None:

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from axes.axis2_architecture_scaling.core.summary_table import (
-    effective_value,
-)
+from axes.axis2_architecture_scaling.core.summary_table import effective_value
 
 
 def test_calibratable_model_without_posthoc_has_no_effective_value() -> None:

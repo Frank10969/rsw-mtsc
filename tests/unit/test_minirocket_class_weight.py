@@ -5,8 +5,8 @@ import numpy as np
 from models.minirocket.estimator import MiniRocketEstimator
 
 
-def make_xy(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    rng = np.random.default_rng(seed)
+def make_xy() -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(0)
     x = rng.normal(0.0, 1.0, (20, 3, 60)).astype(np.float32)
     y = np.array([0] * 15 + [1] * 5)
     return x, y

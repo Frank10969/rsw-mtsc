@@ -5,9 +5,7 @@ import pandas as pd
 import pytest
 
 from lib.constants import TEST_SIZE
-from lib.splits.axis3.binning import (
-    quantile_edges,
-)
+from lib.splits.axis3.binning import quantile_edges
 from lib.splits.axis3.layout import (
     CRITICAL_ERROR_LABEL,
     DEFECT_GROUP_COL,
@@ -70,15 +68,9 @@ def test_pool_routes_uses_each_cuts_own_bin_column_for_the_pool_key():
     assert len({key for cut, key, _ in routes if cut == LOCAL_CUT}) == 4
 
 
-def pool_metadata_frame(
-    material: str,
-    tbin: str,
-    class_counts: dict[str, int],
-    welds_per_point: int = 5,
-    id_offset: int = 0,
-) -> pd.DataFrame:
+def pool_metadata_frame(material: str, tbin: str, class_counts: dict[str, int], id_offset: int = 0) -> pd.DataFrame:
     records = [
-        {DEFECT_GROUP_COL: cls, POINT_COLUMN: f"{material}_{tbin}_{cls}_{i // welds_per_point}"}
+        {DEFECT_GROUP_COL: cls, POINT_COLUMN: f"{material}_{tbin}_{cls}_{i // 5}"}
         for cls, n in class_counts.items()
         for i in range(n)
     ]

@@ -7,9 +7,8 @@ import pandas as pd
 import pytest
 
 from axes.axis3_heterogeneity.core import evaluate as ev
-from axes.axis3_heterogeneity.core.artifact_layout import (
-    POOLED_SUBDIR,
-)
+from axes.axis3_heterogeneity.core.artifact_layout import POOLED_SUBDIR
+from axes.axis3_heterogeneity.core.training_base_io import write_training_base_artifacts
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import aggregate_metrics_from_confusion_matrix
 from lib.evaluation.stats import InferenceSettings
@@ -20,7 +19,6 @@ from lib.splits.axis3 import (
     MATERIAL_GROUPS,
     THICKNESS_LABELS,
 )
-from tests.unit.axis3_fakes import write_training_base_tree
 
 N_CLASSES = len(FOUR_CLASSES)
 PARTITION_ROWS = 12
@@ -30,6 +28,8 @@ CONFIDENT_PROBA = 0.7
 
 TRAIN_ID_OFFSET = 100_000
 TRAIN_PARTITION_ROWS = (40, 44, 48, 52, 56, 60)
+THREE_CLASSES = tuple(name for name in FOUR_CLASSES if name != CRITICAL_ERROR_LABEL)
+EMPTY_CRITICAL_ERROR_MATRIX = np.array([[8, 2, 0, 0], [1, 3, 0, 0], [0, 0, 0, 0], [0, 0, 0, 4]])
 
 
 def safe_class_name(name: str) -> str:
@@ -73,13 +73,9 @@ def side_frames(
     return frames
 
 
-def build_run_tree(
-    root: Path,
-    seed: int,
-    error_rates: tuple[float, float, float],
-    train_error_rates: tuple[float, float, float] | None = None,
-) -> Path:
-    generator = np.random.default_rng(seed)
+@pytest.fixture
+def artifact_root(tmp_path: Path) -> Path:
+    generator = np.random.default_rng(3)
     partitions: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
     next_id = 0
     for material in MATERIAL_GROUPS:
@@ -90,29 +86,21 @@ def build_run_tree(
             if (material, thickness_bin) == (MATERIAL_GROUPS[0], THICKNESS_LABELS[0]):
                 y_true = np.where(y_true == N_CLASSES - 1, 0, y_true)
             partitions[(material, thickness_bin)] = (ids, y_true)
+    test_frames = side_frames(partitions, generator, (0.3, 0.2, 0.1))
 
-    test_frames = side_frames(partitions, generator, error_rates)
+    train_partitions: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
+    next_train_id = TRAIN_ID_OFFSET
+    for (material, thickness_bin), n_rows in zip(partitions, TRAIN_PARTITION_ROWS):
+        ids = np.arange(next_train_id, next_train_id + n_rows)
+        next_train_id += n_rows
+        train_partitions[(material, thickness_bin)] = (ids, np.tile(np.arange(N_CLASSES), n_rows // N_CLASSES))
+    train_frames = side_frames(train_partitions, generator, (0.1, 0.05, 0.02))
 
-    train_frames: dict[str, pd.DataFrame] = {}
-    if train_error_rates is not None:
-        train_partitions: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
-        next_train_id = TRAIN_ID_OFFSET
-        for (material, thickness_bin), n_rows in zip(partitions, TRAIN_PARTITION_ROWS):
-            ids = np.arange(next_train_id, next_train_id + n_rows)
-            next_train_id += n_rows
-            y_true = np.tile(np.arange(N_CLASSES), n_rows // N_CLASSES)
-            train_partitions[(material, thickness_bin)] = (ids, y_true)
-
-        train_frames = side_frames(train_partitions, generator, train_error_rates)
-
+    root = tmp_path / "main"
     for name, frame in test_frames.items():
-        write_training_base_tree(root / name, frame, predictions_train=train_frames.get(name))
+        stub = {"training_base": name}
+        write_training_base_artifacts(root / name, frame, stub, stub, predictions_train=train_frames[name])
     return root
-
-
-@pytest.fixture
-def artifact_root(tmp_path: Path) -> Path:
-    return build_run_tree(tmp_path / "main", seed=3, error_rates=(0.3, 0.2, 0.1), train_error_rates=(0.1, 0.05, 0.02))
 
 
 def test_level_metrics_come_from_the_pooled_matrix_not_from_averaged_partitions(artifact_root: Path) -> None:
@@ -139,10 +127,6 @@ def test_level_metrics_come_from_the_pooled_matrix_not_from_averaged_partitions(
     )
     unweighted = models[models["level"] == LEVEL_DLO]["balanced_accuracy"].mean()
     assert dlo["balanced_accuracy"] != pytest.approx(unweighted)
-
-
-THREE_CLASSES = tuple(name for name in FOUR_CLASSES if name != CRITICAL_ERROR_LABEL)
-EMPTY_CRITICAL_ERROR_MATRIX = np.array([[8, 2, 0, 0], [1, 3, 0, 0], [0, 0, 0, 0], [0, 0, 0, 4]])
 
 
 def test_class_restriction_averages_f1_macro_over_the_three_present_classes() -> None:

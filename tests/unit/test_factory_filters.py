@@ -6,8 +6,6 @@ import pandas as pd
 from lib.splits.factory_data import apply_factory_filters
 
 STEEL_COL = "material_type_Mild Steel"
-
-
 ALUMINIUM_COL = "material_type_Other Metal"
 
 
@@ -27,16 +25,6 @@ def frame() -> pd.DataFrame:
     )
 
 
-def run(on_step=None) -> pd.DataFrame:
-    return apply_factory_filters(
-        frame(),
-        "B",
-        {"Open/Loose/Small Nugget": "Critical Error"},
-        {"Not Evaluable"},
-        on_step=on_step,
-    )
-
-
 def test_keeps_only_the_rows_the_productive_chain_keeps():
-    result = run()
+    result = apply_factory_filters(frame(), "B", {"Open/Loose/Small Nugget": "Critical Error"}, {"Not Evaluable"})
     assert sorted(result["point"]) == ["keep_mapped", "keep_ok"]

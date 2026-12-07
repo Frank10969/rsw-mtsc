@@ -7,18 +7,11 @@ from models.quant.estimator import QuantEstimator
 from models.quant.pasting import stratified_row_batches
 
 SEED = 42
-
-
 TIMESTEPS = 96
-
-
 CHANNELS = 3
-
-
 INTERVAL_DEPTH = 2
-
-
 QUANTILE_DIVISOR = 4
+CLASS_COUNTS = {0: 30, 1: 24, 2: 18, 3: 12}
 
 
 def make_xy(class_counts: dict[int, int], seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
@@ -32,23 +25,20 @@ def make_xy(class_counts: dict[int, int], seed: int = 0) -> tuple[np.ndarray, np
     return x[order], y[order]
 
 
-BALANCED_COUNTS = {0: 30, 1: 24, 2: 18, 3: 12}
-
-
 @pytest.mark.parametrize("class_weight", [None, "balanced"])
 def test_one_batch_identical_to_single_shot_head(class_weight):
-    x, y = make_xy(BALANCED_COUNTS, seed=1)
+    x, y = make_xy(CLASS_COUNTS, seed=1)
     shared = {
         "interval_depth": INTERVAL_DEPTH,
         "quantile_divisor": QUANTILE_DIVISOR,
         "random_state": SEED,
         "use_gpu": False,
     }
-    today = QuantEstimator(class_weight=class_weight, pasting_batch_rows=None, **shared).fit(x, y)
+    single_shot = QuantEstimator(class_weight=class_weight, pasting_batch_rows=None, **shared).fit(x, y)
     pasting = QuantEstimator(class_weight=class_weight, pasting_batch_rows=len(y), **shared).fit(x, y)
 
-    np.testing.assert_array_equal(today.predict(x), pasting.predict(x))
-    np.testing.assert_allclose(today.predict_proba(x), pasting.predict_proba(x), rtol=0, atol=1e-9)
+    np.testing.assert_array_equal(single_shot.predict(x), pasting.predict(x))
+    np.testing.assert_allclose(single_shot.predict_proba(x), pasting.predict_proba(x), rtol=0, atol=1e-9)
 
 
 def test_stratified_batches_carry_every_class():

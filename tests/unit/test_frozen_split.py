@@ -6,13 +6,8 @@ from lib.splits import make_frozen_split
 from lib.splits.frozen import make_frozen_split_point_aware
 
 RANDOM_STATE = 42
-
-
 TEST_SIZE = 0.2
-
-
 CLASS_COUNTS = {0: 900, 1: 60, 2: 30, 3: 10}
-
 N_POINTS = 4
 STRATUM_SIZE = 40
 SINGLETON_POINT = "single"

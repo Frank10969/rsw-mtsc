@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from axes.axis2_architecture_scaling.core.prior_correction import (
-    reverse_balanced_prior,
-)
+from axes.axis2_architecture_scaling.core.prior_correction import reverse_balanced_prior
 from lib.imbalance import prior_shift
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -26,7 +28,6 @@ from lib.splits.axis3 import (
 from lib.splits.axis3.layout import DHI_KIND, axis3_dir
 from models.tabpfn.models import TABPFN_ICL_ARTIFACT_FILE
 from tests.integration.axis_smoke_support import observed_metrics
-from tests.unit.axis3_fakes import FakeTrainableClassifier
 
 SEED = 42
 N_ROWS = {TRAIN_LABEL: 24, TEST_LABEL: 12}
@@ -107,6 +108,23 @@ EXPECTED_CONTEXT_SUMS: list[float] = [
     0.5154175447296094, 10.858297877178387, 27.6, 24.0,
 ]
 # fmt: on
+
+
+class FakeTrainableClassifier:
+    def __init__(self) -> None:
+        self.n_estimators = 1
+        self.classes_ = np.arange(len(FOUR_CLASSES))
+        self.inference_config_ = SimpleNamespace(MAX_NUMBER_OF_SAMPLES=1_000_000, SUBSAMPLE_SAMPLES=None)
+
+    def fit(self, X: pd.DataFrame, y: np.ndarray) -> FakeTrainableClassifier:
+        self.executor_ = SimpleNamespace(ensemble_members=[SimpleNamespace(X_train=np.zeros((len(X), 1)))])
+        return self
+
+    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        codes = np.arange(len(X)) % len(self.classes_)
+        proba = np.full((len(X), len(self.classes_)), 0.01)
+        proba[np.arange(len(X)), codes] = 1.0
+        return proba / proba.sum(axis=1, keepdims=True)
 
 
 def level_frame(split: str, rng: np.random.Generator) -> pd.DataFrame:

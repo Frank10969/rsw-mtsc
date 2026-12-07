@@ -61,7 +61,7 @@ uv run --extra cu128 pytest tests/setup --run-setup
 
 The check names missing variables, unreadable paths, a faulty exclusion file, missing columns in the factory files, missing TabPFN weights, no GPU and a missing Docker image or stopped Docker daemon. It also trains `litemv` and `fcnn` for one epoch in the Docker image. `DATA_DIR` and `RESULTS_DIR` need not exist, but they must be writable or creatable.
 
-TabPFN downloads its weights on the first `fit` after a one-time license acceptance: log in at [ux.priorlabs.ai](https://ux.priorlabs.ai) in the browser that opens, or set `TABPFN_TOKEN` to your API key in a shell without a browser. `TABPFN_MODEL_CACHE_DIR` sets the download folder. The check only looks for the downloaded file.
+TabPFN downloads its weights on the first `fit` after a one-time license acceptance in the browser that opens, or with `TABPFN_TOKEN` set to your API key in a shell without a browser. `TABPFN_MODEL_CACHE_DIR` sets the download folder.
 
 ## Input data schema
 

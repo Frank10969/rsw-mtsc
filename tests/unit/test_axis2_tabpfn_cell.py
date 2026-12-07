@@ -2,22 +2,13 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from axes.axis2_architecture_scaling.core.cell_layout import load_train_meta_rows
-
-pytestmark = pytest.mark.usefixtures("empty_exclusions")
 
 
 def write_train_meta(split_dir, n_rows: int) -> None:
     split_dir.mkdir(parents=True, exist_ok=True)
-    df = pd.DataFrame(
-        {
-            "defect_group": ["OK"] * n_rows,
-            "row_id": [f"row{i}" for i in range(n_rows)],
-            "point": [f"p{i}" for i in range(n_rows)],
-        }
-    )
+    df = pd.DataFrame({"row_id": [f"row{i}" for i in range(n_rows)], "point": [f"p{i}" for i in range(n_rows)]})
     df.to_parquet(split_dir / "train_meta.parquet")
 
 

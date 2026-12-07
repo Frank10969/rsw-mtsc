@@ -41,7 +41,6 @@ def test_classwise_ece_unweighted_differs_from_frequency_weighted() -> None:
     weighted = float(np.average(per_class_ece, weights=class_frequencies))
 
     assert unweighted == pytest.approx(np.mean(per_class_ece))
-    assert unweighted != pytest.approx(weighted)
     assert unweighted > weighted
 
 

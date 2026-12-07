@@ -2,20 +2,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from lib.preprocessing import (
-    P2MainGlobalZ,
-    P3MainLocalZ,
-    P4MainPointZ,
-)
+from lib.preprocessing import P2MainGlobalZ, P3MainLocalZ, P4MainPointZ
 
 N, C, T = 40, 3, 200
-
-
 START, END = 20, 30
 
 
-def make_x(seed: int = 0, loc: float = 0.0, scale: float = 1.0, n: int = N, t: int = T) -> np.ndarray:
-    return np.random.default_rng(seed).normal(loc, scale, (n, C, t)).astype(np.float32)
+def make_x(seed: int = 0, loc: float = 0.0, scale: float = 1.0, n: int = N) -> np.ndarray:
+    return np.random.default_rng(seed).normal(loc, scale, (n, C, T)).astype(np.float32)
 
 
 def test_p2_fit_is_train_only():

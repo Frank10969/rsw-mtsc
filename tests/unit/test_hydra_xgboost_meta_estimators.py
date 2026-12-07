@@ -2,25 +2,29 @@ from __future__ import annotations
 
 import numpy as np
 
+from models.hydra.estimator import HydraEstimator
+from models.hydra.gpu_hydra import HydraFeatureTransform, HydraTransformerGPU
+from models.xgboost_meta.estimator import XGBoostMetaEstimator
+
 CLASS_COUNTS = {0: 30, 1: 18, 2: 12}
 
 
-def make_xy(n_timepoints: int = 128, seed: int = 0):
+def make_xy():
     parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
-    rng = np.random.default_rng(seed)
-    X = rng.normal(0.0, 1.0, (len(y), 3, n_timepoints)).astype(np.float32)
+    rng = np.random.default_rng(0)
+    X = rng.normal(0.0, 1.0, (len(y), 3, 128)).astype(np.float32)
     for label in CLASS_COUNTS:
         X[y == label] += float(label)
     order = rng.permutation(len(y))
     return X[order], y[order]
 
 
-def make_meta(n_features: int = 6, seed: int = 0):
+def make_meta():
     parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
-    rng = np.random.default_rng(seed)
-    X = rng.normal(0.0, 1.0, (len(y), n_features)).astype(np.float64)
+    rng = np.random.default_rng(0)
+    X = rng.normal(0.0, 1.0, (len(y), 6)).astype(np.float64)
     X[:, 0] += y
     order = rng.permutation(len(y))
     return X[order], y[order]
@@ -37,8 +41,6 @@ def assert_conformance(model, X, y):
 
 
 def test_hydra_conformance_and_determinism():
-    from models.hydra.estimator import HydraEstimator
-
     X, y = make_xy()
     m = HydraEstimator(random_state=42, n_jobs=1)
     assert_conformance(m, X, y)
@@ -49,8 +51,6 @@ def test_hydra_conformance_and_determinism():
 
 
 def test_xgboost_meta_conformance_and_save_load(tmp_path):
-    from models.xgboost_meta.estimator import XGBoostMetaEstimator
-
     X, y = make_meta()
     m = XGBoostMetaEstimator(xgb_params={}, random_state=42)
     assert_conformance(m, X, y)
@@ -64,8 +64,6 @@ def test_xgboost_meta_conformance_and_save_load(tmp_path):
 
 
 def test_hydra_feature_transform_matches_aeon_transform_plus_clamp_sqrt():
-    from models.hydra.gpu_hydra import HydraFeatureTransform, HydraTransformerGPU
-
     X, _ = make_xy()
     adapter = HydraFeatureTransform.fitted_on(X, None, None, random_state=42, n_jobs=1)
     reference = HydraTransformerGPU(random_state=42, n_jobs=1)

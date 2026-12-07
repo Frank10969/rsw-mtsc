@@ -9,10 +9,10 @@ from models.hybrid_ensemble.voting import hard_vote
 CLASS_COUNTS = {0: 20, 1: 12, 2: 8}
 
 
-def make_xy(seed: int = 0):
+def make_xy():
     parts = [np.full(n, label, dtype=np.int64) for label, n in CLASS_COUNTS.items()]
     y = np.concatenate(parts)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(0)
     X = rng.normal(0.0, 1.0, (len(y), 3, 40)).astype(np.float32)
     order = rng.permutation(len(y))
     return X[order], y[order]
@@ -29,11 +29,7 @@ class ConstantStub(BaseTSCEstimator):
         return np.full(np.asarray(X).shape[0], self.constant, dtype=np.int64)
 
     def predict_proba(self, X):
-        n = np.asarray(X).shape[0]
-        proba = np.zeros((n, self.n_classes_))
-        constant_index = int(np.where(self.classes_ == self.constant)[0][0]) if self.constant in self.classes_ else 0
-        proba[:, constant_index] = 1.0
-        return proba
+        return np.tile(self.classes_ == self.constant, (len(X), 1)).astype(float)
 
 
 def test_hard_vote_unanimous_and_majority():

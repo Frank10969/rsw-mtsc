@@ -1,17 +1,9 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from axes.axis3_heterogeneity.core import base_features as feat
-from lib.splits.axis3 import (
-    FOUR_CLASSES,
-)
-
-
-@pytest.fixture(autouse=True)
-def data_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+from lib.splits.axis3 import FOUR_CLASSES
 
 
 def test_global_proba_places_a_missing_class_column() -> None:

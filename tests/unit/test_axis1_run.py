@@ -38,6 +38,7 @@ def make_population() -> pd.DataFrame:
     return population
 
 
+@pytest.mark.filterwarnings("ignore:::matplotlib", "ignore:::upsetplot")
 def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -49,7 +50,7 @@ def test_cli_creates_the_frozen_split_and_writes_into_an_absolute_run_dir(
     monkeypatch.setattr(factory_data, "load_and_merge_datasets", make_population)
     monkeypatch.setattr(run_axis1, "default_estimator", small_estimator)
     monkeypatch.setattr(run_axis1, "configure_root", lambda **kwargs: None)
-    monkeypatch.setattr(seed_runs, "PREDICT_CHUNK_ROWS", 5)
+    monkeypatch.setattr(seed_runs, "PREDICT_CHUNK_ROWS", 30)
     monkeypatch.setattr(run_axis1, "NPZ_READ_BLOCK_ROWS", 7)
 
     run_axis1.main(["--run-dir", str(run_dir), "--train-size", str(TRAIN_SIZE)])
