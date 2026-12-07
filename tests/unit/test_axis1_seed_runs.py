@@ -17,6 +17,7 @@ from tests.unit.axis1_fakes import CLASS_NAMES, make_split, small_estimator
 N_TRAIN = 48
 N_TEST = 32
 ONE_PIPELINE = ["pad_align"]
+EXACT = 1e-12
 
 
 @pytest.fixture
@@ -50,14 +51,14 @@ def test_seed_metrics_match_sklearn_on_saved_predictions(run_dir: Path) -> None:
     for index, entry in enumerate(per_seed):
         test_bacc = balanced_accuracy_score(y_test, pred_test[index])
         train_bacc = balanced_accuracy_score(y_train, pred_train[index])
-        assert entry["test_balanced_accuracy"] == pytest.approx(test_bacc, abs=1e-12)
-        assert entry["train_balanced_accuracy"] == pytest.approx(train_bacc, abs=1e-12)
-        assert entry["generalization_gap_balanced_accuracy"] == pytest.approx(train_bacc - test_bacc, abs=1e-12)
-        assert entry["train_mcc"] == pytest.approx(matthews_corrcoef(y_train, pred_train[index]), abs=1e-12)
+        assert entry["test_balanced_accuracy"] == pytest.approx(test_bacc, abs=EXACT)
+        assert entry["train_balanced_accuracy"] == pytest.approx(train_bacc, abs=EXACT)
+        assert entry["generalization_gap_balanced_accuracy"] == pytest.approx(train_bacc - test_bacc, abs=EXACT)
+        assert entry["train_mcc"] == pytest.approx(matthews_corrcoef(y_train, pred_train[index]), abs=EXACT)
         test_f1 = f1_score(y_test, pred_test[index], average="macro", zero_division=0)
-        assert entry["test_f1_macro"] == pytest.approx(test_f1, abs=1e-12)
+        assert entry["test_f1_macro"] == pytest.approx(test_f1, abs=EXACT)
         assert len(entry["test_confusion_matrix"]) == len(CLASS_NAMES)
         assert len(entry["train_confusion_matrix"]) == len(CLASS_NAMES)
     baccs = [entry["test_balanced_accuracy"] for entry in per_seed]
-    assert stored["test_balanced_accuracy"] == pytest.approx(float(np.mean(baccs)), abs=1e-12)
-    assert stored["test_balanced_accuracy_std"] == pytest.approx(float(np.std(baccs)), abs=1e-12)
+    assert stored["test_balanced_accuracy"] == pytest.approx(float(np.mean(baccs)), abs=EXACT)
+    assert stored["test_balanced_accuracy_std"] == pytest.approx(float(np.std(baccs)), abs=EXACT)
