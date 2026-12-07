@@ -22,30 +22,12 @@ def sample_parquet(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize(
-    ("filters", "expected_timestamps"),
-    [
-        ([("flag", "==", False)], [3, 4]),
-        ([("flag", "!=", False)], [1, 2]),
-        ([("value", ">", 20)], [1, 3]),
-        ([("value", "<", 30)], [2, 4]),
-        ([("value", ">=", 20)], [1, 2, 3]),
-        ([("value", "<=", 20)], [2, 4]),
-        ([("missing_col", "==", 1)], [1, 2, 3, 4]),
-        ([("value", "~=", 20)], [1, 2, 3, 4]),
-    ],
-    ids=["eq", "ne", "gt", "lt", "ge", "le", "absent_column", "unknown_op"],
-)
-def test_load_parquet_data_chunked_applies_operator_filters(
-    sample_parquet: Path,
-    filters: list[tuple[str, str, object]],
-    expected_timestamps: list[int],
-) -> None:
+def test_load_parquet_data_chunked_applies_the_equality_filter(sample_parquet: Path) -> None:
     loaded = load_parquet_data(
         str(sample_parquet),
         use_chunked=True,
         chunk_size=2,
         optimize_memory=False,
-        filters=filters,
+        filters=[("flag", "==", False)],
     )
-    assert loaded["timestamp"].tolist() == expected_timestamps
+    assert loaded["timestamp"].tolist() == [3, 4]

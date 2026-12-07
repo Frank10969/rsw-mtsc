@@ -2,14 +2,17 @@ import os
 import tempfile
 from pathlib import Path
 
-if os.name == "nt" and not os.environ.get("NUMBA_CACHE_DIR"):
-    cache_dir = Path(tempfile.gettempdir()) / "numba_cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["NUMBA_CACHE_DIR"] = str(cache_dir)
-
 import pytest
 
 from lib import paths
+
+
+def pytest_configure(config):
+    os.environ["MPLBACKEND"] = "Agg"
+    if os.name == "nt" and not os.environ.get("NUMBA_CACHE_DIR"):
+        cache_dir = Path(tempfile.gettempdir()) / "numba_cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        os.environ["NUMBA_CACHE_DIR"] = str(cache_dir)
 
 
 def pytest_addoption(parser):
@@ -19,7 +22,9 @@ def pytest_addoption(parser):
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--run-setup"):
         return
-    skip_setup = pytest.mark.skip(reason="use --run-setup to check the environment")
+    skip_setup = pytest.mark.skip(
+        reason="needs .env, data, GPU, Docker image and TabPFN weights; run pytest tests/setup --run-setup"
+    )
     for item in items:
         if "requires_env" in item.keywords:
             item.add_marker(skip_setup)
@@ -37,6 +42,7 @@ def isolated_env_file(tmp_path, monkeypatch):
 def unset_env(monkeypatch):
     def unset(*names):
         for name in names:
+            # setenv first so monkeypatch records the original value and restores it on teardown
             monkeypatch.setenv(name, "")
             monkeypatch.delenv(name)
 
@@ -54,7 +60,15 @@ columns = []
 
 
 @pytest.fixture
-def empty_exclusions(tmp_path, monkeypatch):
-    path = tmp_path / "exclusions.toml"
-    path.write_text(EMPTY_EXCLUSIONS, encoding="utf-8")
-    monkeypatch.setenv("METADATA_EXCLUSIONS_FILE", str(path))
+def write_exclusions(tmp_path, monkeypatch):
+    def write(text):
+        path = tmp_path / "exclusions.toml"
+        path.write_text(text, encoding="utf-8")
+        monkeypatch.setenv("METADATA_EXCLUSIONS_FILE", str(path))
+
+    return write
+
+
+@pytest.fixture
+def empty_exclusions(write_exclusions):
+    write_exclusions(EMPTY_EXCLUSIONS)

@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from lib.data_loading import N_TIMEPOINTS
 from models.minirocket.estimator import MiniRocketEstimator
 
 CLASS_NAMES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
 N_CHANNELS = 3
-N_TIMEPOINTS = 800
 N_POINTS = 6
 FEW_KERNELS = 84
 

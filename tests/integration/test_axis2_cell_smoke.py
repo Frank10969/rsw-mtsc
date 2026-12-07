@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pytest
 
@@ -12,7 +10,7 @@ from lib.splits.axis2.val_creation import create_axis2_val
 from lib.splits.split_bundle import SplitBundle, save_split_bundle
 from lib.splits.subsample import save_subsample_npz
 from models.minirocket.estimator import MiniRocketEstimator
-from tests.integration.axis_smoke_support import extract_numeric_metrics
+from tests.integration.axis_smoke_support import observed_metrics
 
 SEED = 42
 CLASSES_RAW = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
@@ -40,7 +38,7 @@ NONDETERMINISTIC_FIELDS = {
     "peak_vram_reserved_mb",
 }
 
-EXPECTED_METRICS: dict[str, float | int | None] = {
+EXPECTED_METRICS: dict[str, float | int] = {
     "generalization_gap_accuracy": 0.16666666666666663,
     "generalization_gap_f1_macro": 0.1964285714285714,
     "n_test": 12,
@@ -142,7 +140,9 @@ def rtol_for(name: str) -> float:
     return CALIBRATION_RTOL if name.startswith(CALIBRATION_PREFIX) or name.endswith(CALIBRATION_SUFFIXES) else RTOL
 
 
-def run_smoke(tmp_path):
+@pytest.fixture
+def smoke_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
     data_dir, split_dir, out_dir = tmp_path / "data", tmp_path / "split", tmp_path / "out"
     write_cell_inputs(data_dir, split_dir)
     run_cell(
@@ -157,12 +157,6 @@ def run_smoke(tmp_path):
     return out_dir
 
 
-def observed_metrics(out_dir) -> dict[str, float | int | None]:
-    metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
-    numeric = extract_numeric_metrics(metrics)
-    return {key: value for key, value in numeric.items() if key not in NONDETERMINISTIC_FIELDS}
-
-
 def observed_probas(out_dir) -> tuple[dict[str, list[int]], dict[str, list[float]]]:
     with np.load(out_dir / PROBAS_FILE) as probas:
         arrays = {name: probas[name] for name in probas.files}
@@ -171,21 +165,12 @@ def observed_probas(out_dir) -> tuple[dict[str, list[int]], dict[str, list[float
     return int_arrays, column_sums
 
 
-@pytest.fixture
-def smoke_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    return run_smoke(tmp_path)
-
-
 def test_metrics_json_matches_the_frozen_values(smoke_dir):
-    observed = observed_metrics(smoke_dir)
+    observed = observed_metrics(smoke_dir / METRICS_FILE, NONDETERMINISTIC_FIELDS)
 
     assert set(observed) == set(EXPECTED_METRICS)
     for key, expected in EXPECTED_METRICS.items():
-        if expected is None:
-            assert observed[key] is None
-        else:
-            assert observed[key] == pytest.approx(expected, rel=rtol_for(key))
+        assert observed[key] == pytest.approx(expected, rel=rtol_for(key))
 
 
 def test_probas_npz_matches_the_frozen_values(smoke_dir):
