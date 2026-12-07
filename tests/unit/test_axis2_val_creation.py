@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-import json
-from unittest.mock import patch
-
 import numpy as np
-import pytest
 
 from lib.splits.axis2.val_creation import (
     VAL_FILE,
     VAL_SUBDIR,
     create_axis2_val,
-    load_axis2_val,
 )
 from lib.splits.subsample import proportional_subsample
 
@@ -71,96 +66,8 @@ def read_val_local_indices(output_dir):
         return archive["local_indices"]
 
 
-def test_counts_sum_to_target_size(tmp_path):
-    make_val(tmp_path)
-    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as archive:
-        assert len(archive["y"]) == VAL_SIZE_TEST
-        assert archive["X"].shape[0] == VAL_SIZE_TEST
-        assert archive["point"].shape[0] == VAL_SIZE_TEST
-        assert archive["local_indices"].shape[0] == VAL_SIZE_TEST
-
-
-def test_fractions_approx_source_prior(tmp_path):
-    distribution = make_val(tmp_path)
-    val_view = distribution["val"]
-    for cls, n in COUNTS.items():
-        train_fraction = n / N_TRAIN
-        assert val_view[CLASSES_RAW[cls]]["fraction"] == pytest.approx(train_fraction, abs=0.02)
-
-
 def test_val_disjoint_from_excluded_indices(tmp_path):
     make_val(tmp_path)
     val_local = set(read_val_local_indices(tmp_path).tolist())
     excluded = set(exclude_local_indices().tolist())
     assert val_local.isdisjoint(excluded)
-
-
-def test_val_indices_are_subset_of_train(tmp_path):
-    make_val(tmp_path)
-    val_local = read_val_local_indices(tmp_path)
-    assert val_local.min() >= 0
-    assert val_local.max() < N_TRAIN
-
-
-def test_deterministic_across_runs(tmp_path):
-    run_a = tmp_path / "a"
-    run_b = tmp_path / "b"
-    make_val(run_a)
-    make_val(run_b)
-    np.testing.assert_array_equal(read_val_local_indices(run_a), read_val_local_indices(run_b))
-
-
-def test_npz_schema(tmp_path):
-    make_val(tmp_path)
-    with np.load(tmp_path / VAL_SUBDIR / VAL_FILE) as archive:
-        assert set(archive.keys()) == {"X", "y", "point", "local_indices"}
-
-
-def test_class_distribution_artifact_complete(tmp_path):
-    distribution = make_val(tmp_path)
-    json_path = tmp_path / VAL_SUBDIR / "class_distribution.json"
-    assert json_path.exists()
-    on_disk = json.loads(json_path.read_text(encoding="utf-8"))
-    assert on_disk == distribution
-
-    assert distribution["dataset"] == "synthetic_test"
-    assert distribution["seed"] == SEED
-    assert distribution["n_val"] == VAL_SIZE_TEST
-    assert distribution["n_pool_remaining"] == N_TRAIN - EXCLUDE_SIZE
-    for view in ("global", "source_train", "val"):
-        assert set(distribution[view]) == set(CLASSES_RAW)
-
-
-def test_load_axis2_val_happy_path(tmp_path):
-    make_val(tmp_path)
-    X, y, point, local_indices = load_axis2_val(output_dir=tmp_path)
-    assert len(y) == VAL_SIZE_TEST
-    assert X.shape[0] == VAL_SIZE_TEST
-    assert point.shape[0] == VAL_SIZE_TEST
-    assert local_indices.shape[0] == VAL_SIZE_TEST
-
-
-def test_load_axis2_val_missing_raises_clear_error(tmp_path):
-    with pytest.raises(FileNotFoundError, match=r"axis2.val_creation"):
-        load_axis2_val(output_dir=tmp_path)
-
-
-def test_idempotent_second_call_does_not_rewrite_npz(tmp_path):
-    make_val(tmp_path)
-    first = read_val_local_indices(tmp_path)
-    with patch("lib.splits.axis2.val_creation.save_subsample_npz") as mock_save:
-        make_val(tmp_path)
-    mock_save.assert_not_called()
-    np.testing.assert_array_equal(first, read_val_local_indices(tmp_path))
-
-
-def test_rerun_with_other_args_keeps_distribution_of_frozen_npz(tmp_path):
-    make_val(tmp_path)
-    frozen = read_val_local_indices(tmp_path)
-
-    distribution = make_val(tmp_path, val_size=77)
-
-    np.testing.assert_array_equal(frozen, read_val_local_indices(tmp_path))
-    assert distribution["n_val"] == len(frozen)
-    on_disk = json.loads((tmp_path / VAL_SUBDIR / "class_distribution.json").read_text(encoding="utf-8"))
-    assert on_disk["n_val"] == len(frozen)

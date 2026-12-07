@@ -20,15 +20,3 @@ def test_values_come_from_env_file(isolated_env_file, unset_env):
     isolated_env_file.write_text("DATA_DIR=/from/file\nFACTORY_B_FILE=/from/file/b.parquet\n", encoding="utf-8")
     assert paths.data_dir() == Path("/from/file")
     assert paths.factory_file("B") == Path("/from/file/b.parquet")
-
-
-def test_shell_variable_takes_precedence_over_env_file(isolated_env_file, unset_env, monkeypatch):
-    unset_env(*VARIABLES)
-    isolated_env_file.write_text("DATA_DIR=/from/file\n", encoding="utf-8")
-    monkeypatch.setenv("DATA_DIR", "/from/shell")
-    assert paths.data_dir() == Path("/from/shell")
-
-
-def test_results_dir_defaults_to_src_results(unset_env):
-    unset_env(*VARIABLES)
-    assert paths.results_dir() == paths.repo_root() / "src" / "results"

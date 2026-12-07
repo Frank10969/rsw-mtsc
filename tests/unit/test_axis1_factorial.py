@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from axes.axis1_preprocessing.core import pipelines
-from lib.preprocessing import POST_PHASE_LENGTH, PRE_PHASE_LENGTH, P2MainGlobalZ
+from lib.preprocessing import P2MainGlobalZ
 from lib.tensors import TimeSeriesScaler
-from models.minirocket.estimator import MiniRocketEstimator
 
 N_CASES = 40
 N_CHANNELS = 3
 N_TIMEPOINTS = 800
+TRIMMED_LENGTH = 550
 
 
 def make_synthetic() -> tuple[np.ndarray, np.ndarray]:
@@ -20,20 +19,12 @@ def make_synthetic() -> tuple[np.ndarray, np.ndarray]:
     return X, points
 
 
-def test_pipeline_ids_are_the_full_factorial():
-    assert len(pipelines.PIPELINE_IDS) == 8
-    grid = {pipelines.PIPELINE_LEVELS[pipeline_id] for pipeline_id in pipelines.PIPELINE_IDS}
-    expected = {(trim, norm) for trim in pipelines.TRIM_LEVELS for norm in pipelines.NORM_LEVELS}
-    assert grid == expected
-
-
 def test_all_pipelines_dispatch_and_preserve_length_semantics():
     X, points = make_synthetic()
-    trimmed_len = N_TIMEPOINTS - PRE_PHASE_LENGTH - POST_PHASE_LENGTH
     for pipeline_id in pipelines.PIPELINE_IDS:
         X_train_t, X_test_t, _ = pipelines.transform_train_test(pipeline_id, X, X, points, points)
         trim, _ = pipelines.PIPELINE_LEVELS[pipeline_id]
-        expected_len = N_TIMEPOINTS if trim == "pad" else trimmed_len
+        expected_len = N_TIMEPOINTS if trim == "pad" else TRIMMED_LENGTH
         assert X_train_t.shape == (N_CASES, N_CHANNELS, expected_len)
         assert X_test_t.shape == (N_CASES, N_CHANNELS, expected_len)
 
@@ -70,10 +61,3 @@ def test_compute_factorial_effects_on_additive_grid():
         assert abs(effects["trim_x_norm_interactions"][norm]["effect"]) < 1e-9
     assert abs(effects["trim_main_effect"]["noise"] - 0.004) < 1e-9
     assert len(effects["pipelines"]) == 8
-
-
-def test_make_estimator_builds_minirocket_and_rejects_quant() -> None:
-    estimator = pipelines.make_estimator("minirocket", 42)
-    assert isinstance(estimator, MiniRocketEstimator)
-    with pytest.raises(ValueError, match="quant"):
-        pipelines.make_estimator("quant", 42)

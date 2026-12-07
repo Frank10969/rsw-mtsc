@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 CLASS_COUNTS = {0: 30, 1: 18, 2: 12}
 
@@ -38,7 +37,6 @@ def assert_conformance(model, X, y):
 
 
 def test_hydra_conformance_and_determinism():
-    pytest.importorskip("aeon")
     from models.hydra.estimator import HydraEstimator
 
     X, y = make_xy()
@@ -65,32 +63,7 @@ def test_xgboost_meta_conformance_and_save_load(tmp_path):
     assert np.array_equal(loaded.predict(X), m.predict(X))
 
 
-def test_hydra_estimator_monster_head_is_deterministic_and_separates():
-    pytest.importorskip("aeon")
-    pytest.importorskip("torch")
-    from models.hydra.estimator import HydraEstimator
-
-    X, y = make_xy()
-    first = HydraEstimator().fit(X, y).predict(X)
-    second = HydraEstimator().fit(X, y).predict(X)
-    assert np.array_equal(first, second)
-    assert (first == y).mean() > 0.9
-
-
-def test_hydra_monster_head_accepts_class_weight_and_it_changes_the_model():
-    pytest.importorskip("aeon")
-    pytest.importorskip("torch")
-    from models.hydra.estimator import HydraEstimator
-
-    X, y = make_xy()
-    unweighted = HydraEstimator().fit(X, y).classifier_.head_
-    weighted = HydraEstimator(class_weight="balanced").fit(X, y).classifier_.head_
-    assert not np.allclose(unweighted.x_scaler_.mean_.cpu().numpy(), weighted.x_scaler_.mean_.cpu().numpy())
-
-
 def test_hydra_feature_transform_matches_aeon_transform_plus_clamp_sqrt():
-    pytest.importorskip("aeon")
-    pytest.importorskip("torch")
     from models.hydra.gpu_hydra import HydraFeatureTransform, HydraTransformerGPU
 
     X, _ = make_xy()

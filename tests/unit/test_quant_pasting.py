@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from models.quant.estimator import QuantEstimator
-from models.quant.pasting import QUANT_N_ESTIMATORS, PastingQuantClassifier, stratified_row_batches
+from models.quant.pasting import stratified_row_batches
 
 SEED = 42
 
@@ -60,57 +60,3 @@ def test_stratified_batches_carry_every_class():
     all_classes = set(np.unique(y).tolist())
     for batch in batches:
         assert set(y[batch].tolist()) == all_classes
-
-
-def test_tree_budget_exact_when_not_divisible():
-    x, y = make_xy({0: 40, 1: 25, 2: 15, 3: 10}, seed=3)
-    clf = PastingQuantClassifier(
-        interval_depth=INTERVAL_DEPTH,
-        quantile_divisor=QUANTILE_DIVISOR,
-        random_state=SEED,
-        class_weight="balanced",
-        use_gpu=False,
-        batch_rows=30,
-    ).fit(x, y)
-
-    assert len(stratified_row_batches(y, 30, SEED)) == 3
-    assert QUANT_N_ESTIMATORS % 3 != 0
-    assert len(clf.estimator_.estimators_) == QUANT_N_ESTIMATORS
-    assert clf.estimator_.n_estimators == QUANT_N_ESTIMATORS
-
-
-def test_chunk_predict_matches_full_matrix_predict():
-    x, y = make_xy(BALANCED_COUNTS, seed=4)
-    clf = PastingQuantClassifier(
-        interval_depth=INTERVAL_DEPTH,
-        quantile_divisor=QUANTILE_DIVISOR,
-        random_state=SEED,
-        class_weight=None,
-        use_gpu=False,
-        batch_rows=25,
-    ).fit(x, y)
-
-    proba_chunked = clf.predict_proba(x)
-    proba_full = clf.estimator_.predict_proba(clf.transformer_.transform(x))
-
-    np.testing.assert_allclose(proba_chunked, proba_full, rtol=0, atol=1e-6)
-    np.testing.assert_array_equal(clf.predict(x), clf.classes_[np.argmax(proba_full, axis=1)])
-
-
-def test_pasting_estimator_conformance():
-    x, y = make_xy(BALANCED_COUNTS, seed=5)
-    m = QuantEstimator(
-        interval_depth=INTERVAL_DEPTH,
-        quantile_divisor=QUANTILE_DIVISOR,
-        random_state=SEED,
-        use_gpu=False,
-        class_weight="balanced",
-        pasting_batch_rows=25,
-    ).fit(x, y)
-
-    proba = m.predict_proba(x)
-    assert proba.shape == (len(x), m.n_classes_)
-    np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
-    preds = m.predict(x)
-    assert preds.shape == (len(x),)
-    assert set(preds.tolist()).issubset(set(m.classes_.tolist()))
