@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -27,7 +25,7 @@ from lib.splits.axis3 import (
 )
 from lib.splits.axis3.layout import DHI_KIND, axis3_dir
 from models.tabpfn.models import TABPFN_ICL_ARTIFACT_FILE
-from tests.integration.axis_smoke_support import extract_numeric_metrics
+from tests.integration.axis_smoke_support import observed_metrics
 from tests.unit.axis3_fakes import FakeTrainableClassifier
 
 SEED = 42
@@ -134,10 +132,10 @@ def level_frame(split: str, rng: np.random.Generator) -> pd.DataFrame:
     return frame
 
 
-def write_level(root) -> None:
+def write_level(axis3_root) -> None:
     rng = np.random.default_rng(SEED)
-    level_dir = root / GLOBAL_CUT / DHI_KIND
-    splits_dir = root / GLOBAL_CUT / SPLITS_KIND
+    level_dir = axis3_root / GLOBAL_CUT / DHI_KIND
+    splits_dir = axis3_root / GLOBAL_CUT / SPLITS_KIND
     level_dir.mkdir(parents=True)
     splits_dir.mkdir(parents=True)
     for split in (TRAIN_LABEL, TEST_LABEL):
@@ -148,16 +146,15 @@ def write_level(root) -> None:
         )
 
 
-def run_smoke(root, monkeypatch):
-    exclusions = root / "exclusions.toml"
-    exclusions.write_text(EXCLUSIONS, encoding="utf-8")
-    monkeypatch.setenv("METADATA_EXCLUSIONS_FILE", str(exclusions))
-    monkeypatch.setenv("DATA_DIR", str(root / "data"))
+@pytest.fixture
+def smoke_dir(tmp_path, monkeypatch, write_exclusions):
+    write_exclusions(EXCLUSIONS)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(
         training_base, "build_training_base_classifier", lambda seed, fit_mode: FakeTrainableClassifier()
     )
     write_level(axis3_dir())
-    out_dir = root / "out"
+    out_dir = tmp_path / "out"
     run_base(
         TrainingBase(LEVEL_DHI),
         GLOBAL_CUT,
@@ -171,26 +168,10 @@ def run_smoke(root, monkeypatch):
     return out_dir
 
 
-def observed_metrics(out_dir) -> dict[str, float | int | None]:
-    metrics = json.loads((out_dir / METRICS_FILE).read_text(encoding="utf-8"))
-    numeric = extract_numeric_metrics(metrics)
-    return {key: value for key, value in numeric.items() if key not in NONDETERMINISTIC_FIELDS}
-
-
-@pytest.fixture
-def smoke_dir(tmp_path, monkeypatch):
-    return run_smoke(tmp_path, monkeypatch)
-
-
 def test_metrics_json_matches_the_frozen_values(smoke_dir):
-    observed = observed_metrics(smoke_dir)
+    observed = observed_metrics(smoke_dir / METRICS_FILE, NONDETERMINISTIC_FIELDS)
 
-    assert set(observed) == set(EXPECTED_METRICS)
-    for key, expected in EXPECTED_METRICS.items():
-        if expected is None:
-            assert observed[key] is None
-        else:
-            assert observed[key] == pytest.approx(expected, rel=RTOL)
+    assert observed == pytest.approx(EXPECTED_METRICS, rel=RTOL)
 
 
 def test_predictions_match_the_frozen_values(smoke_dir):

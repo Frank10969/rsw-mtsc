@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-import matplotlib
-
-matplotlib.use("Agg")
-
 import numpy as np
 
 from axes.axis2_architecture_scaling.core.summary_table import (

@@ -1,17 +1,11 @@
-from typing import Any
-
-import numpy as np
+import json
 
 
-def extract_numeric_metrics(metrics: dict[str, Any]) -> dict[str, float | int | None]:
-    numeric: dict[str, float | int | None] = {}
-    for key, value in metrics.items():
-        if value is None:
-            numeric[key] = None
-        elif isinstance(value, bool):
-            continue
-        elif isinstance(value, (int, float)):
-            numeric[key] = value
-        elif isinstance(value, (np.floating, np.integer)):
-            numeric[key] = value.item()
-    return numeric
+def observed_metrics(metrics_file, nondeterministic):
+    metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+    return {
+        key: value
+        for key, value in metrics.items()
+        if key not in nondeterministic
+        and (value is None or (isinstance(value, (int, float)) and not isinstance(value, bool)))
+    }
