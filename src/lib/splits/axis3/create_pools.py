@@ -23,6 +23,31 @@ from lib.splits.sample_identity import MATERIAL_GROUPS
 logger = get_logger(__name__)
 
 
+def pools_hold_population(n_kept: int, n_population: int) -> bool:
+    """Return whether the pools of every cut hold exactly the curated population.
+
+    Every mismatch is logged as an error.
+
+    Parameters
+    ----------
+    n_kept : int
+        Rows kept while streaming the factory files.
+    n_population : int
+        Rows of the curated population.
+    """
+    matches = True
+    if n_kept != n_population:
+        logger.error("Build population %d != curated population %d rows", n_kept, n_population)
+        matches = False
+    for cut in CUTS:
+        pooled = int(build_report(cut_dir(cut, "pools"))["rows"].sum())
+        logger.info("Reconciliation %s: kept=%d ; pooled=%d", cut, n_kept, pooled)
+        if pooled != n_kept:
+            logger.error("Row mismatch (%s cut): pooled %d != expected %d", cut, pooled, n_kept)
+            matches = False
+    return matches
+
+
 def main() -> None:
     """Build pools, splits and levels for both cuts and exit 1 on a failed check."""
     require_factory_files()
@@ -38,20 +63,8 @@ def main() -> None:
     whitelist = set(population[SAMPLE_ID_COL])
     logger.info("Curated population whitelist: %d rows", len(whitelist))
     global_edges, local_edges = compute_edge_sets(population)
-    expected = build_pools_streaming(global_edges, local_edges, whitelist)
-
-    # Streamed pools must hold exactly the curated population.
-    mismatch = False
-    if expected != len(whitelist):
-        logger.error("Build population %d != curated population %d rows", expected, len(whitelist))
-        mismatch = True
-    for cut in CUTS:
-        pooled = int(build_report(cut_dir(cut, "pools"))["rows"].sum())
-        logger.info("Reconciliation %s: kept=%d ; pooled=%d", cut, expected, pooled)
-        if pooled != expected:
-            logger.error("Row mismatch (%s cut): pooled %d != expected %d", cut, pooled, expected)
-            mismatch = True
-    if mismatch:
+    n_kept = build_pools_streaming(global_edges, local_edges, whitelist)
+    if not pools_hold_population(n_kept, len(whitelist)):
         sys.exit(1)
 
     invariants_ok = True

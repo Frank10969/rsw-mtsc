@@ -104,6 +104,24 @@ def write_pool(
     writers[key].write_table(table)
 
 
+def prepare_batch(
+    bdf: pd.DataFrame,
+    factory: str,
+    group_map: dict[str, str],
+    excluded_groups: set[str],
+    global_edges: list[float],
+    local_edges: dict[str, list[float]],
+) -> pd.DataFrame:
+    """Add labels, material group, thickness bins and padded signals to a batch."""
+    bdf = clean_batch(bdf, group_map, excluded_groups)
+    bdf = consolidate_conv_material(bdf)
+    bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
+    bdf[THICKNESS_BIN_GLOBAL_COL] = pd.cut(bdf[THICKNESS_COL], bins=global_edges, labels=THICKNESS_LABELS).astype(str)
+    bdf[THICKNESS_BIN_LOCAL_COL] = assign_local_thickness_bins(bdf, local_edges)
+    bdf[FACTORY_COLUMN] = factory
+    return pad_and_cast_timeseries(bdf)
+
+
 def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list[float]], whitelist: set[str]) -> int:
     """Stream both factory files into pool parquet files for every cut.
 
@@ -147,17 +165,8 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
                 bdf = bdf[bdf[SAMPLE_ID_COL].isin(whitelist)]
                 if bdf.empty:
                     continue
-                bdf = clean_batch(bdf, group_map, excluded)
-                bdf = consolidate_conv_material(bdf)
+                bdf = prepare_batch(bdf, factory, group_map, excluded, global_edges, local_edges)
                 n_kept += len(bdf)
-
-                bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
-                bdf[THICKNESS_BIN_GLOBAL_COL] = pd.cut(
-                    bdf[THICKNESS_COL], bins=global_edges, labels=THICKNESS_LABELS
-                ).astype(str)
-                bdf[THICKNESS_BIN_LOCAL_COL] = assign_local_thickness_bins(bdf, local_edges)
-                bdf[FACTORY_COLUMN] = factory
-                bdf = pad_and_cast_timeseries(bdf)
 
                 for cut, key, sub in pool_routes(bdf):
                     write_pool(pool_writers[cut], key, sub, out_cols, cut_dir(cut, "pools"))
