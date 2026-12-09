@@ -199,7 +199,7 @@ def attribution_curves_burnt_spot_table(
                     rf.TIMESTEP_COLUMN: timesteps,
                     rf.WINDOW_START_COLUMN: np.where(inside, windows[window_idx, 0], np.nan),
                     rf.WINDOW_END_COLUMN: np.where(inside, windows[window_idx, 1], np.nan),
-                    rf.SIGNAL_COLUMN: burnt_spot_curves[pipeline_id][ch_idx].astype(float),
+                    rf.SIGNAL_COLUMN: burnt_spot_curves[pipeline_id][ch_idx, timesteps].astype(float),
                     rf.ATTRIBUTION_COLUMN: np.where(inside, attribution_by_timestep[ch_idx], np.nan),
                     rf.N_COLUMN: int(burnt_spot_counts[pipeline_id]),
                 }
