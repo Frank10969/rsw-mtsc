@@ -241,21 +241,6 @@ def load_cells_metrics(records: list[dict], run_dir: Path) -> dict[tuple[str, in
     }
 
 
-def cell_metrics(
-    run_dir: Path,
-    model: str,
-    train_size: int,
-    status: str,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None,
-) -> dict | None:
-    """Return the metrics of a cell, preloaded if possible, or None unless ok."""
-    if status != "ok":
-        return None
-    if metrics_by_cell is not None and (model, train_size) in metrics_by_cell:
-        return metrics_by_cell[(model, train_size)]
-    return load_cell_metrics(run_dir, model, train_size)
-
-
 def cell_fields(
     run_dir: Path,
     record: dict,
@@ -263,8 +248,15 @@ def cell_fields(
     metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
 ) -> tuple[dict | None, dict]:
     """Return metrics and flat fields of a cell, or ``(None, {})`` unless ok."""
+    if record["status"] != "ok":
+        return None, {}
     model, train_size = record["model"], int(record["train_size"])
-    metrics = cell_metrics(run_dir, model, train_size, record["status"], metrics_by_cell)
+    key = (model, train_size)
+    metrics = (
+        metrics_by_cell[key]
+        if metrics_by_cell is not None and key in metrics_by_cell
+        else load_cell_metrics(run_dir, model, train_size)
+    )
     if metrics is None:
         return None, {}
     return metrics, {**derived_soft_metrics(run_dir, model, train_size), **scalar_metric_fields(metrics)}
@@ -353,8 +345,14 @@ def build_long_table(
     cells: list[tuple[pd.Series, dict[str, Any], dict[str, float]]] = []
     for _, table_row in metric_table.iterrows():
         model, train_size, status = table_row["model"], int(table_row["train_size"]), table_row["status"]
+        key = (model, train_size)
+        if status != "ok":
+            metrics = None
+        elif metrics_by_cell is not None and key in metrics_by_cell:
+            metrics = metrics_by_cell[key]
+        else:
+            metrics = load_cell_metrics(run_dir, model, train_size)
         identity = {"model": model, "train_size": train_size, "status": status}
-        metrics = cell_metrics(run_dir, model, train_size, status, metrics_by_cell)
         counts = confusion_entries(metrics) if metrics is not None else {}
         cells.append((table_row, identity, counts))
     confusion_names = sorted({name for _, _, counts in cells for name in counts})
