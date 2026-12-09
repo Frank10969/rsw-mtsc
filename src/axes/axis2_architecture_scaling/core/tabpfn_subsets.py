@@ -236,6 +236,32 @@ def load_test_labels(run_dir: Path | None, split_dir: Path, train_size: int) -> 
     return y_test
 
 
+def load_saved_train_features(
+    context_path: Path, train_size: int, data_dir: Path, split_dir: Path
+) -> tuple[pd.DataFrame, NDArray[Any], dict[str, list[Any]]]:
+    """Load numeric training features, labels and category levels of a saved run."""
+    with np.load(context_path, allow_pickle=True) as data:
+        X_train = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
+        y_train = np.asarray(data["y"])
+    meta_train = load_train_meta_rows(split_dir, load_local_indices(data_dir, train_size))
+    # Only metadata columns are categorical, so the levels need no catch22 features.
+    levels = category_levels(combine_features(np.zeros((len(meta_train), 0)), [], meta_train))
+    return X_train, y_train, levels
+
+
+def extract_train_features(
+    train_size: int, data_dir: Path, split_dir: Path, extractor: CatchExtractor
+) -> tuple[pd.DataFrame, NDArray[Any], dict[str, list[Any]], list[str]]:
+    """Build numeric training features, labels, category levels and catch22 names."""
+    X_raw, y_train, _, local_indices = load_axis2_subsample(train_size, output_dir=data_dir)
+    catch22, catch22_names = get_or_extract_catch22(
+        X_raw, catch22_train_cache_path(data_dir, train_size), CHANNEL_COLUMNS, "Catch22 train", extractor
+    )
+    train_frame = combine_features(catch22, catch22_names, load_train_meta_rows(split_dir, local_indices))
+    levels = category_levels(train_frame)
+    return to_tabpfn_numeric(train_frame, levels), y_train, levels, catch22_names
+
+
 def load_tabpfn_subset_data(
     train_size: int,
     data_dir: Path,
@@ -281,25 +307,11 @@ def load_tabpfn_subset_data(
     catch22_test, catch22_names = load_test_catch22_or_extract(data_dir, split_dir, len(meta_test), extractor)
 
     if context_path is not None and context_path.exists():
-        with np.load(context_path, allow_pickle=True) as data:
-            X_train_num = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
-            y_train = np.asarray(data["y"])
-        local_indices = load_local_indices(data_dir, train_size)
-        meta_train = load_train_meta_rows(split_dir, local_indices)
-        levels = category_levels(combine_features(np.zeros((len(meta_train), 0)), [], meta_train))
+        X_train_num, y_train, levels = load_saved_train_features(context_path, train_size, data_dir, split_dir)
     else:
-        X_raw_train, y_train, _, local_indices = load_axis2_subsample(train_size, output_dir=data_dir)
-        catch22_train, catch22_names = get_or_extract_catch22(
-            X_raw_train,
-            catch22_train_cache_path(data_dir, train_size),
-            CHANNEL_COLUMNS,
-            "Catch22 train",
-            extractor,
+        X_train_num, y_train, levels, catch22_names = extract_train_features(
+            train_size, data_dir, split_dir, extractor
         )
-        meta_train = load_train_meta_rows(split_dir, local_indices)
-        train_frame = combine_features(catch22_train, catch22_names, meta_train)
-        levels = category_levels(train_frame)
-        X_train_num = to_tabpfn_numeric(train_frame, levels)
 
     X_test_num = to_tabpfn_numeric(combine_features(catch22_test, catch22_names, meta_test), levels)
     if list(X_test_num.columns) != list(X_train_num.columns):
