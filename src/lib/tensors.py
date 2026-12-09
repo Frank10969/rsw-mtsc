@@ -18,13 +18,10 @@ logger = get_logger(__name__)
 def normalize_series(series: NDArray[Any], norm_type: str | None) -> NDArray[Any]:
     """Scale one series by ``norm_type``.
 
-    ``"z-norm"`` and ``"min-max"`` are supported. Any other value returns
-    ``series`` unchanged.
+    ``"z-norm"`` is supported. Any other value returns ``series`` unchanged.
     """
     if norm_type == "z-norm":
         return cast("NDArray[Any]", apply_znorm_to_series(series))
-    if norm_type == "min-max":
-        return cast("NDArray[Any]", apply_minmax_to_series(series))
     return series
 
 
@@ -121,21 +118,6 @@ def apply_znorm_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any]
     if np.std(series_array) == 0:
         return np.zeros_like(series_array)
     return cast("NDArray[Any]", zscore(series_array))
-
-
-def apply_minmax_to_series(series_data: NDArray[Any] | list[Any]) -> NDArray[Any] | list[Any]:
-    """Scale one series to [0, 1].
-
-    Constant series become zeros. Empty or non-array input is returned unchanged.
-    """
-    series_array = validate_and_convert_series(series_data)
-    if series_array is None:
-        return series_data
-    min_val = np.min(series_array)
-    max_val = np.max(series_array)
-    if max_val == min_val:
-        return np.zeros_like(series_array)
-    return (series_array - min_val) / (max_val - min_val)
 
 
 class TimeSeriesScaler:
