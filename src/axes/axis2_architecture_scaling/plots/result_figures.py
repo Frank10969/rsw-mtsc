@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -92,8 +92,6 @@ LEADER_ZORDER = 1.5
 REFERENCE_MARKER = "o"
 REFERENCE_MARKER_SIZE = 3
 VALUE_DECIMALS = 4
-NOTE_OOM = f"MINIROCKET at {style.format_int(LARGEST)}: OOM error"
-NOTE_PROBE = f"{PROBE_MARK} LITEMV at {style.format_int(LARGEST)}: additional run without time limit"
 
 # Class recall figure.
 CELL_DECIMALS = 2
@@ -207,6 +205,67 @@ def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
     return placed
 
 
+def log_size_axis(ax: Axes, sizes: Sequence[int], labels: Sequence[str], right_margin: float) -> None:
+    """Set a log x axis with one labeled tick per training size."""
+    ax.set_xscale("log", base=10)
+    ax.set_xticks(list(sizes), labels)
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * right_margin)
+
+
+def draw_references(ax: Axes, table: pd.DataFrame, metric: str) -> list[float]:
+    """Draw both baselines of a scaling panel and return their values."""
+    drawn: list[float] = []
+    for key in REFERENCES:
+        sizes = [size for size in SIZES if is_ok(cell(table, key, size))]
+        values = [float(cell(table, key, size)[metric].iloc[0]) for size in sizes]
+        line: dict[str, Any] = {
+            "color": style.REFERENCE_COLOR,
+            "linestyle": style.REFERENCE_LINESTYLES[key],
+            "linewidth": layout.REFERENCE_WIDTH,
+        }
+        if key == "baseline_majority":
+            ax.axhline(values[-1], **line)
+        else:
+            ax.plot(sizes, values, marker=REFERENCE_MARKER, markersize=REFERENCE_MARKER_SIZE, **line)
+        drawn.extend(values)
+    return drawn
+
+
+def draw_end_labels(ax: Axes, ends: dict[str, tuple[int, float, bool]]) -> None:
+    """Write the last value of every architecture in one column at the right.
+
+    Parameters
+    ----------
+    ax : Axes
+        Panel with final y limits, because the smallest label gap is a fraction of the y range.
+    ends : dict of str to tuple
+        Last size, its value and whether it is a probe run, per architecture.
+    """
+    low, high = ax.get_ylim()
+    placed = spread_labels({model: value for model, (_, value, _) in ends.items()}, LABEL_MIN_GAP * (high - low))
+    for model, (size, value, probe) in ends.items():
+        early = f" ({style.format_int(size)})" if size != LARGEST else ""
+        ax.annotate(
+            f"{style.format_number(value, VALUE_DECIMALS)}{PROBE_MARK if probe else ''}{early}",
+            (size, value),
+            xytext=(LARGEST * LABEL_COLUMN_FACTOR, placed[model]),
+            textcoords="data",
+            va="center",
+            fontsize=style.LABEL_PT,
+            zorder=LEADER_ZORDER,
+            arrowprops={
+                "arrowstyle": "-",
+                "color": style.ARCHITECTURE_COLORS[model],
+                "linewidth": LEADER_WIDTH,
+                "linestyle": LEADER_STYLE,
+                "relpos": (0.0, 0.5),
+                "shrinkA": 0.0,
+                "shrinkB": LEADER_SHRINK_PT,
+            },
+        )
+
+
 def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
     """Draw ``metric`` per architecture over training size with end labels.
 
@@ -234,53 +293,38 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
                 linestyle="none",
             )
             ends[model] = (size, value, bool(rows[PROBE_COLUMN].iloc[0]))
-    for key in REFERENCES:
-        sizes = [size for size in SIZES if is_ok(cell(table, key, size))]
-        values = [float(cell(table, key, size)[metric].iloc[0]) for size in sizes]
-        highest = max([highest, *values])
-        line: dict[str, Any] = {
-            "color": style.REFERENCE_COLOR,
-            "linestyle": style.REFERENCE_LINESTYLES[key],
-            "linewidth": layout.REFERENCE_WIDTH,
-        }
-        if key == "baseline_majority":
-            ax.axhline(values[-1], **line)
-        else:
-            ax.plot(sizes, values, marker=REFERENCE_MARKER, markersize=REFERENCE_MARKER_SIZE, **line)
-    ax.set_xscale("log", base=10)
-    ax.set_xticks(list(SIZES))
-    ax.set_xticklabels([style.format_int(size) for size in SIZES])
-    ax.minorticks_off()
+    highest = max([highest, *draw_references(ax, table, metric)])
+    log_size_axis(ax, SIZES, [style.format_int(size) for size in SIZES], LABEL_COLUMN_ROOM)
     ax.set_xlabel(AXIS_TRAINING_SIZE)
-    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LABEL_COLUMN_ROOM)
     ax.set_ylim(lowest - CURVE_Y_PAD, min(highest * Y_HEADROOM, 1.0) + CURVE_Y_PAD)
-    # The minimum gap is a fraction of the final y range, so labels are placed after the limits.
-    low, high = ax.get_ylim()
-    placed = spread_labels({model: value for model, (_, value, _) in ends.items()}, LABEL_MIN_GAP * (high - low))
-    for model, (size, value, probe) in ends.items():
-        early = f" ({style.format_int(size)})" if size != LARGEST else ""
-        ax.annotate(
-            f"{style.format_number(value, VALUE_DECIMALS)}{PROBE_MARK if probe else ''}{early}",
-            (size, value),
-            xytext=(LARGEST * LABEL_COLUMN_FACTOR, placed[model]),
-            textcoords="data",
-            va="center",
-            fontsize=style.LABEL_PT,
-            zorder=LEADER_ZORDER,
-            arrowprops={
-                "arrowstyle": "-",
-                "color": style.ARCHITECTURE_COLORS[model],
-                "linewidth": LEADER_WIDTH,
-                "linestyle": LEADER_STYLE,
-                "relpos": (0.0, 0.5),
-                "shrinkA": 0.0,
-                "shrinkB": LEADER_SHRINK_PT,
-            },
-        )
+    draw_end_labels(ax, ends)
 
 
-def training_size_handles() -> list[Line2D]:
-    """Return the legend entries: architectures, baselines and the two notes."""
+def probe_architectures(table: pd.DataFrame) -> list[str]:
+    """Return the names of architectures whose largest size is a probe run."""
+    names = []
+    for model in ARCHITECTURES:
+        rows = cell(table, model, LARGEST)
+        if not rows.empty and bool(rows[PROBE_COLUMN].iloc[0]):
+            names.append(style.ARCHITECTURE_NAMES[model])
+    return names
+
+
+def training_size_notes(table: pd.DataFrame) -> list[str]:
+    """Return notes on failed and probe cells at the largest training size."""
+    size = style.format_int(LARGEST)
+    notes = []
+    for model in ARCHITECTURES:
+        rows = cell(table, model, LARGEST)
+        if not rows.empty and not is_ok(rows):
+            notes.append(f"{style.ARCHITECTURE_NAMES[model]} at {size}: {status_text(rows)}")
+    for name in probe_architectures(table):
+        notes.append(f"{PROBE_MARK} {name} at {size}: additional run without time limit")
+    return notes
+
+
+def training_size_handles(table: pd.DataFrame) -> list[Line2D]:
+    """Return the legend entries: architectures, baselines and notes."""
     architectures = [
         Line2D(
             [],
@@ -294,7 +338,8 @@ def training_size_handles() -> list[Line2D]:
     references = [layout.reference_handle(key, label=REFERENCE_NAMES[key]) for key in REFERENCES]
     references[-1].set_marker(REFERENCE_MARKER)
     references[-1].set_markersize(REFERENCE_MARKER_SIZE)
-    return [*architectures, *references, layout.note_handle(NOTE_OOM), layout.note_handle(NOTE_PROBE)]
+    notes = [layout.note_handle(note) for note in training_size_notes(table)]
+    return [*architectures, *references, *notes]
 
 
 def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
@@ -318,7 +363,7 @@ def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
             ax.set_ylabel(style.METRIC_LABELS[metric])
         layout.panel_letters(axes)
         fig.tight_layout()
-        layout.bottom_legend(fig, training_size_handles(), ncol=WIDE_LEGEND_COLUMNS)
+        layout.bottom_legend(fig, training_size_handles(table), ncol=WIDE_LEGEND_COLUMNS)
     return fig
 
 
@@ -382,8 +427,12 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
         images = [recall_panel(ax, table, size) for ax, size in zip(axes, SIZES, strict=True)]
         layout.panel_letters(axes, [f"{size_power(size)} training welds" for size in SIZES])
         layout.shared_colorbar(fig, images[-1], axes, RECALL_COLORBAR)
-        probe_note = f"{PROBE_MARK} LITEMV at {size_power(LARGEST)} training welds: additional run without time limit"
-        layout.footnote_below(fig, axes, [layout.note_handle(RECALL_RAW_NOTE), layout.note_handle(probe_note)])
+        notes = [RECALL_RAW_NOTE]
+        for name in probe_architectures(table):
+            notes.append(
+                f"{PROBE_MARK} {name} at {size_power(LARGEST)} training welds: additional run without time limit"
+            )
+        layout.footnote_below(fig, axes, [layout.note_handle(note) for note in notes])
     return fig
 
 
@@ -442,10 +491,7 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
                 fontsize=COMPARE_TEXT_PT + 1,
                 color=DARK,
             )
-    ax.set_xscale("log")
-    ax.set_xticks(SIZES, SIZE_LABELS)
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LOG_X_MARGIN)
+    log_size_axis(ax, SIZES, SIZE_LABELS, LOG_X_MARGIN)
     ax.set_ylim(-EDGE_PAD, 1 + EDGE_PAD)
     ax.set_yticks(Y_TICKS)
     ax.yaxis.set_major_formatter(style.axis_formatter(1))
@@ -512,6 +558,32 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
     return fig
 
 
+def prior_correction_panel(ax: Axes, table: pd.DataFrame, metric: str, sizes: list[int]) -> None:
+    """Draw one metric of every prior-correction line over training size."""
+    for line in PRIOR_LINE_ORDER:
+        sub = table[table[LINE_COLUMN] == line].sort_values(SIZE_COLUMN)
+        if sub.empty:
+            continue
+        label, color, marker, linestyle = PRIOR_LINE_STYLES[line]
+        ax.plot(
+            sub[SIZE_COLUMN],
+            sub[metric],
+            color=color,
+            marker=marker,
+            linestyle=linestyle,
+            linewidth=CURVE_WIDTH,
+            label=label,
+        )
+    log_size_axis(ax, sizes, [style.format_int(size) for size in sizes], LOG_X_MARGIN)
+    ax.set_xlabel(AXIS_TRAINING_SIZE)
+    values = table[metric].dropna().to_numpy(dtype=float)
+    low, high = float(np.min(values)), float(np.max(values))
+    span = high - low
+    pad = span * PRIOR_Y_PAD_FRACTION if span > 0 else style.DEGENERATE_SPAN_PAD
+    ax.set_ylim(low - pad, min(high + pad, PRIOR_Y_UPPER_LIMIT))
+    ax.yaxis.set_major_formatter(style.axis_formatter(PRIOR_VALUE_DECIMALS))
+
+
 def draw_prior_correction_matrix(table: pd.DataFrame) -> Figure:
     """Draw raw and prior-adjusted TabPFN vs. default XGBoost across metrics.
 
@@ -531,32 +603,7 @@ def draw_prior_correction_matrix(table: pd.DataFrame) -> Figure:
             1, len(METRICS), figsize=(style.DOUBLE_COLUMN_WIDTH_IN, PRIOR_MATRIX_HEIGHT_IN), sharex=True
         )
         for ax, metric in zip(axes, METRICS, strict=True):
-            for line in PRIOR_LINE_ORDER:
-                sub = table[table[LINE_COLUMN] == line].sort_values(SIZE_COLUMN)
-                if sub.empty:
-                    continue
-                label, color, marker, linestyle = PRIOR_LINE_STYLES[line]
-                ax.plot(
-                    sub[SIZE_COLUMN],
-                    sub[metric],
-                    color=color,
-                    marker=marker,
-                    linestyle=linestyle,
-                    linewidth=CURVE_WIDTH,
-                    label=label,
-                )
-            ax.set_xscale("log", base=10)
-            ax.set_xticks(sizes)
-            ax.set_xticklabels([style.format_int(size) for size in sizes])
-            ax.xaxis.set_minor_locator(NullLocator())
-            ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * LOG_X_MARGIN)
-            ax.set_xlabel(AXIS_TRAINING_SIZE)
-            values = table[metric].dropna().to_numpy(dtype=float)
-            low, high = float(np.min(values)), float(np.max(values))
-            span = high - low
-            pad = span * PRIOR_Y_PAD_FRACTION if span > 0 else style.DEGENERATE_SPAN_PAD
-            ax.set_ylim(low - pad, min(high + pad, PRIOR_Y_UPPER_LIMIT))
-            ax.yaxis.set_major_formatter(style.axis_formatter(PRIOR_VALUE_DECIMALS))
+            prior_correction_panel(ax, table, metric, sizes)
         layout.panel_letters(axes, [style.METRIC_LABELS[metric] for metric in METRICS])
         fig.tight_layout()
         handles, _ = axes[0].get_legend_handles_labels()
