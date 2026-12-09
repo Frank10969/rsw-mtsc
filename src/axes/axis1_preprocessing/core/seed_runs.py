@@ -6,7 +6,9 @@ import gc
 import json
 import os
 import platform
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +22,9 @@ from axes.axis1_preprocessing.core.pipelines import (
     make_estimator,
     transform_train_test,
 )
+from axes.axis1_preprocessing.core.population_bundle import spill_root
 from axes.system_info import package_versions
-from lib.io import read_json, serialize, write_text_atomic
+from lib.io import close_memmap, read_json, serialize, write_text_atomic
 from lib.logging_setup import get_logger
 from lib.proba import chunked
 from lib.runlog import log_rss, malloc_trim
@@ -97,6 +100,35 @@ def load_inputs(run_dir: Path, spill_dir: Path) -> dict[str, Any]:
         "classes_raw": np.array(classes_raw),
         "n_classes": len(classes_raw),
     }
+
+
+@contextmanager
+def open_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, Any], Path]]:
+    """Yield the inputs of a run and a temporary directory for spilled arrays.
+
+    On exit the test memmap is closed before the directory is removed.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory holding the train subsample.
+    spill_prefix : str
+        Name prefix of the temporary directory.
+
+    Yields
+    ------
+    inputs : dict
+        Result of ``load_inputs``.
+    spill_dir : Path
+        Temporary directory.
+    """
+    with tempfile.TemporaryDirectory(prefix=spill_prefix, dir=spill_root()) as spill_name:
+        spill_dir = Path(spill_name)
+        inputs = load_inputs(run_dir, spill_dir)
+        try:
+            yield inputs, spill_dir
+        finally:
+            close_memmap(inputs.pop("X_test", None))
 
 
 def predict_chunked(estimator: Any, X: np.ndarray, method: str = "predict") -> np.ndarray:

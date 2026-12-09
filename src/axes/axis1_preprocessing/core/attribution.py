@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,11 +11,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from axes.axis1_preprocessing.core.normalization import DEFAULT_CHANNELS, compute_norm_quartiles, separation_ratio
-from axes.axis1_preprocessing.core.population_bundle import spill_root
 from axes.axis1_preprocessing.core.seed_runs import (
     EstimatorFactory,
     default_estimator,
-    load_inputs,
+    open_inputs,
     predict_chunked,
     prepare_pipeline,
 )
@@ -202,46 +200,41 @@ def run_xai_analysis(
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="axis1_xai_", dir=spill_root()) as spill_name:
-        spill_dir = Path(spill_name)
-        inputs = load_inputs(run_dir, spill_dir)
-        try:
-            class_names = [str(name) for name in inputs["classes_raw"]]
-            attributions: dict[str, dict[str, dict[str, Any]]] = {}
-            burnt_spot_curves: dict[str, NDArray[np.float64]] = {}
-            burnt_spot_counts: dict[str, int] = {}
-            for pipeline_id in ATTRIBUTION_PIPELINES:
-                records, burnt_spot_mean, burnt_spot_n = attribute_pipeline(
-                    pipeline_id,
-                    inputs,
-                    spill_dir,
-                    out_dir,
-                    estimator_factory=estimator_factory,
-                    seed=seed,
-                    max_per_class=max_per_class,
-                    n_perturbations=n_perturbations,
-                    width=width,
-                )
-                attributions[pipeline_id] = records
-                if burnt_spot_mean is not None:
-                    burnt_spot_curves[pipeline_id] = burnt_spot_mean
-                    burnt_spot_counts[pipeline_id] = burnt_spot_n
-
-            if burnt_spot_curves:
-                save_burnt_spot_curves(out_dir / BURNT_SPOT_CURVES_FILE, burnt_spot_curves, burnt_spot_counts)
-
-            shares = summarize_phase_shares(attributions, class_names)
-            shares.to_csv(out_dir / PHASE_SHARES_FILE, index=False)
-
-            quartiles = compute_norm_quartiles(
-                inputs["X_train"], inputs["y_train"], inputs["point_train"], class_names, channels=channels
+    with open_inputs(run_dir, "axis1_xai_") as (inputs, spill_dir):
+        class_names = [str(name) for name in inputs["classes_raw"]]
+        attributions: dict[str, dict[str, dict[str, Any]]] = {}
+        burnt_spot_curves: dict[str, NDArray[np.float64]] = {}
+        burnt_spot_counts: dict[str, int] = {}
+        for pipeline_id in ATTRIBUTION_PIPELINES:
+            records, burnt_spot_mean, burnt_spot_n = attribute_pipeline(
+                pipeline_id,
+                inputs,
+                spill_dir,
+                out_dir,
+                estimator_factory=estimator_factory,
+                seed=seed,
+                max_per_class=max_per_class,
+                n_perturbations=n_perturbations,
+                width=width,
             )
-            quartiles.to_csv(out_dir / QUARTILES_FILE, index=False)
+            attributions[pipeline_id] = records
+            if burnt_spot_mean is not None:
+                burnt_spot_curves[pipeline_id] = burnt_spot_mean
+                burnt_spot_counts[pipeline_id] = burnt_spot_n
 
-            ratios = separation_ratio(quartiles)
-            ratios.to_csv(out_dir / SEPARATION_FILE)
-        finally:
-            close_memmap(inputs.pop("X_test", None))
+        if burnt_spot_curves:
+            save_burnt_spot_curves(out_dir / BURNT_SPOT_CURVES_FILE, burnt_spot_curves, burnt_spot_counts)
+
+        shares = summarize_phase_shares(attributions, class_names)
+        shares.to_csv(out_dir / PHASE_SHARES_FILE, index=False)
+
+        quartiles = compute_norm_quartiles(
+            inputs["X_train"], inputs["y_train"], inputs["point_train"], class_names, channels=channels
+        )
+        quartiles.to_csv(out_dir / QUARTILES_FILE, index=False)
+
+        ratios = separation_ratio(quartiles)
+        ratios.to_csv(out_dir / SEPARATION_FILE)
 
     return {
         "attributions": attributions,

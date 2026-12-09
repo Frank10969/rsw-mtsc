@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -16,7 +15,7 @@ import numpy as np
 from axes.axis1_preprocessing.core import run_outputs
 from axes.axis1_preprocessing.core.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
 from axes.axis1_preprocessing.core.point_reference import write_point_reference
-from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle, spill_root
+from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle
 from axes.axis1_preprocessing.core.seed_runs import (
     METRICS_FILE,
     PREDICTIONS_FILE,
@@ -25,7 +24,7 @@ from axes.axis1_preprocessing.core.seed_runs import (
     default_estimator,
     environment,
     extend_record,
-    load_inputs,
+    open_inputs,
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
@@ -365,22 +364,17 @@ def run(
     manifest.save()
     try:
         ensure_subsample(run_dir, train_size)
-        with tempfile.TemporaryDirectory(prefix="axis1_run_", dir=spill_root()) as spill_name:
-            spill_dir = Path(spill_name)
-            inputs = load_inputs(run_dir, spill_dir)
-            try:
-                for pipeline_id in run_pipelines:
-                    if pipeline_done(run_dir / pipeline_id):
-                        logger.info("Pipeline %s already done, skipping", pipeline_id)
-                        continue
-                    run_pipeline(
-                        pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
-                    )
-                full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
-                if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
-                    write_run_files(run_dir, inputs, train_size)
-            finally:
-                close_memmap(inputs.pop("X_test", None))
+        with open_inputs(run_dir, "axis1_run_") as (inputs, spill_dir):
+            for pipeline_id in run_pipelines:
+                if pipeline_done(run_dir / pipeline_id):
+                    logger.info("Pipeline %s already done, skipping", pipeline_id)
+                    continue
+                run_pipeline(
+                    pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
+                )
+            full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
+            if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
+                write_run_files(run_dir, inputs, train_size)
     # BaseException so that an interrupt also marks the run as failed.
     except BaseException as exc:
         entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", finished_at=now_iso())
