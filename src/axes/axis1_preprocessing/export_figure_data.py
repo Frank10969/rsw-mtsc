@@ -184,7 +184,7 @@ def attribution_curves_burnt_spot_table(
         mean_attribution = record["attribution"][is_burnt_spot].mean(axis=0)
 
         # Window of every timestep. Timesteps outside all windows get NaN below.
-        windows = record["windows"] + attribution.pipeline_offset(pipeline_id)
+        windows = (record["windows"] + attribution.pipeline_offset(pipeline_id)).astype(float)
         edges = np.append(windows[:, 0], windows[-1, 1])
         inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
         window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
