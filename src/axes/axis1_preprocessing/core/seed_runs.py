@@ -309,7 +309,7 @@ def prepare_pipeline(
     pipeline_id : str
         One of ``PIPELINE_IDS``.
     inputs : dict
-        Output of ``load_inputs``.
+        Arrays yielded by ``load_inputs``.
     spill_dir : Path
         Directory for the spill file.
 

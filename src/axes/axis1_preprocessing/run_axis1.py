@@ -151,7 +151,7 @@ def run_pipeline(
     run_dir : Path
         Run directory. Results go to its ``pipeline_id`` subfolder.
     inputs : dict
-        Output of ``load_inputs``.
+        Arrays yielded by ``load_inputs``.
     seeds : list of int
         Estimator seeds.
     estimator_factory : callable
