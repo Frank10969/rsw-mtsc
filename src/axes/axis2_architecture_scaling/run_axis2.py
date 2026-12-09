@@ -542,7 +542,7 @@ def finished_record(root: Path, model: str, train_size: int) -> CellRecord | Non
     return prior
 
 
-def run_cell(
+def launch_cell(
     root: Path,
     model: str,
     train_size: int,
@@ -635,7 +635,7 @@ def run_scaling_experiment(
         for model, _ in cells:
             record = finished_record(root, model, train_size)
             if record is None:
-                record = run_cell(root, model, train_size, seed, timeout_s, launch, launch_specs)
+                record = launch_cell(root, model, train_size, seed, timeout_s, launch, launch_specs)
             records.append(record)
         summarize_after_size_row(root, train_size)
 
