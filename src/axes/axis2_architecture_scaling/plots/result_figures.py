@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -205,14 +205,6 @@ def spread_labels(values: dict[str, float], min_gap: float) -> dict[str, float]:
     return placed
 
 
-def log_size_axis(ax: Axes, sizes: Sequence[int], labels: Sequence[str], right_margin: float) -> None:
-    """Set a log x axis with one labeled tick per training size."""
-    ax.set_xscale("log", base=10)
-    ax.set_xticks(list(sizes), labels)
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * right_margin)
-
-
 def draw_references(ax: Axes, table: pd.DataFrame, metric: str) -> list[float]:
     """Draw both baselines of a scaling panel and return their values."""
     drawn: list[float] = []
@@ -294,8 +286,12 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
             )
             ends[model] = (size, value, bool(rows[PROBE_COLUMN].iloc[0]))
     highest = max([highest, *draw_references(ax, table, metric)])
-    log_size_axis(ax, SIZES, [style.format_int(size) for size in SIZES], LABEL_COLUMN_ROOM)
+    ax.set_xscale("log", base=10)
+    ax.set_xticks(list(SIZES))
+    ax.set_xticklabels([style.format_int(size) for size in SIZES])
+    ax.minorticks_off()
     ax.set_xlabel(AXIS_TRAINING_SIZE)
+    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LABEL_COLUMN_ROOM)
     ax.set_ylim(lowest - CURVE_Y_PAD, min(highest * Y_HEADROOM, 1.0) + CURVE_Y_PAD)
     draw_end_labels(ax, ends)
 
@@ -491,7 +487,10 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
                 fontsize=COMPARE_TEXT_PT + 1,
                 color=DARK,
             )
-    log_size_axis(ax, SIZES, SIZE_LABELS, LOG_X_MARGIN)
+    ax.set_xscale("log")
+    ax.set_xticks(SIZES, SIZE_LABELS)
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LOG_X_MARGIN)
     ax.set_ylim(-EDGE_PAD, 1 + EDGE_PAD)
     ax.set_yticks(Y_TICKS)
     ax.yaxis.set_major_formatter(style.axis_formatter(1))
@@ -574,7 +573,11 @@ def prior_correction_panel(ax: Axes, table: pd.DataFrame, metric: str, sizes: li
             linewidth=CURVE_WIDTH,
             label=label,
         )
-    log_size_axis(ax, sizes, [style.format_int(size) for size in sizes], LOG_X_MARGIN)
+    ax.set_xscale("log", base=10)
+    ax.set_xticks(sizes)
+    ax.set_xticklabels([style.format_int(size) for size in sizes])
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * LOG_X_MARGIN)
     ax.set_xlabel(AXIS_TRAINING_SIZE)
     values = table[metric].dropna().to_numpy(dtype=float)
     low, high = float(np.min(values)), float(np.max(values))
