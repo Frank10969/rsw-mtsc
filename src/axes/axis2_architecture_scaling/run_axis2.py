@@ -553,8 +553,9 @@ def launch_cell(
 ) -> CellRecord:
     """Launch one cell and persist its outcome.
 
-    A launch failure is recorded with status ``error``. The parameters are those of
-    ``run_scaling_experiment``.
+    Called for cells that ``finished_record`` marks to run, so a metrics file left by an earlier run is
+    stale and gets deleted before the launch. A launch failure is recorded with status ``error``. The
+    parameters are those of ``run_scaling_experiment``.
     """
     cell = cell_name(model, train_size)
     out_dir = cell_out_dir(root, model, train_size)

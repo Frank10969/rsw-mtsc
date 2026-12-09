@@ -84,7 +84,7 @@ def load_parquet_data(
     logger.info("Loaded %d samples with %d columns from parquet", initial_rows, df.shape[1])
 
     if timeseries_columns:
-        df = drop_incomplete_series(df, timeseries_columns)
+        df = drop_missing_or_nan_series(df, timeseries_columns)
 
     if drop_na:
         rows_before = len(df)
@@ -119,7 +119,7 @@ def is_complete_series(series: Any) -> bool:
     return not np.any(np.isnan(series))
 
 
-def drop_incomplete_series(df: pd.DataFrame, timeseries_columns: list[str]) -> pd.DataFrame:
+def drop_missing_or_nan_series(df: pd.DataFrame, timeseries_columns: list[str]) -> pd.DataFrame:
     """Drop rows whose series in the given columns is missing, empty or has NaN."""
     for column in timeseries_columns:
         if column not in df.columns:

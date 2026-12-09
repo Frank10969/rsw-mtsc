@@ -476,7 +476,7 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
     return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": balanced_accuracy}
 
 
-def draw_level_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict[str, Any]]:
+def seed_dir_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict[str, Any]]:
     """Return one curve record per completed level of a context-scaling draw.
 
     A draw without overview or predictions gives no records, and a level with a missing training base is
@@ -559,7 +559,7 @@ def aggregate_context_scaling(
     records: list[dict[str, Any]] = []
     for seed_dir in sorted(Path(root).glob(f"*/{SEED_DIR_PREFIX}*")):
         if seed_dir.is_dir():
-            records.extend(draw_level_records(seed_dir, classes))
+            records.extend(seed_dir_records(seed_dir, classes))
 
     if main_run_dir is not None:
         records.append(main_run_dhi_record(main_run_dir, classes))
