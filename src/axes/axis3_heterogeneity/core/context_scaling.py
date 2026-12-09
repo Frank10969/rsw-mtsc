@@ -476,6 +476,65 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
     return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": balanced_accuracy}
 
 
+def draw_level_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict[str, Any]]:
+    """Return one curve record per completed level of a context-scaling draw.
+
+    A draw without overview or predictions gives no records, and a level with a missing training base is
+    skipped.
+
+    Parameters
+    ----------
+    seed_dir : Path
+        Folder of one draw.
+    classes : sequence of str or None
+        Active classes scored by ``balanced_accuracy``. None reads the overview or manifests.
+
+    Returns
+    -------
+    list of dict
+        Records with ``level, n_train_rows, seed, balanced_accuracy``.
+    """
+    overview_path = seed_dir / CONTEXT_SCALING_OVERVIEW_FILE
+    if not overview_path.exists():
+        return []
+    overview = read_json(overview_path, default=None)
+    if not isinstance(overview, dict):
+        raise ValueError(f"{overview_path}: unreadable context scaling overview")
+
+    try:
+        frames = load_predictions(seed_dir)
+    except FileNotFoundError:
+        logger.info("%s: no completed training bases, skipping", seed_dir)
+        return []
+
+    expected_bases = list(overview.get("training_bases") or overview.get("class_counts", {}))
+    if classes is None:
+        classes = overview.get("classes") or tree_classes(seed_dir, list(frames))
+    indices = class_indices(tuple(classes))
+
+    records: list[dict[str, Any]] = []
+    for level in LEVEL_ORDER:
+        level_bases = [name for name in expected_bases if parse_training_base_id(name).level == level]
+        if not level_bases:
+            continue
+        missing = [name for name in level_bases if name not in frames]
+        if missing:
+            logger.warning("%s %s: missing bases %s, skipping level", seed_dir, level, missing)
+            continue
+        level_parts = [frames[name] for name in level_bases]
+        pooled = pool_confusions([confusion_from_predictions(part) for part in level_parts])
+        assert_pooled_equals_concatenated(level_parts, pooled, f"{seed_dir.name}/{level}")
+        records.append(
+            {
+                "level": level,
+                "n_train_rows": int(overview["n_train_rows"]),
+                "seed": int(overview["seed"]),
+                "balanced_accuracy": float(metrics_record(pooled, indices)["balanced_accuracy"]),
+            }
+        )
+    return records
+
+
 def aggregate_context_scaling(
     root: Path,
     main_run_dir: Path | None = None,
@@ -499,49 +558,8 @@ def aggregate_context_scaling(
     """
     records: list[dict[str, Any]] = []
     for seed_dir in sorted(Path(root).glob(f"*/{SEED_DIR_PREFIX}*")):
-        if not seed_dir.is_dir():
-            continue
-        overview_path = seed_dir / CONTEXT_SCALING_OVERVIEW_FILE
-        if not overview_path.exists():
-            continue
-        overview = read_json(overview_path, default=None)
-        if not isinstance(overview, dict):
-            raise ValueError(f"{overview_path}: unreadable context scaling overview")
-
-        try:
-            frames = load_predictions(seed_dir)
-        except FileNotFoundError:
-            logger.info("%s: no completed training bases, skipping", seed_dir)
-            continue
-
-        expected_bases = list(overview.get("training_bases") or overview.get("class_counts", {}))
-        active_classes = (
-            tuple(classes)
-            if classes is not None
-            else tuple(overview.get("classes") or tree_classes(seed_dir, list(frames)))
-        )
-        indices = class_indices(active_classes)
-
-        for level in LEVEL_ORDER:
-            level_bases = [name for name in expected_bases if parse_training_base_id(name).level == level]
-            if not level_bases:
-                continue
-            missing = [name for name in level_bases if name not in frames]
-            if missing:
-                logger.warning("%s %s: missing bases %s, skipping level", seed_dir, level, missing)
-                continue
-            level_parts = [frames[name] for name in level_bases]
-            pooled = pool_confusions([confusion_from_predictions(part) for part in level_parts])
-            assert_pooled_equals_concatenated(level_parts, pooled, f"{seed_dir.name}/{level}")
-            balanced_accuracy = float(metrics_record(pooled, indices)["balanced_accuracy"])
-            records.append(
-                {
-                    "level": level,
-                    "n_train_rows": int(overview["n_train_rows"]),
-                    "seed": int(overview["seed"]),
-                    "balanced_accuracy": balanced_accuracy,
-                }
-            )
+        if seed_dir.is_dir():
+            records.extend(draw_level_records(seed_dir, classes))
 
     if main_run_dir is not None:
         records.append(main_run_dhi_record(main_run_dir, classes))
