@@ -221,6 +221,38 @@ def trim_handles() -> list[Line2D | Patch]:
     ]
 
 
+def cell_panel(ax: Axes, panel: pd.DataFrame, ylabel: str) -> bool:
+    """Draw one metric as bars and return whether a baseline line was drawn."""
+    draw_bars(ax, panel)
+    low, high = float(panel[MIN_COLUMN].min()), float(panel[MAX_COLUMN].max())
+    values = [low, high]
+    has_line = False
+    if BASELINE_COLUMN in panel:
+        reference = float(panel[BASELINE_COLUMN].iloc[0])
+        # A far baseline would stretch the axis until the seed ranges merge, so it does not set the limits.
+        if reference_is_far(low, high, reference):
+            edge_mark(ax, reference, above=reference > high)
+        else:
+            ax.axhline(
+                reference,
+                color=style.REFERENCE_COLOR,
+                linestyle=style.REFERENCE_LINESTYLES[POINT_REFERENCE],
+                linewidth=REFERENCE_WIDTH,
+            )
+            values.append(reference)
+            has_line = True
+    bottom, top = style.tight_ylim(values, pad_fraction=CELL_PAD_FRACTION)
+    bottom = max(bottom, 0.0)
+    ax.set_ylim(bottom, top)
+    ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)
+    ax.set_xticks(range(len(NORM_LEVELS)))
+    ax.set_xticklabels([f"{NORM_LABELS[norm]}\n{NORM_CODES[norm]}" for norm in NORM_LEVELS])
+    ax.set_xlim(-X_PAD, len(NORM_LEVELS) - 1 + X_PAD)
+    ax.set_xlabel(AXIS_NORM)
+    ax.grid(axis="x", visible=False)
+    return has_line
+
+
 def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
     """Draw one bar panel per metric over normalization, y axis truncated.
 
@@ -245,32 +277,8 @@ def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
         has_line = False
         for ax, metric, ylabel in zip(panels, METRICS, ylabels, strict=True):
             panel = table[table[METRIC_COLUMN] == metric]
-            draw_bars(ax, panel)
-            low, high = float(panel[MIN_COLUMN].min()), float(panel[MAX_COLUMN].max())
-            values = [low, high]
-            if BASELINE_COLUMN in panel:
-                reference = float(panel[BASELINE_COLUMN].iloc[0])
-                # A far baseline would stretch the axis until the seed ranges merge, so it does not set the limits.
-                if reference_is_far(low, high, reference):
-                    edge_mark(ax, reference, above=reference > high)
-                else:
-                    ax.axhline(
-                        reference,
-                        color=style.REFERENCE_COLOR,
-                        linestyle=style.REFERENCE_LINESTYLES[POINT_REFERENCE],
-                        linewidth=REFERENCE_WIDTH,
-                    )
-                    values.append(reference)
-                    has_line = True
-            bottom, top = style.tight_ylim(values, pad_fraction=CELL_PAD_FRACTION)
-            bottom = max(bottom, 0.0)
-            ax.set_ylim(bottom, top)
-            ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)
-            ax.set_xticks(range(len(NORM_LEVELS)))
-            ax.set_xticklabels([f"{NORM_LABELS[norm]}\n{NORM_CODES[norm]}" for norm in NORM_LEVELS])
-            ax.set_xlim(-X_PAD, len(NORM_LEVELS) - 1 + X_PAD)
-            ax.set_xlabel(AXIS_NORM)
-            ax.grid(axis="x", visible=False)
+            if cell_panel(ax, panel, ylabel):
+                has_line = True
         panel_letters(panels)
         fig.tight_layout()
         handles = trim_handles()
@@ -379,6 +387,30 @@ def shade_pre_post_phases(ax: Axes) -> None:
         )
 
 
+def mean_occlusion_panel(ax: Axes, profiles: pd.DataFrame) -> dict[str, int]:
+    """Draw the pad and MAIN profiles of one class and channel.
+
+    Returns the number of welds per drawn trim level.
+    """
+    counts: dict[str, int] = {}
+    shade_pre_post_phases(ax)
+    for trim in TRIM_LEVELS:
+        sub = profiles[profiles[TRIM_COLUMN] == trim].sort_values(WINDOW_START_COLUMN)
+        if sub.empty:
+            continue
+        counts[trim] = int(sub[N_COLUMN].iloc[0])
+        edges = np.append(sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1]))
+        ax.stairs(
+            sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
+            edges,
+            label=TRIM_LABELS[trim],
+            color=TRIM_COLORS[trim],
+            linestyle=TRIM_LINESTYLES[trim],
+        )
+    ax.axhline(0.0, color=style.REFERENCE_COLOR, linewidth=ZERO_LINE_WIDTH)
+    return counts
+
+
 def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
     """Draw class-mean Occlusion attributions for pad and MAIN N2 models.
 
@@ -409,27 +441,8 @@ def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
             counts: dict[str, int] = {}
             for row_idx, channel in enumerate(CHANNELS):
                 ax = axes[row_idx, col_idx]
-                shade_pre_post_phases(ax)
-                for trim in TRIM_LEVELS:
-                    sub = table[
-                        (table[CLASS_COLUMN] == quality_class)
-                        & (table[CHANNEL_COLUMN] == channel)
-                        & (table[TRIM_COLUMN] == trim)
-                    ].sort_values(WINDOW_START_COLUMN)
-                    if sub.empty:
-                        continue
-                    counts[trim] = int(sub[N_COLUMN].iloc[0])
-                    edges = np.append(
-                        sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1])
-                    )
-                    ax.stairs(
-                        sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
-                        edges,
-                        label=TRIM_LABELS[trim],
-                        color=TRIM_COLORS[trim],
-                        linestyle=TRIM_LINESTYLES[trim],
-                    )
-                ax.axhline(0.0, color=style.REFERENCE_COLOR, linewidth=ZERO_LINE_WIDTH)
+                profiles = table[(table[CLASS_COLUMN] == quality_class) & (table[CHANNEL_COLUMN] == channel)]
+                counts.update(mean_occlusion_panel(ax, profiles))
                 ax.set_xlim(0, timeline_end)
                 if col_idx == 0:
                     ax.set_ylabel(f"Attribution {CHANNEL_SYMBOLS[channel]}")
