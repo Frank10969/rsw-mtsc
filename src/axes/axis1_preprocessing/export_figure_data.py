@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -174,45 +175,37 @@ def attribution_curves_burnt_spot_table(
         Columns ``method, trim, channel, timestep, window_start, window_end,
         mean_signal, attribution, n``.
     """
-    n_timepoints = PHASE_BOUNDARIES["POST"][1]
-    timesteps = np.arange(n_timepoints)
-    rows: list[dict[str, Any]] = []
-    for method in rf.ATTRIBUTION_METHODS:
-        for trim in TRIM_LEVELS:
-            pipeline_id = f"{trim}_global_z"
-            offset = attribution.pipeline_offset(pipeline_id)
-            record = attributions_by_panel[(method, trim)]
-            mask = record["classes"] == burnt_spot_class_idx
-            mean_attr = record["attribution"][mask].mean(axis=0)
-            windows = record["windows"] + offset
-            edges = np.append(windows[:, 0], windows[-1, 1])
-            window_idx = np.searchsorted(edges, timesteps, side="right") - 1
-            inside = (window_idx >= 0) & (window_idx < len(windows))
-            raw_curve = burnt_spot_curves[pipeline_id]
-            n_val = int(burnt_spot_counts[pipeline_id])
-            for ch_idx, channel in enumerate(rf.CHANNELS):
-                for t in timesteps:
-                    if inside[t]:
-                        w_idx = int(window_idx[t])
-                        w_start: float = float(windows[w_idx, 0])
-                        w_end: float = float(windows[w_idx, 1])
-                        attr_val: float = float(mean_attr[ch_idx, w_idx])
-                    else:
-                        w_start, w_end, attr_val = np.nan, np.nan, np.nan
-                    rows.append(
-                        {
-                            rf.METHOD_COLUMN: method,
-                            rf.TRIM_COLUMN: trim,
-                            rf.CHANNEL_COLUMN: channel,
-                            rf.TIMESTEP_COLUMN: int(t),
-                            rf.WINDOW_START_COLUMN: w_start,
-                            rf.WINDOW_END_COLUMN: w_end,
-                            rf.SIGNAL_COLUMN: float(raw_curve[ch_idx, t]),
-                            rf.ATTRIBUTION_COLUMN: attr_val,
-                            rf.N_COLUMN: n_val,
-                        }
-                    )
-    return pd.DataFrame(rows)
+    timesteps = np.arange(PHASE_BOUNDARIES["POST"][1])
+    tables: list[pd.DataFrame] = []
+    for method, trim in itertools.product(rf.ATTRIBUTION_METHODS, TRIM_LEVELS):
+        pipeline_id = f"{trim}_global_z"
+        record = attributions_by_panel[(method, trim)]
+        is_burnt_spot = record["classes"] == burnt_spot_class_idx
+        mean_attribution = record["attribution"][is_burnt_spot].mean(axis=0)
+
+        # Window of every timestep. Timesteps outside all windows get NaN below.
+        windows = record["windows"] + attribution.pipeline_offset(pipeline_id)
+        edges = np.append(windows[:, 0], windows[-1, 1])
+        inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
+        window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
+        attribution_by_timestep = mean_attribution[:, window_idx].astype(float)
+
+        for ch_idx, channel in enumerate(rf.CHANNELS):
+            table = pd.DataFrame(
+                {
+                    rf.METHOD_COLUMN: method,
+                    rf.TRIM_COLUMN: trim,
+                    rf.CHANNEL_COLUMN: channel,
+                    rf.TIMESTEP_COLUMN: timesteps,
+                    rf.WINDOW_START_COLUMN: np.where(inside, windows[window_idx, 0], np.nan),
+                    rf.WINDOW_END_COLUMN: np.where(inside, windows[window_idx, 1], np.nan),
+                    rf.SIGNAL_COLUMN: burnt_spot_curves[pipeline_id][ch_idx].astype(float),
+                    rf.ATTRIBUTION_COLUMN: np.where(inside, attribution_by_timestep[ch_idx], np.nan),
+                    rf.N_COLUMN: int(burnt_spot_counts[pipeline_id]),
+                }
+            )
+            tables.append(table)
+    return pd.concat(tables, ignore_index=True)
 
 
 def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[str]) -> list[Path]:
