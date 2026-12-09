@@ -182,6 +182,76 @@ def write_runtime_overview(root: Path, records: Sequence[TrainingBaseRecord], cu
     write_text_atomic(root / RUNTIME_OVERVIEW_FILE, json.dumps(overview, indent=2))
 
 
+def fit_training_base(
+    root: Path,
+    training_base_id: str,
+    cut: str,
+    seed: int,
+    n_jobs: int,
+    fit_mode: str,
+    feature_space: str,
+    *,
+    predict_train: bool,
+    estimator: str,
+    run_base_fn: Callable[..., tuple[dict[str, Any], pd.DataFrame]],
+) -> TrainingBaseRecord:
+    """Fit and evaluate one training base and persist its record.
+
+    A failure is recorded with status ``error``. ``root`` is the run folder, the other parameters are those of
+    ``run_experiment``.
+    """
+    out_dir = root / training_base_id
+    started = now_iso()
+    t0 = time.perf_counter()
+    try:
+        base = parse_training_base_id(training_base_id)
+        # Without a metrics file a crashed base is never mistaken for a finished one.
+        (out_dir / METRICS_FILE).unlink(missing_ok=True)
+        metrics, _predictions = run_base_fn(
+            base,
+            cut,
+            seed,
+            out_dir,
+            None,
+            n_jobs,
+            fit_mode,
+            feature_space,
+            predict_train=predict_train,
+            estimator=estimator,
+        )
+    except BASE_FAILURE_ERRORS as exc:
+        record = TrainingBaseRecord(
+            training_base_id,
+            "error",
+            type(exc).__name__,
+            started,
+            now_iso(),
+            time.perf_counter() - t0,
+            None,
+            None,
+            None,
+        )
+        persist(root, record)
+        logger.warning("%s: failed (%s: %s)", training_base_id, type(exc).__name__, exc)
+        return record
+
+    # Record timings of the finished base in the run status.
+    record = TrainingBaseRecord(
+        training_base_id,
+        "ok",
+        None,
+        started,
+        now_iso(),
+        time.perf_counter() - t0,
+        metrics.get("feature_seconds"),
+        metrics.get("fit_seconds"),
+        metrics.get("predict_seconds"),
+    )
+    persist(root, record)
+    logger.info("%s: ok (duration=%.1fs)", training_base_id, record.duration_s)
+    return record
+
+
 def run_experiment(
     training_bases: Sequence[str] = DEFAULT_TRAINING_BASES,
     cut: str = GLOBAL_CUT,
@@ -245,47 +315,18 @@ def run_experiment(
             continue
 
         # Fit and evaluate the base. A failure is recorded and the run continues with the next base.
-        started = now_iso()
-        t0 = time.perf_counter()
-        try:
-            base = parse_training_base_id(text)
-            # Without a metrics file a crashed base is never mistaken for a finished one.
-            (out_dir / METRICS_FILE).unlink(missing_ok=True)
-            metrics, _predictions = run_base_fn(
-                base,
-                cut,
-                seed,
-                out_dir,
-                None,
-                n_jobs,
-                fit_mode,
-                feature_space,
-                predict_train=predict_train,
-                estimator=estimator,
-            )
-        except BASE_FAILURE_ERRORS as exc:
-            record = TrainingBaseRecord(
-                text, "error", type(exc).__name__, started, now_iso(), time.perf_counter() - t0, None, None, None
-            )
-            persist(root, record)
-            logger.warning("%s: failed (%s: %s)", text, type(exc).__name__, exc)
-            records.append(record)
-            continue
-
-        # Record timings of the finished base in the run status.
-        record = TrainingBaseRecord(
+        record = fit_training_base(
+            root,
             text,
-            "ok",
-            None,
-            started,
-            now_iso(),
-            time.perf_counter() - t0,
-            metrics.get("feature_seconds"),
-            metrics.get("fit_seconds"),
-            metrics.get("predict_seconds"),
+            cut,
+            seed,
+            n_jobs,
+            fit_mode,
+            feature_space,
+            predict_train=predict_train,
+            estimator=estimator,
+            run_base_fn=run_base_fn,
         )
-        persist(root, record)
-        logger.info("%s: ok (duration=%.1fs)", text, record.duration_s)
         records.append(record)
 
     # Runtime table over all bases of this run.
