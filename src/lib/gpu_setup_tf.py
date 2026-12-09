@@ -96,6 +96,34 @@ def patch_aeon_fit_retry(classifier_cls: Any) -> None:
     classifier_cls.rsw_patched = True
 
 
+def enable_cast_fallback_on_blackwell(gpus: list[Any]) -> None:
+    """Patch ``tf.cast`` if one of the GPUs is a Blackwell card."""
+    import tensorflow as tf
+
+    for gpu in gpus:
+        details = tf.config.experimental.get_device_details(gpu)
+        cc = details.get("compute_capability", (0, 0))
+        # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
+        if cc[0] >= 12:
+            patch_cast_for_blackwell()
+            logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
+            return
+
+
+def set_mixed_precision(config: dict[str, Any]) -> None:
+    """Set the Keras mixed-precision policy if the config asks for one."""
+    policy_name = config.get("MIXED_PRECISION_POLICY")
+    if config.get("MIXED_PRECISION", False) and not policy_name:
+        policy_name = "mixed_float16"
+    if not policy_name:
+        return
+
+    from tensorflow.keras import mixed_precision
+
+    mixed_precision.set_global_policy(policy_name)
+    logger.info("Mixed-precision policy set: %s", policy_name)
+
+
 def configure_gpu(config: dict[str, Any]) -> None:
     """Configure TensorFlow devices, mixed precision and XLA.
 
@@ -129,41 +157,25 @@ def configure_gpu(config: dict[str, Any]) -> None:
         return
 
     gpus = tf.config.list_physical_devices("GPU")
-
-    if gpus:
-        try:
-            for gpu in gpus:
-                if config.get("GPU_MEMORY_GROWTH", True):
-                    tf.config.experimental.set_memory_growth(gpu, True)
-                    logger.debug("GPU memory growth enabled for: %s", gpu.name)
-
-            for gpu in gpus:
-                details = tf.config.experimental.get_device_details(gpu)
-                cc = details.get("compute_capability", (0, 0))
-                # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
-                if cc[0] >= 12:
-                    patch_cast_for_blackwell()
-                    logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
-                    break
-
-            policy_name = config.get("MIXED_PRECISION_POLICY")
-            if config.get("MIXED_PRECISION", False) and not policy_name:
-                policy_name = "mixed_float16"
-            if policy_name:
-                from tensorflow.keras import mixed_precision
-
-                mixed_precision.set_global_policy(policy_name)
-                logger.info("Mixed-precision policy set: %s", policy_name)
-
-            if config.get("USE_XLA", False):
-                tf.config.optimizer.set_jit(True)
-                logger.info("XLA JIT compilation enabled.")
-
-            logger.debug("GPU configured: %d device(s) available", len(gpus))
-            for gpu in gpus:
-                logger.debug("  - %s", gpu.name)
-
-        except RuntimeError as e:
-            logger.warning("GPU configuration failed; memory growth may be off: %s", e)
-    else:
+    if not gpus:
         logger.debug("No GPU found. Using CPU.")
+        return
+
+    try:
+        if config.get("GPU_MEMORY_GROWTH", True):
+            for gpu in gpus:
+                tf.config.experimental.set_memory_growth(gpu, True)
+                logger.debug("GPU memory growth enabled for: %s", gpu.name)
+
+        enable_cast_fallback_on_blackwell(gpus)
+        set_mixed_precision(config)
+
+        if config.get("USE_XLA", False):
+            tf.config.optimizer.set_jit(True)
+            logger.info("XLA JIT compilation enabled.")
+
+        logger.debug("GPU configured: %d device(s) available", len(gpus))
+        for gpu in gpus:
+            logger.debug("  - %s", gpu.name)
+    except RuntimeError as e:
+        logger.warning("GPU configuration failed; memory growth may be off: %s", e)
