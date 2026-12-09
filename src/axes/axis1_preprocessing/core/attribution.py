@@ -14,7 +14,7 @@ from axes.axis1_preprocessing.core.normalization import DEFAULT_CHANNELS, comput
 from axes.axis1_preprocessing.core.seed_runs import (
     EstimatorFactory,
     default_estimator,
-    open_inputs,
+    load_inputs,
     predict_chunked,
     prepare_pipeline,
 )
@@ -200,7 +200,7 @@ def run_xai_analysis(
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    with open_inputs(run_dir, "axis1_xai_") as (inputs, spill_dir):
+    with load_inputs(run_dir, "axis1_xai_") as (inputs, spill_dir):
         class_names = [str(name) for name in inputs["classes_raw"]]
         attributions: dict[str, dict[str, dict[str, Any]]] = {}
         burnt_spot_curves: dict[str, NDArray[np.float64]] = {}

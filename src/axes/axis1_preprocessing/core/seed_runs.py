@@ -65,48 +65,12 @@ def spill(array: np.ndarray, spill_dir: Path, name: str) -> np.ndarray:
     return np.load(path, mmap_mode="r")
 
 
-def load_inputs(run_dir: Path, spill_dir: Path) -> dict[str, Any]:
-    """Load the train subsample of a run and the frozen test split.
-
-    Parameters
-    ----------
-    run_dir : Path
-        Run directory holding the train subsample.
-    spill_dir : Path
-        Directory for the test tensor memmap.
-
-    Returns
-    -------
-    inputs : dict
-        Keys ``"X_train"``, ``"y_train"``, ``"point_train"``, ``"X_test"`` (read-only memmap), ``"y_test"``,
-        ``"point_test"``, ``"classes_raw"`` (class names in label-code order) and ``"n_classes"``.
-    """
-    split_dir = frozen_split_dir()
-    with np.load(run_dir / SUBSAMPLE_FILE) as archive:
-        X_train, y_train, point_train = archive["X"], archive["y"], archive["point"].astype(str)
-    with np.load(split_dir / SPLIT_TEST_FILE) as archive:
-        X_test = spill(archive["X"], spill_dir, "X_test.npy")
-        y_test, point_test = archive["y"], archive["point"].astype(str)
-    gc.collect()
-    malloc_trim()
-    classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
-    return {
-        "X_train": X_train,
-        "y_train": y_train,
-        "point_train": point_train,
-        "X_test": X_test,
-        "y_test": y_test,
-        "point_test": point_test,
-        "classes_raw": np.array(classes_raw),
-        "n_classes": len(classes_raw),
-    }
-
-
 @contextmanager
-def open_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, Any], Path]]:
-    """Yield the inputs of a run and a temporary directory for spilled arrays.
+def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, Any], Path]]:
+    """Load the train subsample of a run and the frozen test split for the length of a ``with`` block.
 
-    On exit the test memmap is closed before the directory is removed.
+    The test tensor is spilled to a memmap in a temporary directory. On exit the memmap is closed before the
+    directory is removed.
 
     Parameters
     ----------
@@ -118,13 +82,32 @@ def open_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, An
     Yields
     ------
     inputs : dict
-        Result of ``load_inputs``.
+        Keys ``"X_train"``, ``"y_train"``, ``"point_train"``, ``"X_test"`` (read-only memmap), ``"y_test"``,
+        ``"point_test"``, ``"classes_raw"`` (class names in label-code order) and ``"n_classes"``.
     spill_dir : Path
-        Temporary directory.
+        Temporary directory holding the test tensor memmap.
     """
     with tempfile.TemporaryDirectory(prefix=spill_prefix, dir=spill_root()) as spill_name:
         spill_dir = Path(spill_name)
-        inputs = load_inputs(run_dir, spill_dir)
+        split_dir = frozen_split_dir()
+        with np.load(run_dir / SUBSAMPLE_FILE) as archive:
+            X_train, y_train, point_train = archive["X"], archive["y"], archive["point"].astype(str)
+        with np.load(split_dir / SPLIT_TEST_FILE) as archive:
+            X_test = spill(archive["X"], spill_dir, "X_test.npy")
+            y_test, point_test = archive["y"], archive["point"].astype(str)
+        gc.collect()
+        malloc_trim()
+        classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
+        inputs = {
+            "X_train": X_train,
+            "y_train": y_train,
+            "point_train": point_train,
+            "X_test": X_test,
+            "y_test": y_test,
+            "point_test": point_test,
+            "classes_raw": np.array(classes_raw),
+            "n_classes": len(classes_raw),
+        }
         try:
             yield inputs, spill_dir
         finally:

@@ -24,7 +24,7 @@ from axes.axis1_preprocessing.core.seed_runs import (
     default_estimator,
     environment,
     extend_record,
-    open_inputs,
+    load_inputs,
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
@@ -364,7 +364,7 @@ def run(
     manifest.save()
     try:
         ensure_subsample(run_dir, train_size)
-        with open_inputs(run_dir, "axis1_run_") as (inputs, spill_dir):
+        with load_inputs(run_dir, "axis1_run_") as (inputs, spill_dir):
             for pipeline_id in run_pipelines:
                 if pipeline_done(run_dir / pipeline_id):
                     logger.info("Pipeline %s already done, skipping", pipeline_id)
