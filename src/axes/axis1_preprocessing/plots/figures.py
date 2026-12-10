@@ -23,11 +23,6 @@ def class_palette(class_names: list[str]) -> dict[str, tuple | str]:
     return {name: cmap(i % cmap.N) for i, name in enumerate(class_names)}
 
 
-def plot_pipeline_confusion(y_test: np.ndarray, y_pred: np.ndarray, class_names: list[str], save_path: Path) -> None:
-    """Plot the confusion matrix, titled with the pipeline folder name."""
-    plot_confusion_matrix(y_test, y_pred, class_names, title_suffix=save_path.parent.name, save_path=str(save_path))
-
-
 def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None:
     """Plot test F1, test MCC and F1 generalization gap per pipeline.
 
@@ -58,12 +53,12 @@ def plot_overview(results: list[dict], train_size: int, save_path: Path) -> None
         for position, value in zip(x, values):
             ax.text(position, value, f"{value:.3f}", ha="center", va="bottom", fontsize=8)
     fig.suptitle(f"Preprocessing pipelines x MiniROCKET (train n={train_size})", fontweight="bold")
-    finish_plot(fig, str(save_path))
+    finish_plot(fig, save_path)
 
 
 def save_upset(save_path: Path) -> None:
     """Save the current figure and close all figures."""
-    plt.savefig(str(save_path), dpi=DEFAULT_DPI, bbox_inches="tight")
+    plt.savefig(save_path, dpi=DEFAULT_DPI, bbox_inches="tight")
     plt.close("all")
 
 
@@ -71,6 +66,31 @@ def case_membership(predictions: dict[str, np.ndarray], y_test: np.ndarray) -> p
     """Return a weld x pipeline frame that is True where the pipeline errs."""
     y_test = np.asarray(y_test)
     return pd.DataFrame({pipeline_id: np.asarray(pred) != y_test for pipeline_id, pred in predictions.items()})
+
+
+def draw_upset(
+    membership: pd.DataFrame,
+    true_class: list[str],
+    class_names: list[str],
+    bar_title: str,
+    title: str,
+    save_path: Path,
+) -> None:
+    """Draw an UpSet of pipeline errors with bars stacked by true class."""
+    from upsetplot import UpSet
+
+    pipeline_columns = list(membership.columns)
+    frame = membership.copy()
+    frame["true_class"] = true_class
+    upset = UpSet(
+        frame.set_index(pipeline_columns),
+        sort_by="cardinality",
+        show_counts=True,
+    )
+    upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title=bar_title)
+    upset.plot()
+    plt.suptitle(title, y=1.05, fontsize=11)
+    save_upset(save_path)
 
 
 def plot_case_upset(
@@ -91,29 +111,14 @@ def plot_case_upset(
     save_path : Path
         Target image file.
     """
-    from upsetplot import UpSet
-
     membership = case_membership(predictions, y_test)
     membership = membership[membership.any(axis=1)]
     if membership.empty:
         logger.info("No misclassified cases; skipping case UpSet.")
         return
-    pipeline_columns = list(membership.columns)
-    frame = membership.copy()
-    frame["true_class"] = [class_names[int(class_code)] for class_code in np.asarray(y_test)[membership.index]]
-    upset = UpSet(
-        frame.set_index(pipeline_columns),
-        sort_by="cardinality",
-        show_counts=True,
-    )
-    upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class")
-    upset.plot()
-    plt.suptitle(
-        f"Misclassified cases per pipeline combination ({len(membership)} of {len(y_test)})",
-        y=1.05,
-        fontsize=11,
-    )
-    save_upset(save_path)
+    true_class = [class_names[int(class_code)] for class_code in np.asarray(y_test)[membership.index]]
+    title = f"Misclassified cases per pipeline combination ({len(membership)} of {len(y_test)})"
+    draw_upset(membership, true_class, class_names, "True class", title, save_path)
 
 
 def plot_point_upset(
@@ -141,15 +146,13 @@ def plot_point_upset(
     save_path : Path
         Target image file.
     """
-    from upsetplot import UpSet
-
     y_test = np.asarray(y_test)
     points = np.asarray(points_test).astype(str)
-    point_to_index: dict[str, list[int]] = {}
+    point_to_index: dict[str, list[int]] = {}  # test weld indices per welding point
     for i, p in enumerate(points):
         point_to_index.setdefault(p, []).append(i)
 
-    rows = {}
+    rows = {}  # point is wrong if any of its welds is wrong
     for pipeline_id, pred in predictions.items():
         wrong = np.asarray(pred) != y_test
         rows[pipeline_id] = {p: bool(wrong[index].any()) for p, index in point_to_index.items()}
@@ -159,28 +162,17 @@ def plot_point_upset(
         logger.info("No misclassified points; skipping point UpSet.")
         return
 
-    pipeline_columns = list(membership.columns)
+    # most frequent true class per point, ties keep weld order
     dominant = {p: Counter(y_test[index]).most_common(1)[0][0] for p, index in point_to_index.items()}
-    frame = membership.copy()
-    frame["true_class"] = [class_names[int(dominant[p])] for p in membership.index]
-    upset = UpSet(
-        frame.set_index(pipeline_columns),
-        sort_by="cardinality",
-        show_counts=True,
-    )
-    upset.add_stacked_bars(by="true_class", colors=class_palette(class_names), title="True class (point mode)")
-    upset.plot()
-    plt.suptitle(
-        f"Welding points with misclassifications per pipeline combination ({len(membership)} points)",
-        y=1.05,
-        fontsize=11,
-    )
-    save_upset(save_path)
+    true_class = [class_names[int(dominant[p])] for p in membership.index]
+    title = f"Welding points with misclassifications per pipeline combination ({len(membership)} points)"
+    draw_upset(membership, true_class, class_names, "True class (point mode)", title, save_path)
 
 
 def plot_pipeline(y_test: np.ndarray, y_pred: np.ndarray, class_names: list[str], pipeline_dir: Path) -> None:
     """Write the confusion matrix figure of one pipeline into its folder."""
-    plot_pipeline_confusion(y_test, y_pred, class_names, pipeline_dir / "confusion_matrix.png")
+    save_path = pipeline_dir / "confusion_matrix.png"
+    plot_confusion_matrix(y_test, y_pred, class_names, title_suffix=pipeline_dir.name, save_path=save_path)
 
 
 def plot_cross_pipeline(

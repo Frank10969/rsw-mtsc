@@ -21,9 +21,9 @@ def save_figure(fig: Figure, save_path: str | Path) -> None:
         fig.savefig(path.with_suffix(VECTOR_SUFFIX), dpi=DEFAULT_DPI, bbox_inches="tight")
 
 
-def finish_plot(fig: Figure, save_path: str | None = None) -> None:
+def finish_plot(fig: Figure, save_path: str | Path | None = None) -> None:
     """Tighten the layout, then save and close ``fig``, or show it without a path."""
-    plt.tight_layout()
+    fig.tight_layout()
     if save_path:
         save_figure(fig, save_path)
         plt.close(fig)
