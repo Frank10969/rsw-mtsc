@@ -11,6 +11,10 @@ logger = get_logger(__name__)
 
 AEON_FIT_RETRY_DELAY_S = 0.5
 
+AEON_PATCH_TARGET_VERSION = "1.3.0"  # aeon of the TensorFlow container, differs from the venv pin
+
+# set at import of this module, only effective before the first tensorflow import
+# level 2 hides INFO and WARNING messages
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 
@@ -35,6 +39,9 @@ def patch_cast_for_blackwell() -> None:
     """Make ``tf.cast`` retry on the CPU when the GPU kernel fails."""
     import tensorflow as tf
 
+    # configure_gpu runs once per seed, so a wrapped tf.cast must not be wrapped again
+    if getattr(tf.cast, "rsw_cpu_fallback", False):
+        return
     original_cast = tf.cast
 
     def safe_cast(x: Any, dtype: Any, name: str | None = None) -> Any:
@@ -44,6 +51,7 @@ def patch_cast_for_blackwell() -> None:
             with tf.device("/CPU:0"):
                 return original_cast(x, dtype, name=name)
 
+    safe_cast.rsw_cpu_fallback = True  # type: ignore[attr-defined]
     tf.cast = safe_cast
 
 
@@ -51,11 +59,15 @@ def patch_tfkeras_randint() -> None:
     """Cast ``random.Random.randint`` bounds to int for callers passing floats."""
     import random
 
+    # configure_gpu runs once per seed, so a wrapped randint must not be wrapped again
+    if getattr(random.Random.randint, "rsw_int_bounds", False):
+        return
     orig_randint = random.Random.randint
 
     def int_randint(self: random.Random, a: Any, b: Any) -> int:
         return orig_randint(self, int(a), int(b))
 
+    int_randint.rsw_int_bounds = True  # type: ignore[attr-defined]
     random.Random.randint = int_randint  # type: ignore[method-assign]
 
 

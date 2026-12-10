@@ -7,7 +7,7 @@ import os
 from typing import Any
 
 from lib.constants import EARLY_STOPPING_MIN_DELTA, EARLY_STOPPING_PATIENCE
-from lib.gpu_setup_tf import configure_gpu, patch_aeon_fit_retry, patch_aeon_seed_cast
+from lib.gpu_setup_tf import AEON_PATCH_TARGET_VERSION, configure_gpu, patch_aeon_fit_retry, patch_aeon_seed_cast
 from lib.logging_setup import get_logger
 from models.fcnn.config import CONFIG, FCNNConfig
 
@@ -20,12 +20,14 @@ def apply_aeon_patches() -> None:
     Raises
     ------
     AssertionError
-        If the installed aeon version is not 1.3.0, which the patches target.
+        If the installed aeon version is not ``AEON_PATCH_TARGET_VERSION``, which the patches target.
     """
     import aeon
     from aeon.classification.deep_learning import MLPClassifier
 
-    assert aeon.__version__ == "1.3.0", f"aeon 1.3.0 required, got {aeon.__version__}"
+    assert aeon.__version__ == AEON_PATCH_TARGET_VERSION, (
+        f"aeon {AEON_PATCH_TARGET_VERSION} required, got {aeon.__version__}"
+    )
 
     patch_aeon_seed_cast()
     patch_aeon_fit_retry(MLPClassifier)
