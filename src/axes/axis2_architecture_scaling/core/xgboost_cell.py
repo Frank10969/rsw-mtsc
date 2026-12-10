@@ -74,7 +74,8 @@ class XGBoostCellEstimator(TabPFNCellEstimator):
 def xgboost_builder(balanced: bool) -> Callable[..., Any]:
     """Return a ``MODEL_BUILDERS`` factory for one XGBoost line."""
 
-    # train_size is unused, every MODEL_BUILDERS factory takes it
+    # train_size is unused
+    # every MODEL_BUILDERS factory takes it
     def build(seed: int, train_size: int, context: CellContext) -> XGBoostCellEstimator:
         return XGBoostCellEstimator(XGBoostCellClassifier(seed, balanced), context)
 

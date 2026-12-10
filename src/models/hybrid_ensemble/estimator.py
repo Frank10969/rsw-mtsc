@@ -58,7 +58,8 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
     def fit_model(self, X: pd.DataFrame | NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:
         """Fit each base learner and resolve the tie-break position."""
         y = np.asarray(y)
-        # new list, the estimators are the same objects and get fitted in place
+        # only the list is new
+        # the estimators are the same objects and get fitted in place
         base_learners = list(self.base_learners)
 
         for _, estimator in base_learners:

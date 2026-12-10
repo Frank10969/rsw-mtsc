@@ -125,7 +125,9 @@ def enable_cast_fallback_on_blackwell(gpus: list[Any]) -> None:
         if cc[0] >= 12:
             patch_cast_for_blackwell()
             logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
-            return  # the patch is global, one card is enough
+            # the patch is global
+            # one card is enough
+            return
 
 
 def set_mixed_precision(config: dict[str, Any]) -> None:

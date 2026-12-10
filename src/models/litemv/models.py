@@ -72,7 +72,8 @@ def configure_litemv_gpu(config: LITEMVConfig) -> None:
         ``RuntimeWarning`` and is switched off. A "mixed_bfloat16" policy stays.
     """
     policy = config.MIXED_PRECISION_POLICY
-    # mixed_bfloat16 passes unchanged, only float16 is switched off
+    # mixed_bfloat16 passes unchanged
+    # only float16 is switched off
     if config.MIXED_PRECISION or policy == "mixed_float16":
         warnings.warn(
             "mixed_float16 is not supported by LITEMV; use mixed_bfloat16",

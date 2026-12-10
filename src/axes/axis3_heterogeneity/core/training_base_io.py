@@ -239,7 +239,8 @@ def confusion_metrics(
         and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
     """
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
-    # per-class values cover all four classes, aggregates only the classes of the run
+    # per-class values cover all four classes
+    # aggregates cover only the classes of the run
     all_classes = scores_from_counts(matrix)
     kept_classes = scores_from_counts(restrict_to_classes(matrix, class_indices(classes)))
     return {

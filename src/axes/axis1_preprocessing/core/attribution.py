@@ -204,7 +204,8 @@ def run_xai_analysis(
         attributions: dict[str, dict[str, dict[str, Any]]] = {}
         burnt_spot_curves: dict[str, NDArray[np.float64]] = {}
         burnt_spot_counts: dict[str, int] = {}
-        # one pipeline at a time, attribute_pipeline closes its test memmap before the next
+        # one pipeline at a time
+        # attribute_pipeline closes its test memmap before the next
         for pipeline_id in ATTRIBUTION_PIPELINES:
             records, burnt_spot_mean, burnt_spot_n = attribute_pipeline(
                 pipeline_id,

@@ -273,7 +273,9 @@ def log_size_axis(ax: Axes, sizes: Sequence[int], labels: Sequence[str], right_f
     """
     ax.set_xscale("log", base=10)
     ax.set_xticks(sizes, labels)
-    ax.xaxis.set_minor_locator(NullLocator())  # log scale brings minor ticks, only the sizes get ticks
+    # log scale brings minor ticks
+    # only the sizes get ticks
+    ax.xaxis.set_minor_locator(NullLocator())
     ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * right_factor)
 
 

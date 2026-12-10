@@ -63,7 +63,9 @@ GAP_BAR_WIDTH = 0.34
 GAP_TRAIN_HATCH = "///"
 GAP_TRAIN_FACE_ALPHA = 0.3
 GAP_TRAIN_EDGE_WIDTH = 0.7
-GAP_LABEL_OFFSET_PT = 13  # the value label sits 3 pt above the bar, the gap label above it
+# the value label sits 3 pt above the bar
+# the gap label sits above it
+GAP_LABEL_OFFSET_PT = 13
 GAP_LABEL_HEADROOM = 0.24
 GAP_LEGEND_ANCHOR = (style.CENTER, -0.07)
 
