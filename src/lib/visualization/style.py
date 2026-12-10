@@ -186,7 +186,7 @@ def text_color(rgba: tuple[float, float, float, float]) -> str:
             return channel / SRGB_SLOPE
         return float(((channel + SRGB_OFFSET) / (1.0 + SRGB_OFFSET)) ** SRGB_GAMMA)
 
-    luminance = sum(weight * linear(channel) for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3], strict=False))
+    luminance = sum(weight * linear(channel) for weight, channel in zip(LUMINANCE_WEIGHTS, rgba[:3], strict=True))
     return "white" if luminance < LUMINANCE_FLIP else "black"
 
 

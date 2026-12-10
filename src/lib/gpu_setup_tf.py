@@ -56,7 +56,12 @@ def patch_cast_for_blackwell() -> None:
 
 
 def patch_tfkeras_randint() -> None:
-    """Cast ``random.Random.randint`` bounds to int for callers passing floats."""
+    """Replace ``random.Random.randint`` process-wide to cast bounds to int.
+
+    Replaces the standard-library method for the whole process so callers
+    passing float bounds succeed. ``configure_gpu`` calls it even without a
+    GPU.
+    """
     import random
 
     # configure_gpu runs once per seed, so a wrapped randint must not be wrapped again
