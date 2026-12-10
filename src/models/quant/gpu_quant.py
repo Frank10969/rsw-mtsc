@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from aeon.classification.interval_based import QUANTClassifier
@@ -27,7 +27,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         """Transform X in row batches on the device to shape (n_rows, n_features)."""
         import torch
 
-        device = cast("torch_types.device", pick_torch_device())
+        device = pick_torch_device()
         num_rows = X.shape[0]
         blocks: list[NDArray[Any]] = []
         for start in range(0, num_rows, GPU_TRANSFORM_BATCH_ROWS):

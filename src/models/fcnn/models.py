@@ -8,10 +8,7 @@ from typing import Any
 
 from lib.constants import EARLY_STOPPING_MIN_DELTA, EARLY_STOPPING_PATIENCE
 from lib.gpu_setup_tf import AEON_PATCH_TARGET_VERSION, configure_gpu, patch_aeon_fit_retry, patch_aeon_seed_cast
-from lib.logging_setup import get_logger
 from models.fcnn.config import CONFIG, FCNNConfig
-
-logger = get_logger(__name__)
 
 
 def apply_aeon_patches() -> None:
