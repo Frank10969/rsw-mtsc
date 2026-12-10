@@ -142,7 +142,13 @@ def axis_formatter(decimals: int) -> FuncFormatter:
     return FuncFormatter(lambda value, _pos: format_number(value, decimals).replace("-", MINUS))
 
 
-def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: int = VALUE_LABEL_DECIMALS) -> None:
+def label_bars(
+    ax: Axes,
+    positions: list[float],
+    values: list[float],
+    decimals: int = VALUE_LABEL_DECIMALS,
+    color: str | None = None,
+) -> None:
     """Write each value above its bar.
 
     Parameters
@@ -155,6 +161,8 @@ def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: 
         Bar heights, one per position.
     decimals : int, default=VALUE_LABEL_DECIMALS
         Decimals of the label.
+    color : str, default=None
+        Text color. None keeps the text color of the active style.
     """
     for position, value in zip(positions, values, strict=True):
         ax.annotate(
@@ -165,6 +173,7 @@ def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: 
             ha="center",
             va="bottom",
             fontsize=LABEL_PT,
+            color=color,
         )
 
 

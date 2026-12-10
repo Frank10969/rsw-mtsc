@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -23,6 +23,7 @@ from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
     SUBSET_METADATA_ONLY,
     SUBSETS_STEM,
 )
+from lib.constants import MAJORITY_ESTIMATOR, POINT_ESTIMATOR
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
@@ -130,6 +131,10 @@ TEST_EDGE_WIDTH = 0.7
 CORRECTED_MARKER_SIZE = 2.5
 CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
+# Line style, marker and fill of the train and test series, widths and sizes stay with panel and legend
+TRAIN_STYLE: dict[str, Any] = {"linestyle": ":", "marker": "x"}
+TEST_RAW_STYLE: dict[str, Any] = {"linestyle": "-", "marker": "o", "markerfacecolor": "white"}
+TEST_EFFECTIVE_STYLE: dict[str, Any] = {"linestyle": "--", "marker": "s"}
 PROBE_OFFSET_PT = (-6, 2)
 TRAIN_TEST_XLABEL = "Training welds"
 
@@ -216,7 +221,7 @@ def draw_references(ax: Axes, table: pd.DataFrame, metric: str) -> list[float]:
             "linestyle": style.REFERENCE_LINESTYLES[key],
             "linewidth": layout.REFERENCE_WIDTH,
         }
-        if key == "baseline_majority":
+        if key == MAJORITY_ESTIMATOR:
             ax.axhline(values[-1], **line)
         else:
             ax.plot(sizes, values, marker=REFERENCE_MARKER, markersize=REFERENCE_MARKER_SIZE, **line)
@@ -258,6 +263,18 @@ def draw_end_labels(ax: Axes, ends: dict[str, tuple[int, float, bool]]) -> None:
         )
 
 
+def log_size_axis(ax: Axes, sizes: Sequence[int], labels: Sequence[str], right_factor: float) -> None:
+    """Put the training sizes on a log x axis with one tick label per size.
+
+    ``right_factor`` scales the largest size to the right limit, so a panel can leave room for end labels.
+    """
+    ax.set_xscale("log", base=10)
+    ax.set_xticks(sizes, labels)
+    # log scale brings minor ticks, only the sizes get ticks
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * right_factor)
+
+
 def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
     """Draw ``metric`` per architecture over training size with end labels.
 
@@ -286,12 +303,8 @@ def scaling_panel(ax: Axes, table: pd.DataFrame, metric: str) -> None:
             )
             ends[model] = (size, value, bool(rows[PROBE_COLUMN].iloc[0]))
     highest = max([highest, *draw_references(ax, table, metric)])
-    ax.set_xscale("log", base=10)
-    ax.set_xticks(list(SIZES))
-    ax.set_xticklabels([style.format_int(size) for size in SIZES])
-    ax.minorticks_off()
+    log_size_axis(ax, SIZES, [style.format_int(size) for size in SIZES], LABEL_COLUMN_ROOM)
     ax.set_xlabel(AXIS_TRAINING_SIZE)
-    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LABEL_COLUMN_ROOM)
     ax.set_ylim(lowest - CURVE_Y_PAD, min(highest * Y_HEADROOM, 1.0) + CURVE_Y_PAD)
     draw_end_labels(ax, ends)
 
@@ -331,9 +344,14 @@ def training_size_handles(table: pd.DataFrame) -> list[Line2D]:
         )
         for model in ARCHITECTURES
     ]
-    references = [layout.reference_handle(key, label=REFERENCE_NAMES[key]) for key in REFERENCES]
-    references[-1].set_marker(REFERENCE_MARKER)
-    references[-1].set_markersize(REFERENCE_MARKER_SIZE)
+    references = []
+    for key in REFERENCES:
+        handle = layout.reference_handle(key, label=REFERENCE_NAMES[key])
+        # marks on the per-point baseline only
+        if key == POINT_ESTIMATOR:
+            handle.set_marker(REFERENCE_MARKER)
+            handle.set_markersize(REFERENCE_MARKER_SIZE)
+        references.append(handle)
     notes = [layout.note_handle(note) for note in training_size_notes(table)]
     return [*architectures, *references, *notes]
 
@@ -439,30 +457,26 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
     ax.plot(
         SIZES,
         rows[TRAIN_COLUMN],
+        **TRAIN_STYLE,
         color=GREY,
-        linestyle=":",
         linewidth=LINE_WIDTH,
-        marker="x",
         markersize=TRAIN_MARKER_SIZE,
     )
     ax.plot(
         SIZES,
         rows[TEST_RAW_COLUMN],
+        **TEST_RAW_STYLE,
         color=style.ARCHITECTURE_COLORS[model],
-        linestyle="-",
         linewidth=LINE_WIDTH,
-        marker="o",
         markersize=TEST_MARKER_SIZE,
-        markerfacecolor="white",
         markeredgewidth=TEST_EDGE_WIDTH,
     )
     ax.plot(
         SIZES,
         rows[TEST_EFFECTIVE_COLUMN],
+        **TEST_EFFECTIVE_STYLE,
         color=style.ARCHITECTURE_COLORS[model],
-        linestyle="--",
         linewidth=LINE_WIDTH,
-        marker="s",
         markersize=CORRECTED_MARKER_SIZE,
         markeredgewidth=CORRECTED_EDGE_WIDTH,
     )
@@ -487,10 +501,7 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
                 fontsize=COMPARE_TEXT_PT + 1,
                 color=DARK,
             )
-    ax.set_xscale("log")
-    ax.set_xticks(SIZES, SIZE_LABELS)
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_xlim(SIZES[0] / LOG_X_MARGIN, LARGEST * LOG_X_MARGIN)
+    log_size_axis(ax, SIZES, SIZE_LABELS, LOG_X_MARGIN)
     ax.set_ylim(-EDGE_PAD, 1 + EDGE_PAD)
     ax.set_yticks(Y_TICKS)
     ax.yaxis.set_major_formatter(style.axis_formatter(1))
@@ -529,23 +540,13 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
                 if c == 0:
                     ax.set_ylabel(TRAIN_TEST_LABELS[metric])
         handles = [
-            Line2D([], [], color=GREY, linestyle=":", marker="x", markersize=TRAIN_MARKER_SIZE, label="Train"),
+            Line2D([], [], **TRAIN_STYLE, color=GREY, markersize=TRAIN_MARKER_SIZE, label="Train"),
+            Line2D([], [], **TEST_RAW_STYLE, color=DARK, markersize=TEST_MARKER_SIZE, label="Test uncorrected"),
             Line2D(
                 [],
                 [],
+                **TEST_EFFECTIVE_STYLE,
                 color=DARK,
-                linestyle="-",
-                marker="o",
-                markerfacecolor="white",
-                markersize=TEST_MARKER_SIZE,
-                label="Test uncorrected",
-            ),
-            Line2D(
-                [],
-                [],
-                color=DARK,
-                linestyle="--",
-                marker="s",
                 markersize=CORRECTED_LEGEND_MARKER_SIZE,
                 label="Test corrected",
             ),
@@ -573,11 +574,7 @@ def prior_correction_panel(ax: Axes, table: pd.DataFrame, metric: str, sizes: li
             linewidth=CURVE_WIDTH,
             label=label,
         )
-    ax.set_xscale("log", base=10)
-    ax.set_xticks(sizes)
-    ax.set_xticklabels([style.format_int(size) for size in sizes])
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * LOG_X_MARGIN)
+    log_size_axis(ax, sizes, [style.format_int(size) for size in sizes], LOG_X_MARGIN)
     ax.set_xlabel(AXIS_TRAINING_SIZE)
     values = table[metric].dropna().to_numpy(dtype=float)
     low, high = float(np.min(values)), float(np.max(values))
@@ -649,17 +646,7 @@ def draw_tabpfn_feature_subsets(table: pd.DataFrame) -> Figure:
             values = [float(indexed.loc[(size, subset)]) for size in sizes]
             positions = (centers + offset).tolist()
             ax.bar(positions, values, width=width, color=color, label=label, zorder=SUBSET_BAR_ZORDER)
-            for position, value in zip(positions, values, strict=True):
-                ax.annotate(
-                    style.format_number(value, SUBSET_VALUE_DECIMALS),
-                    (position, value),
-                    xytext=(0, style.VALUE_LABEL_OFFSET_PT),
-                    textcoords="offset points",
-                    ha="center",
-                    va="bottom",
-                    fontsize=style.LABEL_PT,
-                    color=color,
-                )
+            style.label_bars(ax, positions, values, SUBSET_VALUE_DECIMALS, color=color)
         ax.axhline(
             CHANCE_BALANCED_ACCURACY,
             color=style.REFERENCE_COLOR,
