@@ -182,7 +182,7 @@ def plot_cross_pipeline(
     results: list[dict],
     train_size: int,
     class_names: list[str],
-    size_dir: Path,
+    run_dir: Path,
 ) -> None:
     """Write the case UpSet, point UpSet and overview figures of a run.
 
@@ -200,9 +200,9 @@ def plot_cross_pipeline(
         Train subsample size.
     class_names : list of str
         Class names in label-code order.
-    size_dir : Path
+    run_dir : Path
         Output directory.
     """
-    plot_case_upset(predictions, y_test, class_names, size_dir / "upset_cases.png")
-    plot_point_upset(predictions, y_test, point_test, class_names, size_dir / "upset_points.png")
-    plot_overview(results, train_size, size_dir / "comparison_f1_mcc_generalization_gap.png")
+    plot_case_upset(predictions, y_test, class_names, run_dir / "upset_cases.png")
+    plot_point_upset(predictions, y_test, point_test, class_names, run_dir / "upset_points.png")
+    plot_overview(results, train_size, run_dir / "comparison_f1_mcc_generalization_gap.png")

@@ -17,7 +17,6 @@ from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score,
 
 from axes.axis1_preprocessing.core.pipelines import (
     DEFAULT_MODEL,
-    PIPELINE_IDS,
     compute_factorial_effects,
     make_estimator,
     transform_train_test,
@@ -35,6 +34,7 @@ logger = get_logger(__name__)
 
 METRICS_FILE = "metrics.json"
 SUMMARY_FILE = "summary.json"
+FACTORIAL_EFFECTS_FILE = "factorial_effects.json"
 PREDICTIONS_FILE = "seed_predictions.npz"
 
 PRIMARY_METRICS = ("f1_macro", "balanced_accuracy", "mcc")
@@ -313,8 +313,9 @@ class Manifest:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        data = read_json(path, default={"runs": [], "pipelines": {}})
-        self.data: dict[str, Any] = data if data is not None else {"runs": [], "pipelines": {}}
+        data = read_json(path)
+        # a missing, unreadable or null file starts a new manifest
+        self.data: dict[str, Any] = {"runs": [], "pipelines": {}} if data is None else data
 
     def save(self) -> None:
         """Write the manifest atomically."""
@@ -377,9 +378,16 @@ def pipeline_done(pipeline_dir: Path) -> bool:
     return all(key in entry for entry in per_seed for key in required)
 
 
-def write_factorial_effects(run_dir: Path) -> None:
-    """Write one factorial-effects file per primary metric."""
-    records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
+def write_factorial_effects(run_dir: Path, records: list[dict[str, Any]]) -> None:
+    """Write one factorial-effects file per primary metric.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory.
+    records : list of dict
+        One metric record per pipeline, in ``PIPELINE_IDS`` order.
+    """
     for metric, filename in EFFECT_FILES.items():
         write_json_atomic(run_dir / filename, compute_factorial_effects(records, metric=metric))
     logger.info("Wrote factorial effects for %s", list(EFFECT_FILES))

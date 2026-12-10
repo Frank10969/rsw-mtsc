@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import time
 import zipfile
 from pathlib import Path
@@ -12,13 +11,19 @@ from typing import Any
 import matplotlib
 import numpy as np
 
-from axes.axis1_preprocessing.core import run_outputs
-from axes.axis1_preprocessing.core.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
+from axes.axis1_preprocessing.core.pipelines import (
+    DEFAULT_MODEL,
+    MINIROCKET_SEEDS,
+    PIPELINE_IDS,
+    compute_factorial_effects,
+)
 from axes.axis1_preprocessing.core.point_reference import write_point_reference
 from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle
 from axes.axis1_preprocessing.core.seed_runs import (
+    FACTORIAL_EFFECTS_FILE,
     METRICS_FILE,
     PREDICTIONS_FILE,
+    SUMMARY_FILE,
     EstimatorFactory,
     Manifest,
     RunInputs,
@@ -38,7 +43,7 @@ from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pip
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import read_json, serialize, write_json_atomic
+from lib.io import read_json, save_metrics_json, write_json_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (
@@ -222,14 +227,25 @@ def run_pipeline(
     class_names = [str(raw_class) for raw_class in inputs.classes_raw]
     plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
-    stored = json.loads(json.dumps(serialize(record)))
-    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(stored, seed_scores))
+    # write_json_atomic serializes the numpy values of the record
+    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(record, seed_scores))
     entry.update(status="done", runtime_s=time.perf_counter() - pipeline_start)
     manifest.save()
 
 
 def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
-    """Write the cross-pipeline figures and the run-level result files."""
+    """Write the cross-pipeline figures and the run-level result files.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory holding the results of every pipeline.
+    inputs : RunInputs
+        Inputs yielded by ``load_inputs``.
+    train_size : int
+        Requested train subsample size.
+    """
+    # records are read once and shared by figures, summary and factorial effects
     records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
@@ -237,8 +253,19 @@ def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
             predictions[pipeline_id] = archive["pred_test"][0]
     class_names = [str(raw_class) for raw_class in inputs.classes_raw]
     plot_cross_pipeline(predictions, inputs.y_test, inputs.point_test, records, train_size, class_names, run_dir)
-    run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
-    write_factorial_effects(run_dir)
+    summary = {
+        "dataset": POOLED_DATASET,
+        "model": DEFAULT_MODEL,
+        "train_size": train_size,
+        "n_train": records[0]["n_train"],  # identical for every pipeline
+        "n_test": records[0]["n_test"],
+        "n_classes": len(class_names),
+        "class_names": class_names,
+        "results": records,
+    }
+    save_metrics_json(summary, run_dir, SUMMARY_FILE)
+    save_metrics_json(compute_factorial_effects(records), run_dir, FACTORIAL_EFFECTS_FILE)
+    write_factorial_effects(run_dir, records)
     write_point_reference(run_dir)
 
 
@@ -302,12 +329,13 @@ def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
         If an earlier run used another train size, or a pipeline has metrics that are incomplete, lack a
         manifest or come from other seeds.
     """
-    manifest_path = run_dir / MANIFEST_FILE
-    manifest_data = read_json(manifest_path, default={}) if manifest_path.exists() else {}
+    # a missing or unreadable manifest counts as no earlier run
+    manifest_data = read_json(run_dir / MANIFEST_FILE, default={})
     earlier = manifest_data.get("runs", []) if isinstance(manifest_data, dict) else []
     if any(entry["train_size"] != train_size for entry in earlier):
         raise FileExistsError(f"{run_dir} belongs to a run with another train size")
     taken = [pipeline_id for pipeline_id in PIPELINE_IDS if (run_dir / pipeline_id / METRICS_FILE).exists()]
+    # metrics without a manifest entry come from an unknown run
     blocked = [
         pipeline_id for pipeline_id in taken if not earlier or not pipeline_resumable(run_dir / pipeline_id, seeds)
     ]
@@ -388,10 +416,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--train-size", type=int, required=True, help="Train subsample size, e.g. 10000.")
     args = parser.parse_args(argv)
     run_dir = Path(args.run_dir).expanduser().resolve()
+    # abort before mkdir, log file and split build write anything
     check_run_dir(run_dir, args.train_size, list(MINIROCKET_SEEDS))
     run_dir.mkdir(parents=True, exist_ok=True)
     configure_root(log_file=run_dir / LOG_FILE)
     logger.info("Axis 1 run in %s (train n=%d)", run_dir, args.train_size)
+    # skips loading the whole bundle when the split already exists
     if not (frozen_split_dir() / SPLIT_META_FILE).exists():
         get_or_create_split_bundle(pooled_datasets()[POOLED_DATASET], frozen_split_dir(), RANDOM_STATE)
     run(run_dir, args.train_size, estimator_factory=default_estimator)
