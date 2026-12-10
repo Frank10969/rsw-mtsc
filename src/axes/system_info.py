@@ -47,12 +47,12 @@ def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
 
 def git_revision() -> dict[str, Any]:
     """Return HEAD commit and clean flag of the work tree, or None if git fails."""
-    repo_dir = Path(__file__).resolve().parent
+    module_dir = Path(__file__).resolve().parent
 
     def git(*args: str) -> str:
         return subprocess.run(
             ["git", *args],
-            cwd=repo_dir,
+            cwd=module_dir,
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT_S,

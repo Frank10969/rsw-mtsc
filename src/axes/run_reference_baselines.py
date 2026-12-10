@@ -11,6 +11,7 @@ from sklearn.metrics import confusion_matrix
 
 from lib import paths
 from lib.evaluation.metrics import metric_record
+from lib.io import write_text_atomic
 from lib.logging_setup import get_logger
 from lib.splits.split_bundle import (
     POOLED_DATASET,
@@ -71,7 +72,7 @@ def main() -> None:
         ("point_majority.json", point_majority),
     ]:
         payload = {"dataset": POOLED_DATASET, **payload}
-        (out_dir / filename).write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_text_atomic(out_dir / filename, json.dumps(payload, indent=2, ensure_ascii=False))
 
     summary = pd.DataFrame([{"reference": ref["reference"], **ref["metrics"]} for ref in (majority, point_majority)])
     summary.to_csv(out_dir / "baselines_summary.csv", index=False)
