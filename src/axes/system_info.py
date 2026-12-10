@@ -48,39 +48,31 @@ def package_versions(packages: Iterable[str]) -> dict[str, str | None]:
 def git_revision() -> dict[str, Any]:
     """Return HEAD commit and clean flag of the work tree, or None if git fails."""
     repo_dir = Path(__file__).resolve().parent
-    try:
-        sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=repo_dir,
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S,
-            check=True,
-        ).stdout.strip()
-        porcelain = subprocess.run(
-            ["git", "status", "--porcelain"],
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
             cwd=repo_dir,
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT_S,
             check=True,
         ).stdout
-    except (OSError, subprocess.SubprocessError):
+
+    try:
+        sha = git("rev-parse", "HEAD").strip()
+        porcelain = git("status", "--porcelain")
+    except (OSError, subprocess.SubprocessError):  # missing git, non-zero exit and timeout alike
         return {"git_commit": None, "git_clean": None}
     return {"git_commit": sha, "git_clean": not porcelain.strip()}
-
-
-def loky_executor() -> Any:
-    """Return the reusable loky executor of joblib."""
-    from joblib.externals.loky import get_reusable_executor
-
-    return get_reusable_executor()
 
 
 def reap_parallel_workers() -> None:
     """Shut down the loky workers and only log a failure."""
     try:
-        loky_executor().shutdown(wait=True, kill_workers=True)
+        from joblib.externals.loky import get_reusable_executor  # inside the try so an import error is only logged
+
+        get_reusable_executor().shutdown(wait=True, kill_workers=True)
     except Exception as exc:
         logger.debug("Could not reap parallel workers before the memory reading: %s", exc)
 
@@ -138,22 +130,30 @@ def torch_cuda_peak(counter: str) -> float | None:
     return value / BYTES_PER_MB if value else None
 
 
+def tensorflow_gpu_peak() -> float | None:
+    """Return the TensorFlow peak memory of ``GPU:0`` in MB.
+
+    None if TensorFlow is not imported, the query fails or the peak is zero.
+    """
+    tensorflow = sys.modules.get("tensorflow")
+    if tensorflow is None:
+        return None
+    try:
+        peak = tensorflow.config.experimental.get_memory_info("GPU:0")["peak"] / BYTES_PER_MB
+    except Exception:  # any query failure means no reading
+        return None
+    return peak or None
+
+
 def peak_vram_mb() -> float | None:
     """Return the peak GPU memory in MB from torch, else TensorFlow, else None.
 
     Only frameworks that are already imported are read. TensorFlow reports device ``GPU:0``.
     """
     allocated = torch_cuda_peak("max_memory_allocated")
-    if allocated is not None:
+    if allocated is not None:  # a zero torch peak is None here and falls through to TensorFlow
         return allocated
-    tensorflow = sys.modules.get("tensorflow")
-    if tensorflow is not None:
-        try:
-            peak = tensorflow.config.experimental.get_memory_info("GPU:0")["peak"] / BYTES_PER_MB
-        except Exception:
-            return None
-        return peak or None
-    return None
+    return tensorflow_gpu_peak()
 
 
 def peak_vram_reserved_mb() -> float | None:
