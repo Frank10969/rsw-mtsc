@@ -98,8 +98,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
         from sklearn.preprocessing import StandardScaler
 
         self.categorical_ = self.has_categoricals(X)
-        # XGBoost expects labels 0 .. n_classes - 1.
-        y_idx = np.searchsorted(self.classes_, y)
+        y_idx = np.searchsorted(self.classes_, y)  # XGBoost expects labels 0 .. n_classes - 1
         params = resolve_xgb_params(self.xgb_params, self.n_classes_, self.random_state)
 
         if self.categorical_:

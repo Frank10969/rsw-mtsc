@@ -60,8 +60,7 @@ def load_hpo_data(
     _, y_train, _, train_indices = load_axis2_subsample(train_size, axis2_dir)
     _, y_val, _, val_indices = load_axis2_val(axis2_dir)
     train_meta = load_train_meta_rows(split_dir, train_indices)
-    # Validation indices also point into the training metadata.
-    val_meta = load_train_meta_rows(split_dir, val_indices)
+    val_meta = load_train_meta_rows(split_dir, val_indices)  # validation indices also point into the training metadata
     return train_meta, y_train, val_meta, y_val
 
 

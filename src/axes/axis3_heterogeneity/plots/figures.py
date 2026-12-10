@@ -38,7 +38,8 @@ BAR_EDGE_WIDTH = 0.5
 
 METRIC_FIGURE_HEIGHT_IN = 2.6
 METRIC_BAR_WIDTH = 0.62
-# Baseline as a margin note in the top right corner, the arrow points to where it lies outside the y range.
+# baseline as a margin note in the top right corner
+# the arrow points to where it lies outside the y range
 FLOOR_MARK_X = 0.98
 FLOOR_MARK_INSET = 0.02
 FLOOR_MARK_PT = style.BASE_FONT_PT - 2
@@ -46,7 +47,8 @@ FLOOR_MARK_HEADROOM = 0.45
 ARROW_UP = "\N{UPWARDS ARROW}"
 ARROW_DOWN = "\N{DOWNWARDS ARROW}"
 
-# Square cells; the figure height follows from title, panel and rotated class names under a tight crop.
+# square cells
+# the figure height follows from title, panel and rotated class names under a tight crop
 CONFUSION_FIGSIZE = (7.2, 3.3)
 CONFUSION_WIDTH_RATIOS = [1, 1, 1, 0.05]
 CONFUSION_GRID = {"left": 0.13, "right": 0.93, "top": 0.86, "bottom": 0.30, "wspace": 0.1}
@@ -55,14 +57,13 @@ CONFUSION_TICK_PT = 6.0
 CONFUSION_AXIS_PT = CONFUSION_TICK_PT + 0.5
 CONFUSION_TITLE_PT = 7.5
 
-# The train bar keeps the level color, pale and hatched, so both sides stay apart in grayscale.
+# the train bar keeps the level color, pale and hatched, so both sides stay apart in grayscale
 GAP_FIGURE_HEIGHT_IN = 3.1
 GAP_BAR_WIDTH = 0.34
 GAP_TRAIN_HATCH = "///"
 GAP_TRAIN_FACE_ALPHA = 0.3
 GAP_TRAIN_EDGE_WIDTH = 0.7
-# The value label sits 3 pt above the bar, the gap label above it.
-GAP_LABEL_OFFSET_PT = 13
+GAP_LABEL_OFFSET_PT = 13  # the value label sits 3 pt above the bar, the gap label above it
 GAP_LABEL_HEADROOM = 0.24
 GAP_LEGEND_ANCHOR = (style.CENTER, -0.07)
 
@@ -71,7 +72,8 @@ MATERIAL_XLIM_LEFT = -0.35
 MATERIAL_SEPARATOR_X = 0.5
 MATERIAL_XLIM_RIGHT_PAD = 0.5
 SEPARATOR_WIDTH = 0.8
-# Two labels at one x closer than this collide; the lower one moves below its point.
+# two labels at one x closer than this collide
+# the lower one moves below its point
 LABEL_COLLISION_THRESHOLD = 0.004
 LABEL_OFFSET_ABOVE = 6
 LABEL_OFFSET_BELOW = -6
@@ -208,7 +210,8 @@ def figure_confusion_matrices(data: pd.DataFrame) -> Figure:
             ax.set_ylabel(AXIS_TRUE if column == 0 else "", fontsize=CONFUSION_AXIS_PT)
             if column > 0:
                 ax.set_yticklabels([])
-        # square=True shrinks the panels inside their grid cells; the colorbar takes the height of the last panel.
+        # square=True shrinks the panels inside their grid cells
+        # the colorbar takes the height of the last panel
         ax.apply_aspect()
         panel_box, bar_box = ax.get_position(), cbar_ax.get_position()
         cbar_ax.set_position((bar_box.x0, panel_box.y0, bar_box.width, panel_box.height))
@@ -259,8 +262,7 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
             )
             style.label_bars(ax, test_positions, test_values)
             style.label_bars(ax, train_positions, train_values)
-            # gap label sits above the taller bar of each pair
-            tops = np.maximum(test_values, train_values)
+            tops = np.maximum(test_values, train_values)  # gap label sits above the taller bar of each pair
             for position, gap, top in zip(positions, rows["gap"], tops, strict=True):
                 ax.annotate(
                     style.format_signed(gap),
@@ -273,8 +275,7 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
                     fontweight="bold",
                 )
             low, high = style.tight_ylim(test_values + train_values)
-            # headroom keeps the gap labels inside the axes
-            ax.set_ylim(low, high + (high - low) * GAP_LABEL_HEADROOM)
+            ax.set_ylim(low, high + (high - low) * GAP_LABEL_HEADROOM)  # headroom keeps the gap labels inside the axes
             ax.set_xticks(positions)
             ax.set_xticklabels(LEVEL_ORDER)
             ax.set_title(style.METRIC_LABELS[metric])
@@ -441,7 +442,8 @@ def figure_context_scaling(data: pd.DataFrame) -> Figure:
             curve = data[data["level"] == level].sort_values("n_train_rows")
             color = style.LEVEL_COLORS[level]
             ax.fill_between(curve["n_train_rows"], curve["low"], curve["high"], color=color, alpha=SPREAD_ALPHA)
-            # One polyline through neighboring sizes; a curve with a skipped size would need segments.
+            # one polyline through neighboring sizes
+            # a curve with a skipped size would need segments
             ax.plot(curve["n_train_rows"], curve["mean"], color=color)
             ax.plot(
                 curve["n_train_rows"],

@@ -74,7 +74,7 @@ class ChannelViewEstimator:
 
     def as_tensor(self, X: pd.DataFrame) -> NDArray[Any]:
         """Return the channel tensor of X, reusing a cached tensor if allowed."""
-        # The cache holds unnormalized tensors, so it only serves norm_type=None.
+        # the cache holds unnormalized tensors, so it only serves norm_type=None
         if self.known_tensors is not None and self.norm_type is None:
             known = self.known_tensors.get(X)
             if known is not None:

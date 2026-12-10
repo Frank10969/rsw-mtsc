@@ -70,11 +70,12 @@ RECALL_REFERENCE_NAMES = {
     "baseline_point": "Per-weld-point\nmajority classifier",
 }
 
-# Training-size figure: wide panels, end values in one column right of the largest size.
+# training-size figure with wide panels
+# end values in one column right of the largest size
 WIDE_WIDTH_IN = 11.4
 WIDE_HEIGHT_IN = 3.9
 WIDE_LEGEND_COLUMNS = 4
-# Arial has no subscript digits for the log axis label, DejaVu Sans fills in.
+# Arial has no subscript digits for the log axis label, DejaVu Sans fills in
 SUBSCRIPT_FONTS = ["Arial", "DejaVu Sans"]
 AXIS_TRAINING_SIZE = "Training welds (log\N{SUBSCRIPT ONE}\N{SUBSCRIPT ZERO} axis)"
 CURVE_WIDTH = 1.2
@@ -83,18 +84,16 @@ Y_HEADROOM = 1.15
 LOG_X_MARGIN = 2
 LABEL_COLUMN_FACTOR = 2.2
 LABEL_COLUMN_ROOM = 9
-# Smallest vertical gap between two end labels, as a fraction of the y range.
-LABEL_MIN_GAP = 0.06
+LABEL_MIN_GAP = 0.06  # smallest vertical gap between two end labels, as a fraction of the y range
 LEADER_WIDTH = 0.6
 LEADER_SHRINK_PT = 2.5
 LEADER_STYLE = ":"
-# Leaders lie below curves and marks (zorder 2), so none hides a mark of another architecture.
-LEADER_ZORDER = 1.5
+LEADER_ZORDER = 1.5  # leaders lie below curves and marks (zorder 2), so none hides a mark of another architecture
 REFERENCE_MARKER = "o"
 REFERENCE_MARKER_SIZE = 3
 VALUE_DECIMALS = 4
 
-# Class recall figure.
+# class recall figure
 CELL_DECIMALS = 2
 HEATMAP_LABEL_ROOM_IN = 0.6
 SUPERSCRIPT_DIGITS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
@@ -102,12 +101,13 @@ RECALL_XLABEL = "Quality class"
 RECALL_COLORBAR = "Recall corrected"
 RECALL_RAW_NOTE = "(value in brackets): recall uncorrected"
 
-# Train and test figure: metrics by row, architectures by column.
+# train and test figure
+# metrics by row, architectures by column
 TRAIN_TEST_HEIGHT_IN = 3.9
 TRAIN_TEST_DPI = 240
 TEXT_PT = 6
 COMPARE_TEXT_PT = 6.5
-# An explicit family, because a generic one resolves against the rcParams active at save time.
+# an explicit family, because a generic one resolves against the rcParams active at save time
 TRAIN_TEST_RC = {
     "font.family": ["DejaVu Sans"],
     "font.size": COMPARE_TEXT_PT,
@@ -131,7 +131,7 @@ TEST_EDGE_WIDTH = 0.7
 CORRECTED_MARKER_SIZE = 2.5
 CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
-# Line style, marker and fill of the train and test series, widths and sizes stay with panel and legend
+# line style, marker and fill of the train and test series, widths and sizes stay with panel and legend
 TRAIN_STYLE: dict[str, Any] = {"linestyle": ":", "marker": "x"}
 TEST_RAW_STYLE: dict[str, Any] = {"linestyle": "-", "marker": "o", "markerfacecolor": "white"}
 TEST_EFFECTIVE_STYLE: dict[str, Any] = {"linestyle": "--", "marker": "s"}
@@ -271,8 +271,7 @@ def log_size_axis(ax: Axes, sizes: Sequence[int], labels: Sequence[str], right_f
     """
     ax.set_xscale("log", base=10)
     ax.set_xticks(sizes, labels)
-    # log scale brings minor ticks, only the sizes get ticks
-    ax.xaxis.set_minor_locator(NullLocator())
+    ax.xaxis.set_minor_locator(NullLocator())  # log scale brings minor ticks, only the sizes get ticks
     ax.set_xlim(sizes[0] / LOG_X_MARGIN, sizes[-1] * right_factor)
 
 
@@ -387,8 +386,7 @@ def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
 def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
     """Draw the recall heatmap of one training size and return the image."""
     models = [*ARCHITECTURES, *REFERENCES]
-    # NaN marks cells without a result
-    values = np.full((len(models), len(CLASSES)), np.nan)
+    values = np.full((len(models), len(CLASSES)), np.nan)  # NaN marks cells without a result
     texts = [["" for _ in CLASSES] for _ in models]
     raw_texts = [["" for _ in CLASSES] for _ in models]
     missing: dict[int, str] = {}
@@ -528,7 +526,7 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
     Figure
         Metrics by row, architectures by column, with a legend above.
     """
-    # Drawn in the matplotlib default style, not the seaborn style of lib.visualization.common.
+    # drawn in the matplotlib default style, not the seaborn style of lib.visualization.common
     with plt.style.context("default"), style.context(), plt.rc_context(TRAIN_TEST_RC):
         fig, axes = plt.subplots(
             len(METRICS),
@@ -560,8 +558,7 @@ def draw_generalization_train_test(table: pd.DataFrame) -> Figure:
         ]
         fig.supxlabel(TRAIN_TEST_XLABEL, fontsize=COMPARE_TEXT_PT)
         fig.legend(handles=handles, loc="outside upper center", ncol=len(handles), fontsize=COMPARE_TEXT_PT)
-        # Draw inside the style block, so ticks and layout keep this style when the figure is saved.
-        fig.canvas.draw()
+        fig.canvas.draw()  # draw inside the style block, so ticks and layout keep this style when the figure is saved
     return fig
 
 

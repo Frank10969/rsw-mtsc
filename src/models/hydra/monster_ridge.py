@@ -291,7 +291,7 @@ class MonsterRidgeClassifier:
         n_features = int(self.transform.num_features)
         self.x_scaler_ = StreamingScaler()
         self.y_scaler_ = StreamingScaler(with_std=False)
-        # With n < p the n x n Gram matrix is cheaper than the p x p one.
+        # with n < p the n x n Gram matrix is cheaper than the p x p one
         self.branch_ = "dense" if n_rows < n_features else "streaming"
         weights = self.row_weights(y_index, n_classes)
 
@@ -331,7 +331,8 @@ class MonsterRidgeClassifier:
         self.y_scaler_.fit(y_all, weight_tensor)
         self.B0 = self.y_scaler_.mean_
         y_all = self.y_scaler_.scale(y_all)
-        # Weighted least squares: scale rows of X and Y by the square root of the weight.
+        # weighted least squares
+        # scale rows of X and Y by the square root of the weight
         if weight_tensor is not None:
             root_w = weight_tensor.sqrt()[:, None]
             x_all = x_all * root_w
@@ -347,7 +348,7 @@ class MonsterRidgeClassifier:
         best_alpha_hat = None
         best_error = np.inf
         best_lambda = np.nan
-        # Leave-one-out residuals from the hat-matrix diagonal, no refit per row.
+        # leave-one-out residuals from the hat-matrix diagonal, no refit per row
         for lambda_ in monster_lambdas() * np.sqrt(n_rows):
             alpha_hat = (1 / (singvals_sq[:, None] + lambda_)) * rty
             residual = y_all - (r_mat @ alpha_hat)
@@ -380,7 +381,7 @@ class MonsterRidgeClassifier:
         val_idx = np.sort(val_idx)
         n_train = len(train_idx)
 
-        # Hold-out rows stay out of the accumulated moments and the scaler statistics.
+        # hold-out rows stay out of the accumulated moments and the scaler statistics
         xtx = torch.zeros((n_features, n_features), device=device)
         xty = torch.zeros((n_features, n_classes), device=device)
         y_train_index = y_index[train_idx]
@@ -402,7 +403,7 @@ class MonsterRidgeClassifier:
             cursor = stop
             del block, weighted_block_t, y_block
 
-        # Center and standardize the raw moments with the streamed scaler statistics.
+        # center and standardize the raw moments with the streamed scaler statistics
         mean_x = self.x_scaler_.mean_
         std_x = self.x_scaler_.std_ + self.x_scaler_.eps
         self.B0 = self.y_scaler_.mean_

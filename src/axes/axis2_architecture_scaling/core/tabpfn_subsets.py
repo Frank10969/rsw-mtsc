@@ -246,7 +246,7 @@ def load_saved_train_features(
         X_train = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
         y_train = np.asarray(data["y"])
     meta_train = load_train_meta_rows(split_dir, load_local_indices(data_dir, train_size))
-    # Only metadata columns are categorical, so the levels need no catch22 features.
+    # only metadata columns are categorical, so the levels need no catch22 features
     levels = category_levels(combine_features(np.zeros((len(meta_train), 0)), [], meta_train))
     return X_train, y_train, levels
 

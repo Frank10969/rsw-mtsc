@@ -105,8 +105,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
     import tensorflow as tf
     from aeon.classification.deep_learning import LITETimeClassifier
 
-    # patches before the first classifier is built
-    apply_aeon_patches()
+    apply_aeon_patches()  # patches before the first classifier is built
 
     model_path = config.MODEL_PATH
     os.makedirs(model_path, exist_ok=True)

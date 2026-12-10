@@ -533,7 +533,7 @@ def extend_outputs(
             append_probas(out_dir, raw_arrays, {**extra_arrays, **arrays})
             logger.info("Posthoc CCV+p2p stage %s@%d ok (%.2fs)", model, context.train_size, fields["posthoc_time_s"])
         except Exception as exc:
-            # Drop partial post-hoc fields so only the error remains.
+            # drop partial post-hoc fields so only the error remains
             for key in [k for k in record if k.startswith("posthoc_") and k != "posthoc_error"]:
                 del record[key]
             record["posthoc_error"] = f"{type(exc).__name__}: {exc}"[:POSTHOC_ERROR_MAXLEN]

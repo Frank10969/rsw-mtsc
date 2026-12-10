@@ -651,8 +651,7 @@ def run_class_comparison_table(
         y_true = paired[TRUE_COLUMN].to_numpy()
         y_pred_a, y_pred_b = paired[PREDICTED_A].to_numpy(), paired[PREDICTED_B].to_numpy()
         for class_index, class_name in enumerate(FOUR_CLASSES):
-            # Bootstrap only the rows of this class, so resamples keep its support fixed.
-            rows = y_true == class_index
+            rows = y_true == class_index  # bootstrap only the rows of this class, so resamples keep its support fixed
             if not rows.any():
                 logger.info("%s/%s: no test rows, skip", level, class_name)
                 continue
@@ -832,21 +831,21 @@ def run_evaluation(
     indices = class_indices(classes)
     if len(classes) != len(FOUR_CLASSES):
         logger.info("tree classes: %s", ", ".join(classes))
-    # Pool confusion matrices per level and material group
+    # pool confusion matrices per level and material group
     materials = material_by_sample(frames)
     groups = partition_frames(frames, materials)
     pooled = pooled_confusions(groups)
-    # Pair test predictions of the same samples across levels
+    # pair test predictions of the same samples across levels
     frames_by_level = level_frames(frames)
     paired = paired_predictions(frames_by_level)
     logger.info("paired test rows over %d levels: %d", len(frames_by_level), len(paired))
 
-    # Train predictions feed only the generalization gap columns.
+    # train predictions feed only the generalization gap columns
     frames_train = load_predictions_train(run_dir, frames)
     assert_bottom_up_train_ids(frames_train)
     pooled_train = complete_pooled_train(frames_train, groups)
 
-    # Build and write the evaluation tables
+    # build and write the evaluation tables
     confusions = model_confusions(frames)
     tables = {
         MODEL_TABLE: model_table(frames, confusions, frames_train, indices),

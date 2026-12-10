@@ -66,7 +66,7 @@ NORM_CODES = {"none": "N1", "global_z": "N2", "instance_z": "N3", "point_z": "N4
 TRIM_LABELS = {"pad": "pad (all phases)", "main": "MAIN window"}
 TRIM_SHORT_LABELS = {"pad": "pad", "main": "MAIN"}
 TRIM_LINESTYLES: dict[str, str] = {"pad": "-", "main": "--"}
-# pad is filled blue, MAIN is hollow and hatched orange.
+# pad is filled blue, MAIN is hollow and hatched orange
 TRIM_COLORS = {"pad": style.OKABE_ITO_BLUE, "main": style.OKABE_ITO_ORANGE}
 MAIN_HATCH = "////"
 
@@ -117,7 +117,8 @@ BAR_WIDTH = 0.36
 BAR_EDGE_WIDTH = 0.8
 SPAN_COLOR = style.OKABE_ITO_BLACK
 SPAN_WIDTH = 1.0
-# Caps of the seed range like boxplot whiskers; the legend shows them upright with two points.
+# caps of the seed range like boxplot whiskers
+# the legend shows them upright with two points
 SPAN_CAP_MARKER = "_"
 SPAN_CAP_PT = 5.0
 SPAN_LEGEND_MARKER = "|"
@@ -126,7 +127,7 @@ X_PAD = 0.6
 CELL_PAD_FRACTION = 0.15
 CELL_FIGURE_HEIGHT_IN = 2.4
 VALUE_DECIMALS = style.VALUE_LABEL_DECIMALS
-# A baseline further than this many seed ranges from the cells is shown as an edge mark, not a line.
+# a baseline further than this many seed ranges from the cells is shown as an edge mark, not a line
 REFERENCE_FAR_SPANS = 1.0
 EDGE_MARK_X = 0.98
 EDGE_MARK_INSET = 0.02
@@ -140,13 +141,11 @@ GRID_HEIGHT_IN = 4.3
 GRID_SPACING = {"left": 0.14, "right": 0.98, "bottom": 0.27, "top": 0.94, "wspace": 0.08, "hspace": 0.08}
 GRID_COLORBAR_FRACTION = 0.03
 COLORBAR_PAD = 0.04
-# Shared x label below the rotated class names, in figure coordinates.
-GRID_XLABEL_Y = 0.08
+GRID_XLABEL_Y = 0.08  # shared x label below the rotated class names, in figure coordinates
 GRID_HEADER_Y = 1.04
 GRID_TICK_ROTATION = 60
 SHARE_DECIMALS = 1
-# Rounding before floor and ceil removes float residue such as 30.000000000000004.
-SPAN_GUARD_DECIMALS = 6
+SPAN_GUARD_DECIMALS = 6  # rounding before floor and ceil removes float residue
 PERCENT = 100
 EN_DASH = "\N{EN DASH}"
 
@@ -229,7 +228,7 @@ def cell_panel(ax: Axes, panel: pd.DataFrame, ylabel: str) -> bool:
     has_line = False
     if BASELINE_COLUMN in panel:
         reference = float(panel[BASELINE_COLUMN].iloc[0])
-        # A far baseline would stretch the axis until the seed ranges merge, so it does not set the limits.
+        # a far baseline would stretch the axis until the seed ranges merge, so it does not set the limits
         if reference_is_far(low, high, reference):
             edge_mark(ax, reference, above=reference > high)
         else:
@@ -362,7 +361,7 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
                 if left:
                     ax.set_ylabel(f"{TRIM_LABELS[trim]}\n{AXIS_TRUE}")
                 if row == 0:
-                    # Two lines: on one line the English header is wider than the panel.
+                    # two lines because on one line the English header is wider than the panel
                     ax.text(
                         style.CENTER,
                         GRID_HEADER_Y,

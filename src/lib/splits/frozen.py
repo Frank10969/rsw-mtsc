@@ -61,8 +61,7 @@ def make_frozen_split_point_aware(
     """
     y = np.asarray(y)
     point = np.asarray(point)
-    # one stratum per weld point and class
-    composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])
+    composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])  # one stratum per weld point and class
 
     # train_test_split needs two samples per stratum
     # singletons stay in train

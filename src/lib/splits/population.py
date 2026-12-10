@@ -101,7 +101,7 @@ def build_population() -> pd.DataFrame:
     for factory, group_map, excluded in FACTORIES:
         logger.info("Loading factory %s", factory)
         df = load_factory_metadata(str(paths.factory_file(factory)))
-        # Ids from raw row positions before any filter, as in the streaming pool build.
+        # ids from raw row positions before any filter, as in the streaming pool build
         df[SAMPLE_ID_COLUMN] = assign_sample_ids(df, factory, 0)
         df[FACTORY_COLUMN] = factory
         df, _ = apply_parquet_filters(df)

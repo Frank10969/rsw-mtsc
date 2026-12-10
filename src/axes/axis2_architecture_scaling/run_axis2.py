@@ -255,7 +255,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
     error_type : str or None
         Failure detail. None for a clean run.
     """
-    # Metrics are written before the post-hoc stage, so a late timeout keeps them.
+    # metrics are written before the post-hoc stage, so a late timeout keeps them
     if result.timed_out:
         if (out_dir / METRICS_FILE).exists():
             return "ok", "posthoc_timeout"
@@ -576,10 +576,9 @@ def launch_cell(
         cmd = compose_command(spec, model, train_size, out_dir, seed)
         wait_for_free_memory()
         if has_stale_metrics:
-            # Stale metrics would make classify report this run as ok.
-            (out_dir / METRICS_FILE).unlink(missing_ok=True)
+            (out_dir / METRICS_FILE).unlink(missing_ok=True)  # stale metrics would make classify report this run as ok
         logger.info("cell %s: launching (%s), timeout=%ss", cell, spec.kind, timeout_s)
-        # Grace period on top of the cell timeout for the post-hoc stage.
+        # grace period on top of the cell timeout for the post-hoc stage
         result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)
     except Exception as exc:
         error_type = f"launch_failed_{type(exc).__name__}"

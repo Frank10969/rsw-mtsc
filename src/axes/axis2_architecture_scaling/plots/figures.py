@@ -234,8 +234,7 @@ def plot_dual_heatmap(
     for ax, (metric, title) in zip(axes, DUAL_HEATMAP_PANELS):
         image = draw_metric_grid(ax, metric_table, metric, title, limits=limits)
     if image is not None:
-        # matplotlib marks colorbar axes with this label
-        colorbar_ax = fig.add_subplot(grid[0, 2], label="<colorbar>")
+        colorbar_ax = fig.add_subplot(grid[0, 2], label="<colorbar>")  # matplotlib marks colorbar axes with this label
         fig.colorbar(image, cax=colorbar_ax, label="balanced accuracy")
     fig.suptitle("Axis 2: raw vs. effective balanced accuracy", fontweight="bold")
     return save_and_keep_open(fig, save_path, figure_note=figure_note)

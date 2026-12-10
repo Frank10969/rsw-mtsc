@@ -101,7 +101,7 @@ def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
         row_bytes = dtype.itemsize * int(np.prod(row_shape))
         out = np.empty((len(rows), *row_shape), dtype=dtype)
         filled = 0
-        # Stream fixed-size blocks so that only one block of the full array is in memory.
+        # stream fixed-size blocks so only one block of the full array is in memory
         for start in range(0, shape[0], NPZ_READ_BLOCK_ROWS):
             n_rows = min(NPZ_READ_BLOCK_ROWS, shape[0] - start)
             block = np.frombuffer(handle.read(n_rows * row_bytes), dtype=dtype).reshape(n_rows, *row_shape)
@@ -179,16 +179,16 @@ def run_pipeline(
     try:
         for seed in seeds:
             seed_start = time.perf_counter()
-            # Training on the transformed train split
+            # training on the transformed train split
             estimator = estimator_factory(seed)
             estimator.fit(X_train_t, y_train)
             fit_s = time.perf_counter() - seed_start
-            # Prediction on both splits
+            # prediction on both splits
             pred_train = predict_chunked(estimator.predict, X_train_t)
             pred_test = predict_chunked(estimator.predict, X_test_t)
             proba_test = predict_chunked(estimator.predict_proba, X_test_t)
             del estimator
-            # Scoring of this seed
+            # scoring of this seed
             per_seed.append(
                 pipeline_metrics(pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs.classes_raw)
             )
@@ -202,8 +202,7 @@ def run_pipeline(
                 "peak_rss_mb": process_peak_ram_mb(),
             }
             entry["seeds"][str(seed)] = seed_entry
-            # Saved per seed so that the manifest of a killed run shows its progress.
-            manifest.save()
+            manifest.save()  # saved per seed so the manifest of a killed run shows its progress
             logger.info(
                 "%s seed %d: %.0f s (fit %.0f s), test_f1_macro=%.4f, test_bacc=%.4f, rss=%s MB, peak rss=%.0f MB",
                 pipeline_id,
@@ -221,7 +220,7 @@ def run_pipeline(
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
 
-    # Saving figures, predictions and metrics
+    # saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
     class_names = [str(raw_class) for raw_class in inputs.classes_raw]
@@ -371,8 +370,7 @@ def run(
     """
     run_dir = Path(run_dir)
     run_pipelines, run_seeds = run_scope(pipelines, seeds)
-    # refuse before run folder is touched
-    check_run_dir(run_dir, train_size, run_seeds)
+    check_run_dir(run_dir, train_size, run_seeds)  # refuse before run folder is touched
 
     run_dir.mkdir(parents=True, exist_ok=True)
     manifest = Manifest(run_dir / MANIFEST_FILE)
@@ -404,7 +402,7 @@ def run(
             full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
             if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
                 write_run_files(run_dir, inputs, train_size)
-    # BaseException so that an interrupt also marks the run as failed.
+    # BaseException so an interrupt also marks the run as failed
     except BaseException as exc:
         entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", finished_at=now_iso())
         manifest.save()

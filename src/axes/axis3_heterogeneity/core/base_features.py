@@ -52,7 +52,7 @@ BLAS_THREAD_ENV_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THRE
 def limit_blas_threads(n_jobs: int) -> None:
     """Pin BLAS libraries to one thread when catch22 runs many joblib workers."""
     effective = (os.cpu_count() or 1) if n_jobs < 0 else n_jobs
-    # setdefault keeps thread limits the caller already exported.
+    # setdefault keeps thread limits the caller already exported
     if effective > BLAS_THREAD_LIMIT_JOBS:
         for name in BLAS_THREAD_ENV_VARS:
             os.environ.setdefault(name, "1")
@@ -156,7 +156,7 @@ def extract_catch22_streaming(
             if len(local) == 0:
                 continue
             frame = frame.iloc[local].reset_index(drop=True)
-        # X has shape (n_batch, n_channels, n_timepoints).
+        # X has shape (n_batch, n_channels, n_timepoints)
         X = build_tensor(frame, CHANNEL_COLUMNS, N_TIMEPOINTS, apply_znorm=False)
         block, names = extract_catch22(X, channel_names=CHANNEL_COLUMNS, n_jobs=n_jobs, progress_desc=progress_desc)
         blocks.append(block)

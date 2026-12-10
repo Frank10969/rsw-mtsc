@@ -271,8 +271,7 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
             ("occlusion", "pad"): pad_occ,
             ("occlusion", "main"): main_occ,
         }
-        # class code is the position in class_names
-        burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)
+        burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)  # class code is the position in class_names
         written.append(
             write_table(
                 attribution_curves_burnt_spot_table(by_panel, burnt_spot_curves, burnt_spot_counts, burnt_idx),

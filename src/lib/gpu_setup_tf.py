@@ -115,7 +115,8 @@ def enable_cast_fallback_on_blackwell(gpus: list[Any]) -> None:
     for gpu in gpus:
         details = tf.config.experimental.get_device_details(gpu)
         cc = details.get("compute_capability", (0, 0))  # (0, 0) for a device without a reported capability
-        # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
+        # compute capability 12 (Blackwell)
+        # some cast kernels fail on the GPU
         if cc[0] >= 12:
             patch_cast_for_blackwell()
             logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
@@ -151,8 +152,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
         set), ``MIXED_PRECISION`` (default False, True without a policy name
         selects ``mixed_float16``) and ``USE_XLA`` (default False).
     """
-    # XLA_FLAGS and PATH must be set before tensorflow loads
-    setup_blackwell_env()
+    setup_blackwell_env()  # XLA_FLAGS and PATH must be set before tensorflow loads
 
     import tensorflow as tf
 

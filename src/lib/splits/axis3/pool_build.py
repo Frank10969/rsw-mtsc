@@ -155,7 +155,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
             row_offset = 0
             for bi, batch in enumerate(pf.iter_batches(batch_size=BATCH_SIZE, columns=base_cols)):
                 bdf = batch.to_pandas()
-                # Ids from raw row positions before any filter, as in build_population.
+                # ids from raw row positions before any filter, as in build_population
                 bdf[SAMPLE_ID_COL] = assign_sample_ids(bdf, factory, row_offset)
                 row_offset += len(bdf)
                 bdf = bdf[bdf[SAMPLE_ID_COL].isin(whitelist)]

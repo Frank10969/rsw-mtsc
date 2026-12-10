@@ -43,8 +43,8 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         import torch
         import torch.nn.functional as F
 
-        # Quantiles come from four views of each series so that level, change and frequency content all
-        # enter the features: raw, smoothed first difference, second difference and FFT magnitude.
+        # four views of each series, so level, change and frequency content all enter the quantile features
+        # raw, smoothed first difference, second difference and FFT magnitude
         reps: tuple[Callable[[torch_types.Tensor], torch_types.Tensor], ...] = (
             lambda z: z,
             lambda z: F.avg_pool1d(F.pad(z.diff(), (2, 2), "replicate"), 5, 1),

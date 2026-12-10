@@ -105,8 +105,7 @@ def draw_confusion_panel(
     colorbar = ax.collections[0].colorbar
     if colorbar is not None:
         colorbar.set_label(colorbar_label)
-    # Disable grid lines so heatmap cells stay unobstructed.
-    ax.grid(False)
+    ax.grid(False)  # disable grid lines so heatmap cells stay unobstructed
     ax.set_xlabel("Predicted label")
     ax.set_ylabel("True label")
 

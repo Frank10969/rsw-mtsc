@@ -99,7 +99,8 @@ def transform_train_test(
         raise ValueError(f"Unknown pipeline {pipeline_id!r}")
     transformer = factory()
     if pipeline_id in POINT_PIPELINES:
-        # Statistics come from train points only. Unseen test points fall back to the global scaler.
+        # statistics from train points only
+        # unseen test points fall back to the global scaler
         transformer.fit(X_train, point_train)
         return (
             transformer.transform(X_train, point_train),

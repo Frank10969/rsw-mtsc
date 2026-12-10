@@ -580,5 +580,4 @@ def aggregate_context_scaling(
         .reset_index()
         .sort_values(["level", "n_train_rows"], ignore_index=True)
     )
-    # column order of the exporter schema
-    return grouped[CONTEXT_SCALING_COLUMNS]
+    return grouped[CONTEXT_SCALING_COLUMNS]  # column order of the exporter schema

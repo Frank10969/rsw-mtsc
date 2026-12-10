@@ -120,7 +120,7 @@ def create_axis2_val(
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
-    # Reserve room for the largest training subsample before drawing validation.
+    # reserve room for the largest training subsample before drawing validation
     exclude_local_indices = exclude_indices(y_train, seed, exclude_size)
     pool_mask = np.ones(len(y_train), dtype=bool)
     pool_mask[np.asarray(exclude_local_indices, dtype=int)] = False

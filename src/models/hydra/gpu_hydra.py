@@ -78,8 +78,9 @@ def hydra_forward_on_device(
             min_values, min_indices = conv_out.min(2)
             count_min = torch.zeros(n_examples, hydra.h, hydra.k, device=device)
 
-            # Hydra features per group: for each kernel, the sum of its responses where it is the largest
-            # and the number of time points where it is the smallest (Dempster et al., 2023).
+            # Hydra features per group
+            # sum of a kernel's responses where it is the largest
+            # count of time points where it is the smallest (Dempster et al., 2023)
             count_max.scatter_add_(-1, max_indices, max_values)
             count_min.scatter_add_(-1, min_indices, torch.ones_like(min_values))
 
@@ -176,7 +177,8 @@ class HydraFeatureTransform:
         if n_groups is not None:
             overrides["n_groups"] = n_groups
         transformer = HydraTransformerGPU(random_state=random_state, n_jobs=n_jobs, **overrides)
-        # Hydra kernels are random. Fitting only reads the input shape, so a few rows suffice.
+        # Hydra kernels are random
+        # fitting only reads the input shape, so a few rows suffice
         transformer.fit(np.asarray(X)[: cls.KERNEL_INIT_ROWS])
         return cls(transformer)
 

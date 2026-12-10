@@ -47,8 +47,7 @@ def point_reference(run_dir: Path) -> dict:
     test = load_labels(split_dir / SPLIT_TEST_FILE, classes_raw)
 
     record, points = score_point_majority("point_majority_subsample", train, test, classes)
-    # n_train precedes points in the output file
-    record["n_train"] = len(train)
+    record["n_train"] = len(train)  # n_train precedes points in the output file
     record["points"] = points
     return record
 

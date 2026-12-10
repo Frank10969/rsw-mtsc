@@ -256,7 +256,7 @@ def apply_factory_filters(
     df = harmonize_factory_labels(df, factory, group_map, excluded_groups)
     step("Factory-specific defect groups", df)
 
-    # A column that is empty in this factory would otherwise remove every row in the next step.
+    # a column that is empty in this factory would otherwise remove every row in the next step
     df = drop_empty_columns(df, factory)
     df = drop_incomplete_metadata(df, factory)
     step("Incomplete metadata", df)

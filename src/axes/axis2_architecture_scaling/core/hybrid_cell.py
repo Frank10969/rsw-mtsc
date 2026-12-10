@@ -225,7 +225,7 @@ class HybridCellEstimator:
             stop = start + HYBRID_PREDICT_CHUNK_ROWS
             chunk = X[start:stop]
             view = build_view(chunk, meta_rows.iloc[start:stop])
-            # Map holds only the current chunk, so memory stays bounded.
+            # map holds only the current chunk, so memory stays bounded
             self.known_tensors.clear()
             self.known_tensors.register(view, chunk)
             yield view
