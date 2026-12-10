@@ -66,7 +66,8 @@ NORM_CODES = {"none": "N1", "global_z": "N2", "instance_z": "N3", "point_z": "N4
 TRIM_LABELS = {"pad": "pad (all phases)", "main": "MAIN window"}
 TRIM_SHORT_LABELS = {"pad": "pad", "main": "MAIN"}
 TRIM_LINESTYLES: dict[str, str] = {"pad": "-", "main": "--"}
-# pad is filled blue, MAIN is hollow and hatched orange
+# pad is filled blue
+# MAIN is hollow and hatched orange
 TRIM_COLORS = {"pad": style.OKABE_ITO_BLUE, "main": style.OKABE_ITO_ORANGE}
 MAIN_HATCH = "////"
 

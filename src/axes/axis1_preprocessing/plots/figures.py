@@ -162,7 +162,8 @@ def plot_point_upset(
         logger.info("No misclassified points; skipping point UpSet.")
         return
 
-    # most frequent true class per point, ties keep weld order
+    # most frequent true class per point
+    # ties keep weld order
     dominant = {p: Counter(y_test[index]).most_common(1)[0][0] for p, index in point_to_index.items()}
     true_class = [class_names[int(dominant[p])] for p in membership.index]
     title = f"Welding points with misclassifications per pipeline combination ({len(membership)} points)"

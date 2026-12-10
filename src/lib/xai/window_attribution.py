@@ -129,7 +129,8 @@ def occlusion_attribution(
     n_channels = X_arr.shape[1]
     n_windows = len(windows)
     n_features = n_channels * n_windows
-    # row 0 keeps every window, row 1 + k drops feature k (channel-major order)
+    # row 0 keeps every window
+    # row 1 + k drops feature k in channel-major order
     masks = np.ones((1 + n_features, n_features), dtype=np.float64)
     for feature in range(n_features):
         masks[1 + feature, feature] = 0.0
@@ -307,7 +308,7 @@ def phase_shares(
     windows : sequence of tuple of (int, int)
         Local ``(start, end)`` window bounds.
     time_offset : int, default=0
-        Start position of local index 0 on the 800-step timeline.
+        Start position of local index 0 on the common timeline.
 
     Returns
     -------
@@ -319,7 +320,7 @@ def phase_shares(
     if total == 0.0:
         return dict.fromkeys(REGION_BOUNDARIES, 0.0)
     return {
-        # python floats keep the sum order and rounding of the plain loop
+        # python floats, sum adds in window order
         name: sum(
             float(weight)
             for weight, (start, end) in zip(per_window, windows, strict=True)

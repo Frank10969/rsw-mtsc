@@ -338,7 +338,7 @@ def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict
 
 def append_probas(out_dir: Path, raw_arrays: dict[str, np.ndarray], extra: dict[str, np.ndarray]) -> None:
     """Rewrite the probability archive atomically with extra arrays added."""
-    write_npz_atomic(out_dir / PROBAS_FILE, {**raw_arrays, **extra})
+    write_npz_atomic(out_dir / PROBAS_FILE, dict(**raw_arrays, **extra))
 
 
 def record_peak_memory(record: dict[str, Any]) -> None:

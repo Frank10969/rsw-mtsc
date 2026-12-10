@@ -51,7 +51,8 @@ def apply_aeon_patches() -> None:
         def renormalized_predict_proba(self: Any, X: Any) -> Any:
             probabilities = np.asarray(original_predict_proba(self, X), dtype=np.float64)
             row_sums = probabilities.sum(axis=1, keepdims=True)
-            # zero-sum rows keep the uniform fill, np.divide skips them
+            # zero-sum rows keep the uniform fill
+            # np.divide skips them
             uniform = np.full_like(probabilities, 1.0 / probabilities.shape[1])
             return np.divide(probabilities, row_sums, out=uniform, where=row_sums > 0)
 

@@ -208,7 +208,7 @@ def fit_training_base(
 ) -> TrainingBaseRecord:
     """Fit and evaluate one training base and persist its record.
 
-    A failure is recorded with status ``error``. The keyword parameters are those of ``run_experiment``.
+    A failure is recorded with status ``error``.
 
     Parameters
     ----------
@@ -216,6 +216,27 @@ def fit_training_base(
         Run folder.
     base_id : str
         Id of the training base.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    seed : int
+        Seed of TabPFN and subsampling.
+    n_jobs : int
+        Joblib workers of the catch22 extraction. -1 uses all cores.
+    fit_mode : str
+        TabPFN fit mode.
+    feature_space : str
+        Feature space. Baselines use none.
+    predict_train : bool
+        Also predict the train side.
+    estimator : str
+        ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
+    run_base_fn : callable
+        Fits one training base. Takes the arguments of ``run_base``.
+
+    Returns
+    -------
+    TrainingBaseRecord
+        Outcome of the training base, already persisted.
     """
     out_dir = root / base_id
     started = now_iso()

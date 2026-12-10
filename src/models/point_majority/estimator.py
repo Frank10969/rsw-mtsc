@@ -98,7 +98,7 @@ def point_majority_lookup(train: pd.DataFrame, classes: list[str]) -> tuple[pd.S
 def score_point_majority(
     name: str, train: pd.DataFrame, test: pd.DataFrame, classes: list[str]
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    """Score the point-majority lookup on test welds, falling back to the train majority class.
+    """Score the point-majority lookup on test welds, train majority as fallback.
 
     Parameters
     ----------

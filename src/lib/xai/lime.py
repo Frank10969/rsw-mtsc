@@ -53,7 +53,7 @@ def perturb_multivariate_windows(
     masks: NDArray[Any],
     train_mean: NDArray[Any],
 ) -> NDArray[Any]:
-    """Replace the masked ``(channel, window)`` pairs of a sample with ``train_mean``.
+    """Replace masked ``(channel, window)`` pairs with ``train_mean``.
 
     Parameters
     ----------

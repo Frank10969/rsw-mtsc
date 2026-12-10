@@ -145,6 +145,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
     out_base_cols = consolidated_output_columns(base_cols)
     out_cols = [*out_base_cols, SAMPLE_ID_COL, MATERIAL_GROUP_COL, *CUTS.values(), FACTORY_COLUMN]
 
+    # one writer per cut and pool stays open while the batches stream through
     pool_writers: dict[str, dict[tuple[str, str], pq.ParquetWriter]] = {cut: {} for cut in CUTS}
     n_kept = 0
 
@@ -169,6 +170,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
                 if (bi + 1) % LOG_BATCH_INTERVAL == 0:
                     logger.info("  %s: processed %d batches", factory, bi + 1)
     finally:
+        # close every writer even after a failed batch, so the files get their parquet footer
         for writers in pool_writers.values():
             for writer in writers.values():
                 writer.close()

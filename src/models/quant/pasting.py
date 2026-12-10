@@ -164,7 +164,7 @@ class PastingQuantClassifier:
         )
 
         # warm_start keeps earlier trees
-        # each fit adds k trees grown on this batch only
+        # each fit grows the trees up to n_estimators on this batch only
         batches = stratified_row_batches(y, self.batch_rows, self.random_state)
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)

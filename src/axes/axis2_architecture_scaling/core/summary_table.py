@@ -372,7 +372,8 @@ def build_long_table(
         for column in scalar_columns:
             rows.append({**identity, "metric": column, "value": table_row[column]})
         for name in confusion_names:
-            rows.append({**identity, "metric": name, "value": counts.get(name, float("nan"))})  # NaN where absent
+            # cells without these counts still get a row
+            rows.append({**identity, "metric": name, "value": counts.get(name, float("nan"))})
     return pd.DataFrame(rows, columns=list(LONG_TABLE_COLUMNS))
 
 

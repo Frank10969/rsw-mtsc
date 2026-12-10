@@ -581,6 +581,7 @@ def launch_cell(
         # grace period on top of the cell timeout for the post-hoc stage
         result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)
     except Exception as exc:
+        # any launch failure becomes an error record, the run goes on with the next cell
         error_type = f"launch_failed_{type(exc).__name__}"
         record = CellRecord(model, train_size, "error", error_type, started, now_iso(), time.perf_counter() - t0)
         persist(root, record)

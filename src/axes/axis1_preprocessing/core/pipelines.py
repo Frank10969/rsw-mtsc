@@ -203,7 +203,7 @@ def trim_main_effect(
 
     The result has keys ``"effect"`` and ``"noise"``. The noise is the RMS seed std of all cells involved.
     """
-    trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]  # MAIN against pad at each norm level
+    trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]  # norm level held fixed
     return mean_contrast(mean_by_pipeline, std_by_pipeline, trim_pairs)
 
 
@@ -216,7 +216,7 @@ def norm_main_effects(
     """
     effects: dict[str, dict[str, float]] = {}
     for norm in EFFECT_NORMS:
-        pairs = [((trim, norm), (trim, "none")) for trim in TRIM_LEVELS]  # norm against none at each trim level
+        pairs = [((trim, norm), (trim, "none")) for trim in TRIM_LEVELS]  # trim level held fixed
         effects[norm] = mean_contrast(mean_by_pipeline, std_by_pipeline, pairs)
     return effects
 

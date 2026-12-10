@@ -151,10 +151,11 @@ def normalization_force_table(quartiles: pd.DataFrame) -> pd.DataFrame:
 
 
 def window_index_per_timestep(windows: np.ndarray, timesteps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Return the window index of every timestep and the mask of timesteps inside the windows."""
+    """Return the window index per timestep and the mask of timesteps in windows."""
     edges = np.append(windows[:, 0], windows[-1, 1])
     inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
-    # clip keeps outside timesteps on the first or last window, the mask hides them
+    # clip keeps outside timesteps on the first or last window
+    # the mask hides them
     window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
     return window_idx, inside
 

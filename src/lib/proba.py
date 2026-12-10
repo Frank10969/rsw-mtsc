@@ -46,7 +46,7 @@ def scores_to_proba(classifier: Any, X: NDArray[Any]) -> NDArray[Any] | None:
 def predict_in_chunks(
     predict_fn: Callable[[NDArray[Any]], NDArray[Any]], x: NDArray[Any], chunk_rows: int
 ) -> NDArray[Any]:
-    """Return ``predict_fn`` applied to ``x`` in chunks of at most ``chunk_rows`` rows.
+    """Apply ``predict_fn`` to ``x`` in chunks of at most ``chunk_rows`` rows.
 
     Outputs are concatenated along the first axis. Garbage collection runs after
     each chunk to limit peak memory.

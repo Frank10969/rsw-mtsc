@@ -214,6 +214,7 @@ def draw_references(ax: Axes, table: pd.DataFrame, metric: str) -> list[float]:
     """Draw both baselines of a scaling panel and return their values."""
     drawn: list[float] = []
     for key in REFERENCES:
+        # only sizes with a finished baseline run
         sizes = [size for size in SIZES if is_ok(cell(table, key, size))]
         values = [float(cell(table, key, size)[metric].iloc[0]) for size in sizes]
         line: dict[str, Any] = {
@@ -222,6 +223,7 @@ def draw_references(ax: Axes, table: pd.DataFrame, metric: str) -> list[float]:
             "linewidth": layout.REFERENCE_WIDTH,
         }
         if key == MAJORITY_ESTIMATOR:
+            # one level at the largest size stands for all sizes
             ax.axhline(values[-1], **line)
         else:
             ax.plot(sizes, values, marker=REFERENCE_MARKER, markersize=REFERENCE_MARKER_SIZE, **line)
@@ -584,6 +586,7 @@ def prior_correction_panel(ax: Axes, table: pd.DataFrame, metric: str, sizes: li
     low, high = float(np.min(values)), float(np.max(values))
     span = high - low
     pad = span * PRIOR_Y_PAD_FRACTION if span > 0 else style.DEGENERATE_SPAN_PAD
+    # upper limit keeps the pad from passing the metric maximum
     ax.set_ylim(low - pad, min(high + pad, PRIOR_Y_UPPER_LIMIT))
     ax.yaxis.set_major_formatter(style.axis_formatter(PRIOR_VALUE_DECIMALS))
 

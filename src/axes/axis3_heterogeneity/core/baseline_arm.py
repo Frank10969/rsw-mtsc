@@ -117,8 +117,10 @@ def run_baseline_base(
     predictions : DataFrame
         Test predictions with true label, predicted label and one probability column per class.
     """
+    # no features here, so load time fills the feature_seconds field
     load_start = time.perf_counter()
     train_meta = load_baseline_meta(base, TRAIN_LABEL, cut, n_train_rows, seed, train_restrict_ids)
+    # test side stays complete, no subsample and no restriction
     test_meta = load_baseline_meta(base, TEST_LABEL, cut, None, seed, None)
     load_seconds = time.perf_counter() - load_start
 
