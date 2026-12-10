@@ -47,7 +47,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     restrict_to_classes as restrict_to_classes,
 )
 from axes.axis3_heterogeneity.core.training_base import all_bases, parse_training_base_id
-from axes.axis3_heterogeneity.core.training_base_io import training_base_id
+from axes.axis3_heterogeneity.core.training_base_io import base_identity, training_base_id
 from axes.system_info import git_revision
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import class_averaged_brier, classwise_ece
@@ -433,10 +433,7 @@ def model_table(
         else:
             n_train, confusion_train = float(len(frame_train)), confusion_from_predictions(frame_train)
         record = {
-            "training_base": name,
-            "level": base.level,
-            MATERIAL_GROUP_COL: base.material,
-            "thickness_bin": base.thickness_bin,
+            **base_identity(base),
             **test_record,
             **calibration,
             "n_train": n_train,
@@ -702,10 +699,7 @@ def run_model_delta_table(
         accuracy_b = pooled_balanced_accuracy(y_true, paired[PREDICTED_B].to_numpy())
         records.append(
             {
-                "training_base": name,
-                "level": base.level,
-                MATERIAL_GROUP_COL: base.material,
-                "thickness_bin": base.thickness_bin,
+                **base_identity(base),
                 "run_a": run_a,
                 "run_b": run_b,
                 "n_paired": len(paired),

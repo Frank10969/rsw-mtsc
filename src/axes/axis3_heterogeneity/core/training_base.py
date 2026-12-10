@@ -15,6 +15,7 @@ from axes.axis3_heterogeneity.core import baseline_arm
 from axes.axis3_heterogeneity.core.artifact_layout import TRAIN_BLOCK_KEY
 from axes.axis3_heterogeneity.core.base_features import (
     FEATURE_SPACE_CATCH22,
+    SharedEncoding,
     assert_numeric_frame,
     assert_shared_feature_space,
     build_features,
@@ -25,11 +26,9 @@ from axes.axis3_heterogeneity.core.base_features import (
     to_global_proba,
 )
 from axes.axis3_heterogeneity.core.training_base_io import (
-    DHI_ID,
-    DLO_PREFIX,
-    DM_PREFIX,
     TABPFN_ESTIMATOR,
     TrainingBase,
+    base_identity,
     base_split_path,
     build_training_base_manifest,
     class_counts,
@@ -57,6 +56,7 @@ from lib.splits.axis3 import (
     TRAIN_LABEL,
 )
 from models.tabpfn.features import catch22_test_cache_path, catch22_train_cache_path, to_tabpfn_numeric
+from models.tabpfn.models import build_tabpfn_classifier
 
 logger = get_logger(__name__)
 
@@ -77,14 +77,11 @@ def parse_training_base_id(text: str) -> TrainingBase:
     ValueError
         If the id names no known training base.
     """
-    if text == DHI_ID:
-        return TrainingBase(LEVEL_DHI)
-    parts = text.split("_")
-    if parts[0] == DM_PREFIX and "_".join(parts[1:]) in MATERIAL_GROUPS:
-        return TrainingBase(LEVEL_DM, "_".join(parts[1:]))
-    if parts[0] == DLO_PREFIX and "_".join(parts[1:-1]) in MATERIAL_GROUPS and parts[-1] in THICKNESS_LABELS:
-        return TrainingBase(LEVEL_DLO, "_".join(parts[1:-1]), parts[-1])
-    raise ValueError(f"unknown training base {text!r}: {[training_base_id(b) for b in all_bases()]}")
+    # the id format lives in training_base_id only
+    bases_by_id = {training_base_id(base): base for base in all_bases()}
+    if text not in bases_by_id:
+        raise ValueError(f"unknown training base {text!r}: {list(bases_by_id)}")
+    return bases_by_id[text]
 
 
 def all_bases() -> list[TrainingBase]:
@@ -192,8 +189,7 @@ def load_base_split(
     n_rows: int | None,
     restrict_ids: set[str] | None = None,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
-    rows_removed_by_class: dict[str, int] | None = None,
-) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame]:
+) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame, dict[str, int]]:
     """Load features, labels and metadata of one split side.
 
     Parameters
@@ -210,8 +206,6 @@ def load_base_split(
         Keep exactly these sample ids, ignoring ``n_rows``. None applies no restriction.
     classes : sequence of str, default=FOUR_CLASSES
         Rows of other classes are removed after loading.
-    rows_removed_by_class : dict, default=None
-        Updated in place with the removed row count per dropped class.
 
     Returns
     -------
@@ -221,6 +215,8 @@ def load_base_split(
         Class codes in the order of ``FOUR_CLASSES``.
     meta : DataFrame
         Metadata rows aligned with ``features``.
+    rows_removed_by_class : dict of str to int
+        Removed row count per dropped class. Empty if no class is dropped.
     """
     rows = select_side_rows(base, split, ctx.cut, n_rows, ctx.seed, restrict_ids)
     path, keep, n_total = rows.path, rows.keep, rows.n_total
@@ -235,11 +231,10 @@ def load_base_split(
     if len(meta) != len(catch22):
         raise ValueError(f"{split}: {len(meta)} metadata rows, {len(catch22)} catch22 rows")
 
+    removed: dict[str, int] = {}  # stays empty without dropped classes
     if tuple(classes) != tuple(FOUR_CLASSES):
         inside, removed = rows_inside_classes(meta[DEFECT_GROUP_COL], classes)
         catch22, meta = catch22[inside], meta.iloc[inside].reset_index(drop=True)
-        if rows_removed_by_class is not None:
-            rows_removed_by_class.update(removed)
         logger.info(
             "%s %s: %d of %d rows removed %s",
             training_base_id(base),
@@ -250,14 +245,11 @@ def load_base_split(
         )
 
     features = build_features(catch22, names, meta, ctx.feature_space)
-    return features, encode_labels(meta[DEFECT_GROUP_COL]), meta
+    return features, encode_labels(meta[DEFECT_GROUP_COL]), meta, removed
 
 
 def build_training_base_classifier(seed: int, fit_mode: str) -> Any:
     """Build TabPFN with balanced probabilities and no pretraining row limit."""
-    # Deferred import keeps TabPFN off the baseline path.
-    from models.tabpfn.models import build_tabpfn_classifier
-
     clf = build_tabpfn_classifier(random_state=seed, balance_probabilities=True)
     clf.set_params(ignore_pretraining_limits=True, fit_mode=fit_mode)
     return clf
@@ -406,10 +398,7 @@ def fit_predict(
     test_side = predict_side(clf, X_test, y_test, test_sample_ids, classes)
 
     metrics: dict[str, Any] = {
-        "training_base": training_base_id(base),
-        "level": base.level,
-        "material_group": base.material,
-        "thickness_bin": base.thickness_bin,
+        **base_identity(base),
         "seed": seed,
         "n_train": len(X_train),
         "n_test": len(X_test),
@@ -455,35 +444,20 @@ class TrainingBaseFrames(NamedTuple):
     rows_removed_by_class: dict[str, dict[str, int]] | None = None
 
 
-class SharedEncoding(NamedTuple):
-    """Category levels and metadata columns shared by all training bases."""
-
-    levels: dict[str, list]
-    meta_columns: list[str]
-
-
 def load_test_side(
     base: TrainingBase,
     ctx: LoadContext,
     encoding: SharedEncoding,
     classes: Sequence[str] = tuple(FOUR_CLASSES),
-    rows_removed_by_class: dict[str, int] | None = None,
-) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame]:
-    """Load the full test side and encode it with the shared encoding."""
-    test_features, y_test, test_meta = load_base_split(
-        base,
-        TEST_LABEL,
-        ctx,
-        None,
-        classes=classes,
-        rows_removed_by_class=rows_removed_by_class,
-    )
+) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame, dict[str, int]]:
+    """Load and encode the full test side with its removed row counts."""
+    test_features, y_test, test_meta, removed_test = load_base_split(base, TEST_LABEL, ctx, None, classes=classes)
     assert_shared_feature_space(
         test_features, encoding.meta_columns, f"{training_base_id(base)} test", ctx.feature_space
     )
     X_test = to_tabpfn_numeric(test_features, encoding.levels)
     assert_numeric_frame(X_test, f"{training_base_id(base)} test")
-    return X_test, y_test, test_meta
+    return X_test, y_test, test_meta, removed_test
 
 
 def load_training_base_frames(
@@ -519,32 +493,13 @@ def load_training_base_frames(
     """
     # Categorical metadata uses the levels seen on the full D-HI train side, so every training base
     # ends up with the same feature columns.
-    encoding = (
-        SharedEncoding({}, [])
-        if ctx.feature_space == FEATURE_SPACE_CATCH22
-        else SharedEncoding(*shared_encoding(ctx.cut))
-    )
-
-    removed_train: dict[str, int] = {}
-    removed_test: dict[str, int] = {}
+    encoding = SharedEncoding({}, []) if ctx.feature_space == FEATURE_SPACE_CATCH22 else shared_encoding(ctx.cut)
 
     feature_start = time.perf_counter()
-    train_features, y_train, train_meta = load_base_split(
-        base,
-        TRAIN_LABEL,
-        ctx,
-        n_train_rows,
-        restrict_ids=train_restrict_ids,
-        classes=classes,
-        rows_removed_by_class=removed_train,
+    train_features, y_train, train_meta, removed_train = load_base_split(
+        base, TRAIN_LABEL, ctx, n_train_rows, restrict_ids=train_restrict_ids, classes=classes
     )
-    X_test, y_test, test_meta = load_test_side(
-        base,
-        ctx,
-        encoding,
-        classes=classes,
-        rows_removed_by_class=removed_test,
-    )
+    X_test, y_test, test_meta, removed_test = load_test_side(base, ctx, encoding, classes=classes)
     assert_shared_feature_space(
         train_features, encoding.meta_columns, f"{training_base_id(base)} train", ctx.feature_space
     )

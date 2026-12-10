@@ -9,7 +9,7 @@ import pytest
 from axes.axis3_heterogeneity.core import base_features, training_base
 from axes.axis3_heterogeneity.core.artifact_layout import PREDICTIONS_FILE
 from axes.axis3_heterogeneity.core.training_base import run_base
-from axes.axis3_heterogeneity.core.training_base_io import TrainingBase
+from axes.axis3_heterogeneity.core.training_base_io import DHI_ID, TrainingBase
 from lib.columns import CHANNEL_COLUMNS
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.data_loading import N_TIMEPOINTS
@@ -159,9 +159,7 @@ def write_level(axis3_root) -> None:
     for split in (TRAIN_LABEL, TEST_LABEL):
         frame = level_frame(split, rng)
         frame.to_parquet(level_dir / f"{split}.parquet", index=False)
-        frame[[SAMPLE_ID_COLUMN]].to_parquet(
-            splits_dir / f"manifest_{training_base.DHI_ID}_{split}.parquet", index=False
-        )
+        frame[[SAMPLE_ID_COLUMN]].to_parquet(splits_dir / f"manifest_{DHI_ID}_{split}.parquet", index=False)
 
 
 @pytest.fixture

@@ -23,14 +23,14 @@ from sklearn.metrics import confusion_matrix
 
 from axes.axis3_heterogeneity.core.artifact_layout import (
     CLASS_INDICES,
-    CLASS_TAGS,
     MANIFEST_FILE,
     PREDICTIONS_FILE,
     PREDICTIONS_TRAIN_FILE,
     TRUE_COLUMN,
     class_indices,
-    metrics_record,
     proba_column,
+    restrict_to_classes,
+    scores_from_counts,
 )
 from axes.axis3_heterogeneity.core.base_features import manifest_positions, positions_for_ids, subsample_positions
 from axes.system_info import MANIFEST_PACKAGES, git_revision, package_versions
@@ -44,6 +44,7 @@ from lib.splits.axis3 import (
     LEVEL_DHI,
     LEVEL_DLO,
     LEVEL_DM,
+    MATERIAL_GROUP_COL,
     SPLITS_KIND,
     TEST_LABEL,
     TRAIN_LABEL,
@@ -95,6 +96,16 @@ def training_base_id(base: TrainingBase) -> str:
     if base.level == LEVEL_DM:
         return f"{DM_PREFIX}_{base.material}"
     return f"{DLO_PREFIX}_{base.material}_{base.thickness_bin}"
+
+
+def base_identity(base: TrainingBase) -> dict[str, str | None]:
+    """Return the columns that name a training base in a result record."""
+    return {
+        "training_base": training_base_id(base),
+        "level": base.level,
+        MATERIAL_GROUP_COL: base.material,
+        "thickness_bin": base.thickness_bin,
+    }
 
 
 def base_split_path(base: TrainingBase, split: str, cut: str) -> Path:
@@ -229,16 +240,16 @@ def confusion_metrics(
         and aggregate metrics such as balanced accuracy, macro F1 and MCC over ``classes``.
     """
     matrix = confusion_matrix(y_test, y_pred, labels=CLASS_INDICES)
-    per_class = metrics_record(matrix, indices=CLASS_INDICES)
-    tree = metrics_record(matrix, indices=class_indices(classes))
-    aggregate = {key: value for key, value in tree.items() if key != "n_test" and not key.endswith(tuple(CLASS_TAGS))}
+    # per-class values cover all four classes, aggregates only the classes of the run
+    all_classes = scores_from_counts(matrix)
+    kept_classes = scores_from_counts(restrict_to_classes(matrix, class_indices(classes)))
     return {
         "class_order": list(FOUR_CLASSES),
         "confusion_matrix": matrix.tolist(),
         "test_class_counts": class_counts(y_test),
-        "recall_per_class": {name: per_class[f"recall_{tag}"] for name, tag in zip(FOUR_CLASSES, CLASS_TAGS)},
-        "f1_per_class": {name: per_class[f"f1_{tag}"] for name, tag in zip(FOUR_CLASSES, CLASS_TAGS)},
-        **aggregate,
+        "recall_per_class": {name: float(all_classes.recall[index]) for index, name in enumerate(FOUR_CLASSES)},
+        "f1_per_class": {name: float(all_classes.f1[index]) for index, name in enumerate(FOUR_CLASSES)},
+        **kept_classes.aggregate,
     }
 
 

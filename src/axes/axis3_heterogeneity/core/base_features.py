@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -50,7 +51,7 @@ BLAS_THREAD_ENV_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THRE
 
 def limit_blas_threads(n_jobs: int) -> None:
     """Pin BLAS libraries to one thread when catch22 runs many joblib workers."""
-    effective = os.cpu_count() or 1 if n_jobs < 0 else n_jobs
+    effective = (os.cpu_count() or 1) if n_jobs < 0 else n_jobs
     # setdefault keeps thread limits the caller already exported.
     if effective > BLAS_THREAD_LIMIT_JOBS:
         for name in BLAS_THREAD_ENV_VARS:
@@ -256,7 +257,14 @@ def encoding_cache_path(cut: str) -> Path:
     return catch22_cache_dir(cut_dir(cut, DHI_KIND)) / ENCODING_CACHE_FILE
 
 
-def shared_encoding(cut: str) -> tuple[dict[str, list], list[str]]:
+class SharedEncoding(NamedTuple):
+    """Category levels and metadata columns shared by all training bases."""
+
+    levels: dict[str, list]
+    meta_columns: list[str]
+
+
+def shared_encoding(cut: str) -> SharedEncoding:
     """Return category levels and metadata columns of the full D-HI train side.
 
     All training bases encode with the same levels, so their feature spaces match.
@@ -264,16 +272,13 @@ def shared_encoding(cut: str) -> tuple[dict[str, list], list[str]]:
 
     Returns
     -------
-    levels : dict of str to list
-        Category levels per categorical metadata column.
-    meta_columns : list of str
-        Metadata feature columns in order.
+    SharedEncoding
     """
     cache_path = encoding_cache_path(cut)
     if cache_path.exists():
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
         logger.info("encoding cache hit: %s (%d D-HI train rows)", cache_path, payload["n_rows"])
-        return payload["levels"], payload["meta_columns"]
+        return SharedEncoding(payload["levels"], payload["meta_columns"])
 
     path = cut_dir(cut, DHI_KIND) / f"{TRAIN_LABEL}.parquet"
     logger.info("encoding from full D-HI train: %s", path)
@@ -287,7 +292,7 @@ def shared_encoding(cut: str) -> tuple[dict[str, list], list[str]]:
     logger.info(
         "encoding written: %s (%d metadata columns, %d categorical)", cache_path, len(meta_columns), len(levels)
     )
-    return levels, meta_columns
+    return SharedEncoding(levels, meta_columns)
 
 
 def assert_shared_feature_space(
