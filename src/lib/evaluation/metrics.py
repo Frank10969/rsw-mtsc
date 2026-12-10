@@ -79,6 +79,23 @@ def calculate_metrics(
     return metrics
 
 
+def checked_labels_and_proba(y_true: NDArray[Any], y_proba: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any]]:
+    """Return ``y_true`` and float ``y_proba`` after checking their shapes.
+
+    Raises
+    ------
+    ValueError
+        If ``y_proba`` is not 2-D or ``y_true`` does not hold one label per row.
+    """
+    y_true = np.asarray(y_true)
+    y_proba = np.asarray(y_proba, dtype=float)
+    if y_proba.ndim != 2:
+        raise ValueError(f"y_proba must be 2-D (n_samples, n_classes), got shape {y_proba.shape}")
+    if y_true.shape != (y_proba.shape[0],):
+        raise ValueError(f"y_true must have length n_samples={y_proba.shape[0]}, got shape {y_true.shape}")
+    return y_true, y_proba
+
+
 def classwise_ece(y_true: NDArray[Any], y_proba: NDArray[Any], n_bins: int = CALIBRATION_ECE_BINS_DEFAULT) -> float:
     """Return the class-wise expected calibration error.
 
@@ -103,12 +120,7 @@ def classwise_ece(y_true: NDArray[Any], y_proba: NDArray[Any], n_bins: int = CAL
     Kull et al., "Beyond temperature scaling: Obtaining well-calibrated multiclass
     probabilities with Dirichlet calibration", NeurIPS 2019.
     """
-    y_true = np.asarray(y_true)
-    y_proba = np.asarray(y_proba, dtype=float)
-    if y_proba.ndim != 2:
-        raise ValueError(f"y_proba must be 2-D (n_samples, n_classes), got shape {y_proba.shape}")
-    if y_true.shape != (y_proba.shape[0],):
-        raise ValueError(f"y_true must have length n_samples={y_proba.shape[0]}, got shape {y_true.shape}")
+    y_true, y_proba = checked_labels_and_proba(y_true, y_proba)
 
     n_samples, n_classes = y_proba.shape
     bin_edges = np.linspace(0.0, 1.0, n_bins + 1)
@@ -145,12 +157,7 @@ def class_averaged_brier(y_true: NDArray[Any], y_proba: NDArray[Any]) -> float:
     -------
     float
     """
-    y_true = np.asarray(y_true)
-    y_proba = np.asarray(y_proba, dtype=float)
-    if y_proba.ndim != 2:
-        raise ValueError(f"y_proba must be 2-D (n_samples, n_classes), got shape {y_proba.shape}")
-    if y_true.shape != (y_proba.shape[0],):
-        raise ValueError(f"y_true must have length n_samples={y_proba.shape[0]}, got shape {y_true.shape}")
+    y_true, y_proba = checked_labels_and_proba(y_true, y_proba)
 
     one_hot = np.zeros_like(y_proba)
     one_hot[np.arange(y_true.shape[0]), y_true.astype(np.intp)] = 1.0

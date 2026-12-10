@@ -143,7 +143,7 @@ class TimeSeriesScaler:
         self.scalers = []
 
         for channel in range(self.n_channels):
-            channel_data = X[:, channel, :].flatten().reshape(-1, 1)
+            channel_data = X[:, channel, :].reshape(-1, 1)  # one column pools samples and timepoints
             scaler = StandardScaler()
             scaler.fit(channel_data)
             self.scalers.append(scaler)
@@ -158,10 +158,9 @@ class TimeSeriesScaler:
         X_scaled = np.zeros_like(X, dtype=np.float32)
 
         for channel in range(self.n_channels):
-            original_shape = X[:, channel, :].shape
-            channel_data = X[:, channel, :].flatten().reshape(-1, 1)
+            channel_data = X[:, channel, :].reshape(-1, 1)  # same column layout as in fit
             channel_scaled = self.scalers[channel].transform(channel_data)
-            X_scaled[:, channel, :] = channel_scaled.reshape(original_shape)
+            X_scaled[:, channel, :] = channel_scaled.reshape(X.shape[0], -1)  # back to samples by timepoints
 
         return X_scaled
 

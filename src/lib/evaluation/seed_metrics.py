@@ -100,8 +100,9 @@ def aggregate_seed_metrics(per_seed: list[dict[str, Any]], seeds: tuple[int, ...
     record = dict(per_seed[0])
     for key in SEED_AGG_KEYS:
         values = np.array([m[key] for m in per_seed], dtype=float)
-        record[key] = float(values.mean())
-        record[f"{key}_mean"] = float(values.mean())
+        mean = float(values.mean())
+        record[key] = mean
+        record[f"{key}_mean"] = mean
         record[f"{key}_std"] = float(values.std(ddof=0))
     record["seeds"] = list(seeds)
     record["per_seed"] = [{key: float(m[key]) for key in SEED_AGG_KEYS} for m in per_seed]
