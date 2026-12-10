@@ -27,6 +27,23 @@ def write_text_atomic(path: str | Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    """Serialize a payload to JSON and replace the file atomically."""
+    write_text_atomic(path, json.dumps(serialize(payload), indent=2))
+
+
+def write_npz_atomic(path: Path, arrays: dict[str, Any]) -> None:
+    """Write compressed arrays through a temporary file and an atomic rename."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        # file handle, since savez_compressed appends .npz to a path without that suffix
+        with tmp.open("wb") as handle:
+            np.savez_compressed(handle, **arrays)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def write_metrics(out_dir: Path, record: dict[str, Any]) -> None:
     """Write ``record`` as ``METRICS_FILE`` in ``out_dir``."""
     write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=2))

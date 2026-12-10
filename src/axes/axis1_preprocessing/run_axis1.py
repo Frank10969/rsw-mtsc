@@ -32,14 +32,13 @@ from axes.axis1_preprocessing.core.seed_runs import (
     release_pipeline_test,
     seed_record,
     write_factorial_effects,
-    write_json_atomic,
     write_predictions_atomic,
 )
 from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pipeline
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import read_json, serialize
+from lib.io import read_json, serialize, write_json_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (

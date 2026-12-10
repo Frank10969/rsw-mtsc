@@ -49,7 +49,7 @@ from lib import paths
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import pipeline_metrics
 from lib.imbalance import apply_ccv_p2p, fit_ccv_p2p
-from lib.io import write_metrics, write_text_atomic
+from lib.io import write_metrics, write_npz_atomic, write_text_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.axis2.subsample_creation import (
     axis2_output_dir,
@@ -338,13 +338,7 @@ def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict
 
 def append_probas(out_dir: Path, raw_arrays: dict[str, np.ndarray], extra: dict[str, np.ndarray]) -> None:
     """Rewrite the probability archive atomically with extra arrays added."""
-    tmp_probas = out_dir / f"{PROBAS_FILE}.tmp"
-    try:
-        with open(tmp_probas, "wb") as probas_file:
-            np.savez_compressed(probas_file, **raw_arrays, **extra)
-        os.replace(tmp_probas, out_dir / PROBAS_FILE)
-    finally:
-        tmp_probas.unlink(missing_ok=True)
+    write_npz_atomic(out_dir / PROBAS_FILE, {**raw_arrays, **extra})
 
 
 def record_peak_memory(record: dict[str, Any]) -> None:

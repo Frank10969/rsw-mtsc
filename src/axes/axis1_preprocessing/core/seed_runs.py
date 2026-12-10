@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gc
 import json
-import os
 import platform
 import tempfile
 from collections.abc import Callable, Iterator
@@ -25,7 +24,7 @@ from axes.axis1_preprocessing.core.pipelines import (
 )
 from axes.axis1_preprocessing.core.population_bundle import spill_root
 from axes.system_info import package_versions
-from lib.io import close_memmap, read_json, serialize, write_text_atomic
+from lib.io import close_memmap, read_json, write_json_atomic, write_npz_atomic
 from lib.logging_setup import get_logger
 from lib.proba import predict_in_chunks
 from lib.runlog import log_rss, malloc_trim
@@ -265,11 +264,6 @@ def extend_record(record: dict[str, Any], seed_scores: list[dict[str, Any]]) -> 
     return extended
 
 
-def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
-    """Serialize a payload to JSON and replace the file atomically."""
-    write_text_atomic(path, json.dumps(serialize(payload), indent=2))
-
-
 def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarray, pred_test: np.ndarray) -> None:
     """Write per-seed predictions atomically as a compressed archive.
 
@@ -284,18 +278,12 @@ def write_predictions_atomic(path: Path, seeds: list[int], pred_train: np.ndarra
     pred_test : ndarray of shape (n_seeds, n_test)
         Test label codes, stored as int8.
     """
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        with tmp.open("wb") as handle:
-            np.savez_compressed(
-                handle,
-                seeds=np.array(seeds),
-                pred_train=pred_train.astype(np.int8),
-                pred_test=pred_test.astype(np.int8),
-            )
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    arrays = {
+        "seeds": np.array(seeds),
+        "pred_train": pred_train.astype(np.int8),
+        "pred_test": pred_test.astype(np.int8),
+    }
+    write_npz_atomic(path, arrays)
 
 
 def environment() -> dict[str, Any]:

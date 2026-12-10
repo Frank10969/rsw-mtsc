@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -52,7 +51,7 @@ from axes.system_info import git_revision
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import class_averaged_brier, classwise_ece
 from lib.evaluation.stats import InferenceSettings, paired_bootstrap_difference
-from lib.io import METRICS_FILE, serialize, write_text_atomic
+from lib.io import METRICS_FILE, write_json_atomic
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
@@ -791,7 +790,7 @@ def run_comparison(
         **{name: table.to_dict("records") for name, table in tables.items()},
         **git_revision(),
     }
-    write_text_atomic(target / RUN_COMPARISON_SUMMARY_FILE, json.dumps(serialize(summary), indent=2))
+    write_json_atomic(target / RUN_COMPARISON_SUMMARY_FILE, summary)
     logger.info("run comparison written: %s", target)
     return summary
 
@@ -860,7 +859,7 @@ def run_evaluation(
         write_table(tables[name], target, name)
 
     summary = build_summary(tables, confusions, pooled, paired, inference)
-    write_text_atomic(target / SUMMARY_FILE, json.dumps(serialize(summary), indent=2))
+    write_json_atomic(target / SUMMARY_FILE, summary)
     logger.info("pooled evaluation written: %s", target)
 
     if reference_dir is not None:
