@@ -15,12 +15,10 @@ from axes.axis1_preprocessing.core.pipelines import (
     DEFAULT_MODEL,
     MINIROCKET_SEEDS,
     PIPELINE_IDS,
-    compute_factorial_effects,
 )
 from axes.axis1_preprocessing.core.point_reference import write_point_reference
 from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle
 from axes.axis1_preprocessing.core.seed_runs import (
-    FACTORIAL_EFFECTS_FILE,
     METRICS_FILE,
     PREDICTIONS_FILE,
     SUMMARY_FILE,
@@ -223,8 +221,7 @@ def run_pipeline(
     # saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
-    class_names = [str(raw_class) for raw_class in inputs.classes_raw]
-    plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
+    plot_pipeline(y_test, preds_test[0], inputs.class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
     # write_json_atomic serializes the numpy values of the record
     write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(record, seed_scores))
@@ -250,7 +247,7 @@ def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
             predictions[pipeline_id] = archive["pred_test"][0]
-    class_names = [str(raw_class) for raw_class in inputs.classes_raw]
+    class_names = inputs.class_names
     plot_cross_pipeline(predictions, inputs.y_test, inputs.point_test, records, train_size, class_names, run_dir)
     summary = {
         "dataset": POOLED_DATASET,
@@ -263,7 +260,6 @@ def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
         "results": records,
     }
     save_metrics_json(summary, run_dir, SUMMARY_FILE)
-    save_metrics_json(compute_factorial_effects(records), run_dir, FACTORIAL_EFFECTS_FILE)
     write_factorial_effects(run_dir, records)
     write_point_reference(run_dir)
 
@@ -425,6 +421,7 @@ def main(argv: list[str] | None = None) -> None:
     configure_root(log_file=run_dir / LOG_FILE)
     logger.info("Axis 1 run in %s (train n=%d)", run_dir, args.train_size)
     # skips loading the whole bundle when the split already exists
+    # a split with an older bundle schema is reused instead of rebuilt
     if not (frozen_split_dir() / SPLIT_META_FILE).exists():
         get_or_create_split_bundle(pooled_datasets()[POOLED_DATASET], frozen_split_dir(), RANDOM_STATE)
     run(run_dir, args.train_size, estimator_factory=default_estimator)

@@ -61,7 +61,10 @@ def seed_scores(n_seeds: int) -> list[dict]:
 
 def test_write_run_files_writes_summary_and_both_f1_effect_files(run_dir: Path) -> None:
     inputs = SimpleNamespace(
-        classes_raw=np.array(CLASS_NAMES), y_test=np.zeros(N_TEST, dtype=int), point_test=np.array(["p"] * N_TEST)
+        classes_raw=np.array(CLASS_NAMES),
+        class_names=CLASS_NAMES,
+        y_test=np.zeros(N_TEST, dtype=int),
+        point_test=np.array(["p"] * N_TEST),
     )
 
     run_axis1.write_run_files(run_dir, inputs, TRAIN_SIZE)

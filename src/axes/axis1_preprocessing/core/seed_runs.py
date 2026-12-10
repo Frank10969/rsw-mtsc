@@ -22,6 +22,7 @@ from axes.axis1_preprocessing.core.pipelines import (
 )
 from axes.axis1_preprocessing.core.population_bundle import spill_root
 from axes.system_info import package_versions
+from lib.evaluation.seed_metrics import add_seed_mean_std
 from lib.io import close_memmap, read_json, write_json_atomic, write_npz_atomic
 from lib.logging_setup import get_logger
 from lib.proba import predict_in_chunks
@@ -43,6 +44,7 @@ SEED_METRIC_KEYS = tuple(
 MATRIX_KEYS = ("test_confusion_matrix", "train_confusion_matrix")
 
 EFFECT_FILES = {f"test_{metric}": f"factorial_effects_{metric}.json" for metric in PRIMARY_METRICS}
+F1_EFFECT_METRIC = "test_f1_macro"
 
 MANIFEST_PACKAGES = ("numpy", "scikit-learn", "aeon", "scipy", "threadpoolctl", "numba")
 BLAS_KEYS = ("internal_api", "version")
@@ -98,6 +100,11 @@ class RunInputs:
     def n_classes(self) -> int:
         """Return the number of classes."""
         return len(self.classes_raw)
+
+    @property
+    def class_names(self) -> list[str]:
+        """Return the class names as strings in label-code order."""
+        return [str(raw_class) for raw_class in self.classes_raw]
 
 
 @contextmanager
@@ -254,12 +261,7 @@ def extend_record(record: dict[str, Any], seed_scores: list[dict[str, Any]]) -> 
     extended["per_seed"] = [
         {**stored, **scores} for stored, scores in zip(record["per_seed"], seed_scores, strict=True)
     ]
-    for key in SEED_METRIC_KEYS:
-        values = np.array([scores[key] for scores in seed_scores], dtype=float)
-        mean = float(values.mean())
-        extended[key] = mean
-        extended[f"{key}_mean"] = mean
-        extended[f"{key}_std"] = float(values.std(ddof=0))
+    add_seed_mean_std(extended, seed_scores, SEED_METRIC_KEYS)
     return extended
 
 
@@ -378,7 +380,7 @@ def pipeline_done(pipeline_dir: Path) -> bool:
 
 
 def write_factorial_effects(run_dir: Path, records: list[dict[str, Any]]) -> None:
-    """Write one factorial-effects file per primary metric.
+    """Write the F1 factorial effects and one effects file per primary metric.
 
     Parameters
     ----------
@@ -387,6 +389,9 @@ def write_factorial_effects(run_dir: Path, records: list[dict[str, Any]]) -> Non
     records : list of dict
         One metric record per pipeline, in ``PIPELINE_IDS`` order.
     """
+    f1_effects = compute_factorial_effects(records, metric=F1_EFFECT_METRIC)
+    write_json_atomic(run_dir / FACTORIAL_EFFECTS_FILE, f1_effects)
     for metric, filename in EFFECT_FILES.items():
-        write_json_atomic(run_dir / filename, compute_factorial_effects(records, metric=metric))
+        effects = f1_effects if metric == F1_EFFECT_METRIC else compute_factorial_effects(records, metric=metric)
+        write_json_atomic(run_dir / filename, effects)
     logger.info("Wrote factorial effects for %s", list(EFFECT_FILES))

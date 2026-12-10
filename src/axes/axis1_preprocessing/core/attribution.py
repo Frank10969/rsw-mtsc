@@ -128,10 +128,10 @@ def attribute_pipeline(
             seed=seed,
         )
         save_attributions(path, method, scores, indices, y_selected, windows)
-        records[method] = load_attributions(path)
+        records[method] = load_attributions(path)  # records carry shapes and dtypes of the saved archive
         logger.info("%s %s: %d welds in %.1f s", pipeline_id, method, len(X_selected), time.perf_counter() - start)
 
-    class_names = [str(name) for name in inputs.classes_raw]
+    class_names = inputs.class_names
     burnt_spot_mean: NDArray[np.float64] | None = None
     burnt_spot_n = 0
     if BURNT_SPOT_CLASS in class_names:
@@ -200,7 +200,7 @@ def run_xai_analysis(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     with load_inputs(run_dir, "axis1_xai_") as (inputs, spill_dir):
-        class_names = [str(name) for name in inputs.classes_raw]
+        class_names = inputs.class_names
         attributions: dict[str, dict[str, dict[str, Any]]] = {}
         burnt_spot_curves: dict[str, NDArray[np.float64]] = {}
         burnt_spot_counts: dict[str, int] = {}
