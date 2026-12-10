@@ -104,7 +104,7 @@ def write_pool(
     cols : list of str
         Output columns to write from ``sub``.
     output_dir : Path
-        Directory holding the ``pool_<material>_<bin>.parquet`` files.
+        Directory that receives one Parquet file per pool.
     """
     table = pa.Table.from_pandas(sub[cols], preserve_index=False)
     if key not in writers:

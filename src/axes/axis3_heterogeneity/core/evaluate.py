@@ -351,7 +351,7 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 
 def pooled_confusion(parts: Sequence[pd.DataFrame], label: str) -> NDArray[np.int64]:
-    """Return the summed confusion matrix of prediction tables, checked against all rows.
+    """Return the summed confusion matrix, checked against all rows.
 
     Parameters
     ----------

@@ -11,6 +11,16 @@ from numpy.typing import NDArray
 def as_proba_matrix(proba: NDArray[Any]) -> NDArray[Any]:
     """Return ``proba`` as a 2-D float array after checking its shape.
 
+    Parameters
+    ----------
+    proba : array-like of shape (n_samples, n_classes)
+        Predicted class probabilities.
+
+    Returns
+    -------
+    ndarray of shape (n_samples, n_classes)
+        ``proba`` as a float array.
+
     Raises
     ------
     ValueError
