@@ -19,7 +19,7 @@ from lib.splits.split_bundle import (
     SPLIT_TRAIN_META_FILE,
     frozen_split_dir,
 )
-from models.point_majority.estimator import GROUP_COL, POINT_COL, point_majority_lookup
+from models.point_majority.estimator import GROUP_COL, POINT_COL, score_point_majority
 
 logger = get_logger(__name__)
 
@@ -62,24 +62,8 @@ def main() -> None:
         classes,
     )
 
-    train_majority = str(train[GROUP_COL].value_counts().idxmax())
-    lookup, tied_points = point_majority_lookup(train, classes)
-    predicted = test[POINT_COL].map(lookup)
-    orphan_points = sorted(test.loc[predicted.isna(), POINT_COL].unique())
-    predicted = predicted.fillna(train_majority).astype(str)
-
-    point_majority = metric_record(
-        "point_majority",
-        confusion_matrix(y_true, predicted, labels=classes),
-        classes,
-    )
-    point_majority["points"] = {
-        "train_points": len(lookup),
-        "test_points": int(test[POINT_COL].nunique()),
-        "points_with_tie": len(tied_points),
-        "points_without_train_support": len(orphan_points),
-        "test_cases_without_train_support": int((~test[POINT_COL].isin(lookup.index)).sum()),
-    }
+    point_majority, points = score_point_majority("point_majority", train, test, classes)
+    point_majority["points"] = points
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for filename, payload in [
