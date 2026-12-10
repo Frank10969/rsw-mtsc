@@ -22,6 +22,7 @@ from lib.splits.split_bundle import (
     SPLIT_TRAIN_META_FILE,
 )
 
+SUMMARY_CSV_FILE = "summary.csv"
 PROBAS_FILE = "probas.npz"
 MODEL_FILE = "model.joblib"
 MODEL_KERAS_FILE = "model.keras"

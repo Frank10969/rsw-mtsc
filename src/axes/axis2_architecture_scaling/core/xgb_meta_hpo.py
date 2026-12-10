@@ -124,7 +124,9 @@ def run_hpo(
     """
     train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, HPO_TRAIN_SIZE)
     scores = score_grid(train_meta, y_train, val_meta, y_val, grid, seed)
-    best = scores.loc[[scores[SCORE_COLUMN].idxmax()], list(grid)].to_dict("records")[0]
+    best_index = scores[SCORE_COLUMN].idxmax()
+    # one-row frame keeps integer parameters, a Series would turn max_depth into float
+    best = scores.loc[[best_index], list(grid)].to_dict("records")[0]
     out_dir.mkdir(parents=True, exist_ok=True)
     scores.to_csv(out_dir / GRID_SCORES_FILE, index=False)
     (out_dir / BEST_PARAMS_FILE).write_text(json.dumps(best, indent=JSON_INDENT), encoding="utf-8")

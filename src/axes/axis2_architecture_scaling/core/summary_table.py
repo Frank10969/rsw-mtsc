@@ -46,6 +46,7 @@ POSTHOC_METRIC_COLUMNS = (
     "posthoc_test_mcc",
     "posthoc_time_s",
 )
+MEMORY_COLUMNS = ("peak_ram_mb", "peak_vram_mb", "peak_vram_reserved_mb")
 METRIC_COLUMNS = (
     "test_f1_macro",
     "test_balanced_accuracy",
@@ -60,9 +61,7 @@ METRIC_COLUMNS = (
     "test_roc_auc_macro",
     "train_time_s",
     "predict_time_s",
-    "peak_ram_mb",
-    "peak_vram_mb",
-    "peak_vram_reserved_mb",
+    *MEMORY_COLUMNS,
     *POSTHOC_METRIC_COLUMNS,
 )
 
@@ -72,7 +71,6 @@ PROBABILITY_STATES = (("", "y_proba_test"), ("ccv_", "y_proba_test_ccv"), ("post
 
 SUPPRESSED_FIELDS = ("roc_auc_ovo", "roc_auc_weighted", "roc_auc_macro")
 
-MEMORY_COLUMNS = ("peak_ram_mb", "peak_vram_mb", "peak_vram_reserved_mb")
 EFFECTIVE_BALANCED_ACCURACY_COLUMN = "effective_balanced_accuracy"
 EFFECTIVE_MECHANISM_COLUMN = "effective_mechanism"
 EFFECTIVE_METRICS = ("balanced_accuracy", "f1_macro", "mcc")

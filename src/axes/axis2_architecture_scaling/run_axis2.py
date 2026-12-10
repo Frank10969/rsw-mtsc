@@ -159,24 +159,7 @@ def build_plan(
 
 
 def cell_arguments(model: str, train_size: int, out_dir: str, seed: int) -> list[str]:
-    """Return the command line arguments of the cell module for one cell.
-
-    Parameters
-    ----------
-    model : str
-        Model name, passed as ``--model``.
-    train_size : int
-        Number of training samples, passed as ``--train-size``.
-    out_dir : str
-        Output directory of the cell, passed as ``--out-dir``.
-    seed : int
-        Random seed, passed as ``--seed``.
-
-    Returns
-    -------
-    list of str
-        The ``--model``, ``--train-size``, ``--out-dir`` and ``--seed`` options with their values.
-    """
+    """Return the command line arguments of the cell module for one cell."""
     return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir, "--seed", str(seed)]
 
 
@@ -554,8 +537,29 @@ def launch_cell(
     """Launch one cell and persist its outcome.
 
     Called for cells that ``finished_record`` marks to run, so a metrics file left by an earlier run is
-    stale and gets deleted before the launch. A launch failure is recorded with status ``error``. The
-    parameters are those of ``run_scaling_experiment``.
+    stale and gets deleted before the launch. A launch failure is recorded with status ``error``.
+
+    Parameters
+    ----------
+    root : Path
+        Resolved run directory.
+    model : str
+        Model name.
+    train_size : int
+        Training subsample size of the cell.
+    seed : int
+        Random seed of the cell.
+    timeout_s : float
+        Cell timeout in seconds, before ``POSTHOC_GRACE_S`` is added.
+    launch : callable
+        Called as ``(spec, cmd, log_path, timeout_s)``, returns a LaunchResult.
+    launch_specs : dict of str to LaunchSpec
+        Launcher per model.
+
+    Returns
+    -------
+    CellRecord
+        Outcome of the cell, already persisted.
     """
     cell = cell_name(model, train_size)
     out_dir = cell_out_dir(root, model, train_size)
