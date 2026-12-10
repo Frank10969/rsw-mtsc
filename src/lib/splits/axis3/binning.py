@@ -30,7 +30,7 @@ def compute_edge_sets(population: pd.DataFrame) -> tuple[list[float], dict[str, 
         [MATERIAL_GROUP_COL, THICKNESS_COL]
     ]
     global_edges = quantile_edges(population[THICKNESS_COL].to_numpy(), N_THICKNESS_BINS)
-    local_edges = compute_local_thickness_edges(population, N_THICKNESS_BINS)
+    local_edges = compute_local_thickness_edges(population)
     logger.info("Global thickness %d-quantile edges over %d rows: %s", N_THICKNESS_BINS, len(population), global_edges)
     for material, edges in local_edges.items():
         n_rows = int((population[MATERIAL_GROUP_COL] == material).sum())
@@ -38,10 +38,10 @@ def compute_edge_sets(population: pd.DataFrame) -> tuple[list[float], dict[str, 
     return global_edges, local_edges
 
 
-def compute_local_thickness_edges(df: pd.DataFrame, n_bins: int = N_THICKNESS_BINS) -> dict[str, list[float]]:
+def compute_local_thickness_edges(df: pd.DataFrame) -> dict[str, list[float]]:
     """Return quantile thickness edges per material group."""
     return {
-        material: quantile_edges(sub[THICKNESS_COL].to_numpy(), n_bins)
+        material: quantile_edges(sub[THICKNESS_COL].to_numpy(), N_THICKNESS_BINS)
         for material, sub in df.groupby(MATERIAL_GROUP_COL, observed=True)
     }
 

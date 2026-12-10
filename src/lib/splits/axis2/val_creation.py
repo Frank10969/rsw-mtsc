@@ -184,8 +184,8 @@ def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarr
 
 def load_frozen_train(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return X, y and point of the frozen training split."""
-    with np.load(Path(split_dir) / SPLIT_TRAIN_FILE) as archive:
-        return archive["X"], archive["y"], archive["point"].astype(str)
+    X, y, point = load_npz_members(Path(split_dir) / SPLIT_TRAIN_FILE, "X", "y", "point")
+    return X, y, point.astype(str)
 
 
 def load_val_indices(output_dir: Path) -> np.ndarray:

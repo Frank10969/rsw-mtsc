@@ -23,13 +23,15 @@ from lib.splits.sample_identity import MATERIAL_GROUPS
 
 logger = get_logger(__name__)
 
+CREATE_POOLS_LOG_FILE = "create_homogeneous_pools.log"
+
 
 def main() -> None:
     """Build pools, splits and levels for both cuts and exit 1 on a failed check."""
     require_factory_files()
     output_dir = axis3_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
-    configure_root(log_file=output_dir / "create_homogeneous_pools.log")
+    configure_root(log_file=output_dir / CREATE_POOLS_LOG_FILE)
 
     try:
         population = load_population()
