@@ -34,11 +34,11 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_MODEL_DELTA_TABLE,
     TRUE_COLUMN,
     class_indices,
-    manifest_classes,
     metrics_record,
     proba_column,
     resolve_pooled_dir,
     scores_from_counts,
+    tree_classes,
 )
 from axes.axis3_heterogeneity.core.artifact_layout import (
     CountScores as CountScores,
@@ -76,17 +76,10 @@ LEVEL_PAIRS = ((LEVEL_DHI, LEVEL_DM), (LEVEL_DHI, LEVEL_DLO), (LEVEL_DM, LEVEL_D
 
 PREDICTED_COLUMN = "y_pred"
 
-GENERALIZATION_GAP_METRICS = COMPARISON_METRICS
-
 
 def proba_columns() -> list[str]:
     """Return the probability column names in class order."""
     return [proba_column(name) for name in FOUR_CLASSES]
-
-
-def tree_classes(run_dir: Path, names: Sequence[str]) -> tuple[str, ...]:
-    """Return the classes the run was trained on, read from its manifests."""
-    return manifest_classes(run_dir, names, FOUR_CLASSES)
 
 
 def confusion_from_predictions(frame: pd.DataFrame) -> NDArray[np.int64]:
@@ -397,11 +390,12 @@ def train_generalization_gap_record(
     Without a train matrix all train values are NaN.
     """
     if confusion_train is None:
+        # same keys as a scored record keep the table columns aligned
         train_record = dict.fromkeys(test_record, float("nan"))
     else:
         train_record = metrics_record(confusion_train, indices)
     record: dict[str, Any] = {f"train_{key}": value for key, value in train_record.items()}
-    for metric in GENERALIZATION_GAP_METRICS:
+    for metric in COMPARISON_METRICS:
         record[f"generalization_gap_{metric}"] = record[f"train_{metric}"] - test_record[metric]
     return record
 

@@ -20,6 +20,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     PREDICTIONS_FILE,
     class_indices,
     metrics_record,
+    tree_classes,
 )
 from axes.axis3_heterogeneity.core.base_features import read_metadata_frame
 from axes.axis3_heterogeneity.core.evaluate import (
@@ -28,7 +29,6 @@ from axes.axis3_heterogeneity.core.evaluate import (
     load_predictions,
     pool_confusions,
     read_sorted_predictions,
-    tree_classes,
 )
 from axes.axis3_heterogeneity.core.training_base import (
     RESULTS_SUBDIR,
@@ -507,10 +507,14 @@ def seed_dir_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict
         logger.info("%s: no completed training bases, skipping", seed_dir)
         return []
 
+    # class_counts keys stand in for a missing base list
     expected_bases = list(overview.get("training_bases") or overview.get("class_counts", {}))
-    if classes is None:
-        classes = overview.get("classes") or tree_classes(seed_dir, list(frames))
-    indices = class_indices(tuple(classes))
+    if classes is not None:
+        active_classes = tuple(classes)
+    else:
+        # overview classes before manifests
+        active_classes = tuple(overview.get("classes") or tree_classes(seed_dir, list(frames)))
+    indices = class_indices(active_classes)
 
     records: list[dict[str, Any]] = []
     for level in LEVEL_ORDER:
@@ -518,11 +522,13 @@ def seed_dir_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict
         if not level_bases:
             continue
         missing = [name for name in level_bases if name not in frames]
+        # a partly pooled level would bias the score
         if missing:
             logger.warning("%s %s: missing bases %s, skipping level", seed_dir, level, missing)
             continue
         level_parts = [frames[name] for name in level_bases]
         pooled = pool_confusions([confusion_from_predictions(part) for part in level_parts])
+        # summed matrices must match the concatenated predictions
         assert_pooled_equals_concatenated(level_parts, pooled, f"{seed_dir.name}/{level}")
         records.append(
             {
