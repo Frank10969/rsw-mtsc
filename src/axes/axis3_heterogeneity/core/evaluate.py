@@ -350,13 +350,37 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return {level: pd.concat(by_level[level], ignore_index=True) for level in LEVEL_ORDER if level in by_level}
 
 
+def pooled_confusion(parts: Sequence[pd.DataFrame], label: str) -> NDArray[np.int64]:
+    """Return the summed confusion matrix of prediction tables, checked against all rows.
+
+    Parameters
+    ----------
+    parts : sequence of DataFrame
+        Prediction tables to pool.
+    label : str
+        Name of the group in the error message.
+
+    Returns
+    -------
+    ndarray of shape (n_classes, n_classes)
+        Element-wise sum of the confusion matrices of ``parts``.
+
+    Raises
+    ------
+    ValueError
+        If the sum differs from the matrix of the concatenated predictions.
+    """
+    pooled = pool_confusions([confusion_from_predictions(part) for part in parts])
+    # summed matrices must match the concatenated predictions
+    assert_pooled_equals_concatenated(parts, pooled, label)
+    return pooled
+
+
 def pooled_confusions(groups: dict[tuple[str, str], list[pd.DataFrame]]) -> dict[tuple[str, str], NDArray[np.int64]]:
     """Sum the confusion matrices of each group and check the sums."""
     pooled: dict[tuple[str, str], NDArray[np.int64]] = {}
     for key, parts in groups.items():
-        matrix = pool_confusions([confusion_from_predictions(part) for part in parts])
-        assert_pooled_equals_concatenated(parts, matrix, f"{key[0]}/{key[1]}")
-        pooled[key] = matrix
+        pooled[key] = pooled_confusion(parts, f"{key[0]}/{key[1]}")
     return pooled
 
 

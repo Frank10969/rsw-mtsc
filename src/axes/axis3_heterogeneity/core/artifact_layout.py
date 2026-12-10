@@ -1,4 +1,7 @@
-"""File names, table names and class tags of the axis 3 outputs."""
+"""File names, table names and class tags of the axis 3 outputs.
+
+Also reads the classes from manifests and scores confusion counts.
+"""
 
 from __future__ import annotations
 

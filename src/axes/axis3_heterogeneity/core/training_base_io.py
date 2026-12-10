@@ -1,10 +1,4 @@
-"""Training base identity, row selection, metrics and output writing.
-
-A training base is the train and test data of one heterogeneity level. D-HI pools all material
-groups, D-M holds one material group and D-LO one material group within one thickness bin.
-A split manifest is a parquet file that lists the sample ids of one split side. The run manifest
-records the inputs, package versions and git revision of one base run.
-"""
+"""Training base identity, row selection, metrics and output writing."""
 
 from __future__ import annotations
 
@@ -12,7 +6,6 @@ import hashlib
 import json
 import os
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -39,6 +32,7 @@ from lib.constants import MAJORITY_ESTIMATOR as MAJORITY_ESTIMATOR
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.io import write_metrics, write_text_atomic
 from lib.logging_setup import get_logger
+from lib.runlog import now_iso
 from lib.splits.axis3 import (
     FOUR_CLASSES,
     LEVEL_DHI,
@@ -70,6 +64,9 @@ DIGEST_LENGTH = 8
 
 class TrainingBase(NamedTuple):
     """One training base of the heterogeneity hierarchy.
+
+    A training base is the train and test data of one heterogeneity level. D-HI pools all material
+    groups, D-M holds one material group and D-LO one material group within one thickness bin.
 
     Attributes
     ----------
@@ -139,6 +136,8 @@ def sample_ids_digest(sample_ids: Iterable[str]) -> str:
 
 def manifest_side_positions(base: TrainingBase, split: str, cut: str) -> np.ndarray | None:
     """Return manifest row positions for D-LO, None for D-HI and D-M.
+
+    A split manifest is a parquet file that lists the sample ids of one split side.
 
     Raises
     ------
@@ -279,6 +278,7 @@ def build_training_base_manifest(
 ) -> dict:
     """Return the manifest of one training base run.
 
+    The run manifest records the inputs, package versions and git revision of one base run.
     Paths are relative to the data folder. TabPFN runs record ``fit_mode``, baselines record ``estimator``.
     """
     data_dir = paths.data_dir()
@@ -302,7 +302,7 @@ def build_training_base_manifest(
         "test_manifest": relative(base_manifest_path(base, TEST_LABEL, cut)),
         "packages": package_versions(MANIFEST_PACKAGES),
         **git_revision(),
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": now_iso(),
     }
 
 
