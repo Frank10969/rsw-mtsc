@@ -99,7 +99,7 @@ def attribution_mean_occlusion_table(
     main_occlusion: dict[str, Any],
     class_names: Sequence[str],
 ) -> pd.DataFrame:
-    """Return class-mean Occlusion attributions aligned to the 800-step timeline.
+    """Return class-mean Occlusion attributions aligned to the common timeline.
 
     Parameters
     ----------
@@ -150,6 +150,15 @@ def normalization_force_table(quartiles: pd.DataFrame) -> pd.DataFrame:
     return frame[columns].reset_index(drop=True)
 
 
+def window_index_per_timestep(windows: np.ndarray, timesteps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the window index of every timestep and the mask of timesteps inside the windows."""
+    edges = np.append(windows[:, 0], windows[-1, 1])
+    inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
+    # clip keeps outside timesteps on the first or last window, the mask hides them
+    window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
+    return window_idx, inside
+
+
 def attribution_curves_burnt_spot_table(
     attributions_by_panel: dict[tuple[str, str], dict[str, Any]],
     burnt_spot_curves: dict[str, np.ndarray],
@@ -163,7 +172,7 @@ def attribution_curves_burnt_spot_table(
     attributions_by_panel : dict
         Mapping ``{(method, trim): attribution_dict}``.
     burnt_spot_curves : dict
-        Mapping ``{pipeline_id: raw_mean_curve}`` of shape ``(n_channels, 800)``.
+        Mapping ``{pipeline_id: raw_mean_curve}`` of shape ``(n_channels, n_timepoints)``.
     burnt_spot_counts : dict
         Mapping ``{pipeline_id: n_burnt_spot}``.
     burnt_spot_class_idx : int
@@ -175,7 +184,7 @@ def attribution_curves_burnt_spot_table(
         Columns ``method, trim, channel, timestep, window_start, window_end,
         mean_signal, attribution, n``.
     """
-    timesteps = np.arange(PHASE_BOUNDARIES["POST"][1])
+    timesteps = np.arange(PHASE_BOUNDARIES["POST"][1])  # POST ends the common timeline
     tables: list[pd.DataFrame] = []
     for method, trim in itertools.product(rf.ATTRIBUTION_METHODS, TRIM_LEVELS):
         pipeline_id = f"{trim}_global_z"
@@ -183,14 +192,13 @@ def attribution_curves_burnt_spot_table(
         is_burnt_spot = record["classes"] == burnt_spot_class_idx
         mean_attribution = record["attribution"][is_burnt_spot].mean(axis=0)
 
-        # Window of every timestep. Timesteps outside all windows get NaN below.
+        # window bounds as float so np.where can mix them with NaN
         windows = (record["windows"] + attribution.pipeline_offset(pipeline_id)).astype(float)
-        edges = np.append(windows[:, 0], windows[-1, 1])
-        inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
-        window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
+        window_idx, inside = window_index_per_timestep(windows, timesteps)
         attribution_by_timestep = mean_attribution[:, window_idx].astype(float)
 
         for ch_idx, channel in enumerate(rf.CHANNELS):
+            # timesteps outside all windows get NaN for window bounds and attribution
             table = pd.DataFrame(
                 {
                     rf.METHOD_COLUMN: method,

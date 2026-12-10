@@ -48,7 +48,7 @@ BURNT_SPOT_CLASS = "Burnt Spot"
 
 
 def pipeline_offset(pipeline_id: str) -> int:
-    """Return the timeline start offset of ``pipeline_id`` on the 800-step axis."""
+    """Return the timeline start offset of ``pipeline_id`` on the common timeline."""
     return PRE_PHASE_LENGTH if pipeline_id.startswith("main") else 0
 
 

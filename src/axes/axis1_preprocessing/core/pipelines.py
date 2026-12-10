@@ -184,6 +184,17 @@ def rms_noise(std_by_pipeline: dict[tuple[str, str], float], pipelines: list[tup
 EFFECT_NORMS = [norm for norm in NORM_LEVELS if norm != "none"]
 
 
+def mean_contrast(
+    mean_by_pipeline: dict[tuple[str, str], float],
+    std_by_pipeline: dict[tuple[str, str], float],
+    pairs: list[tuple[tuple[str, str], tuple[str, str]]],
+) -> dict[str, float]:
+    """Return the mean difference over pipeline pairs and its RMS seed noise."""
+    differences = [mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in pairs]
+    cells = [pipeline for pair in pairs for pipeline in pair]
+    return {"effect": float(np.mean(differences)), "noise": rms_noise(std_by_pipeline, cells)}
+
+
 def trim_main_effect(
     mean_by_pipeline: dict[tuple[str, str], float], std_by_pipeline: dict[tuple[str, str], float]
 ) -> dict[str, float]:
@@ -191,12 +202,8 @@ def trim_main_effect(
 
     The result has keys ``"effect"`` and ``"noise"``. The noise is the RMS seed std of all cells involved.
     """
-    trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]
-    effect = float(np.mean([mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in trim_pairs]))
-    return {
-        "effect": effect,
-        "noise": rms_noise(std_by_pipeline, [pipeline for pair in trim_pairs for pipeline in pair]),
-    }
+    trim_pairs = [(("main", norm), ("pad", norm)) for norm in NORM_LEVELS]  # MAIN against pad at each norm level
+    return mean_contrast(mean_by_pipeline, std_by_pipeline, trim_pairs)
 
 
 def norm_main_effects(
@@ -208,12 +215,8 @@ def norm_main_effects(
     """
     effects: dict[str, dict[str, float]] = {}
     for norm in EFFECT_NORMS:
-        pairs = [((trim, norm), (trim, "none")) for trim in TRIM_LEVELS]
-        effect = float(np.mean([mean_by_pipeline[a] - mean_by_pipeline[b] for a, b in pairs]))
-        effects[norm] = {
-            "effect": effect,
-            "noise": rms_noise(std_by_pipeline, [pipeline for pair in pairs for pipeline in pair]),
-        }
+        pairs = [((trim, norm), (trim, "none")) for trim in TRIM_LEVELS]  # norm against none at each trim level
+        effects[norm] = mean_contrast(mean_by_pipeline, std_by_pipeline, pairs)
     return effects
 
 

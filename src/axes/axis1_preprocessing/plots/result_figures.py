@@ -377,7 +377,7 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
 
 
 def shade_pre_post_phases(ax: Axes) -> None:
-    """Shade PRE and POST welding phases on the 800-step timeline."""
+    """Shade PRE and POST welding phases on the common timeline."""
     for phase in ("PRE", "POST"):
         ax.axvspan(
             *PHASE_BOUNDARIES[phase],
@@ -426,7 +426,7 @@ def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
         Channel-by-class grid comparing pad and MAIN mean Occlusion profiles.
     """
     classes = sorted(str(name) for name in table[CLASS_COLUMN].unique())
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             len(CHANNELS),
@@ -442,12 +442,14 @@ def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
             for row_idx, channel in enumerate(CHANNELS):
                 ax = axes[row_idx, col_idx]
                 profiles = table[(table[CLASS_COLUMN] == quality_class) & (table[CHANNEL_COLUMN] == channel)]
-                counts.update(mean_occlusion_panel(ax, profiles))
+                counts.update(mean_occlusion_panel(ax, profiles))  # counts per trim level, same for every channel
                 ax.set_xlim(0, timeline_end)
                 if col_idx == 0:
                     ax.set_ylabel(f"Attribution {CHANNEL_SYMBOLS[channel]}")
+            n_pad = counts.get("pad", 0)
+            n_main = counts.get("main", 0)
             axes[0, col_idx].set_title(
-                f"{quality_class}\n$n_\\mathrm{{pad}} = {counts.get('pad', 0)}$\n$n_\\mathrm{{MAIN}} = {counts.get('main', 0)}$"
+                f"{quality_class}\n$n_\\mathrm{{pad}} = {n_pad}$\n$n_\\mathrm{{MAIN}} = {n_main}$"
             )
             axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
         fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
