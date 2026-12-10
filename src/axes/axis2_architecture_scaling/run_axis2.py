@@ -566,7 +566,6 @@ def launch_cell(
     cell = cell_name(model, train_size)
     out_dir = cell_out_dir(root, model, train_size)
     log_path = out_dir / TRAINING_LOG_FILE
-    has_stale_metrics = (out_dir / METRICS_FILE).exists()
 
     started = now_iso()
     t0 = time.perf_counter()
@@ -575,8 +574,7 @@ def launch_cell(
         out_dir.mkdir(parents=True, exist_ok=True)
         cmd = compose_command(spec, model, train_size, out_dir, seed)
         wait_for_free_memory()
-        if has_stale_metrics:
-            (out_dir / METRICS_FILE).unlink(missing_ok=True)  # stale metrics would make classify report this run as ok
+        (out_dir / METRICS_FILE).unlink(missing_ok=True)  # stale metrics would make classify report this run as ok
         logger.info("cell %s: launching (%s), timeout=%ss", cell, spec.kind, timeout_s)
         # grace period on top of the cell timeout for the post-hoc stage
         result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)

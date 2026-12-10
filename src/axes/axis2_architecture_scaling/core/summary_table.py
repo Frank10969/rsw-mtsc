@@ -37,6 +37,8 @@ from lib.runlog import now_iso
 
 logger = get_logger(__name__)
 
+MetricsByCell = dict[tuple[str, int], dict[str, Any] | None]
+
 IDENTITY_COLUMNS = ("model", "train_size")
 STATUS_COLUMNS = ("status", "error_type")
 POSTHOC_METRIC_COLUMNS = (
@@ -227,7 +229,7 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
     return {**derived_class_metrics(metrics), **scalars}
 
 
-def load_cells_metrics(records: list[dict], run_dir: Path) -> dict[tuple[str, int], dict | None]:
+def load_cells_metrics(records: list[dict], run_dir: Path) -> MetricsByCell:
     """Load ``metrics.json`` once per ok cell in ``records``."""
     return {
         (record["model"], int(record["train_size"])): (
@@ -243,7 +245,7 @@ def cell_fields(
     run_dir: Path,
     record: dict,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> tuple[dict | None, dict]:
     """Return metrics and flat fields of a cell, or ``(None, {})`` unless ok."""
     if record["status"] != "ok":
@@ -269,7 +271,7 @@ def build_metric_table(
     records: list[dict],
     run_dir: Path,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> pd.DataFrame:
     """Build the wide metric table, one row per cell.
 
@@ -334,7 +336,7 @@ def build_long_table(
     metric_table: pd.DataFrame,
     run_dir: Path,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> pd.DataFrame:
     """Build the long table with one row per cell and metric.
 
