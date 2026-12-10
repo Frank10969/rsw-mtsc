@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from numpy.typing import NDArray
+from sklearn.preprocessing import StandardScaler
 
 from lib.constants import RANDOM_STATE
 from lib.estimators import BaseTSCEstimator
@@ -84,18 +86,15 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
     @staticmethod
     def has_categoricals(X: Any) -> bool:
         """Return True if X is a DataFrame with at least one category column."""
-        import pandas as pd
-
         return isinstance(X, pd.DataFrame) and not X.select_dtypes(include=["category"]).columns.empty
 
-    def prepare_features(self, X: NDArray[Any]) -> Any:
+    def prepare_features(self, X: pd.DataFrame | NDArray[Any]) -> pd.DataFrame | NDArray[Any]:
         """Keep DataFrames with category columns and convert other input to ndarray."""
         return X if self.has_categoricals(X) else np.asarray(X)
 
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:
         """Fit the optional scaler and the XGBoost model."""
         import xgboost as xgb
-        from sklearn.preprocessing import StandardScaler
 
         self.categorical_ = self.has_categoricals(X)
         y_idx = np.searchsorted(self.classes_, y)  # XGBoost expects labels 0 .. n_classes - 1
@@ -112,7 +111,7 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
         model.fit(self.transform_features(X), y_idx, sample_weight=sample_weight)
         self.classifier_ = model
 
-    def transform_features(self, X: NDArray[Any]) -> Any:
+    def transform_features(self, X: pd.DataFrame | NDArray[Any]) -> pd.DataFrame | NDArray[Any]:
         """Apply the fitted scaler unless the model uses native categoricals."""
         if self.categorical_:
             return X

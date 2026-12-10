@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from sklearn.linear_model import RidgeClassifierCV
+from sklearn.preprocessing import StandardScaler
 
 from lib.constants import RANDOM_STATE
 from lib.estimators import BaseTSCEstimator
@@ -68,8 +70,6 @@ class MiniRocketEstimator(BaseTSCEstimator):
     def fit_model(self, X: NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:
         """Fit transform, optional scaler and ridge classifier."""
         from aeon.transformations.collection.convolution_based import MiniRocket
-        from sklearn.linear_model import RidgeClassifierCV
-        from sklearn.preprocessing import StandardScaler
 
         X = np.asarray(X)
         self.transformer_ = MiniRocket(n_kernels=self.n_kernels, random_state=self.random_state, n_jobs=self.n_jobs)
