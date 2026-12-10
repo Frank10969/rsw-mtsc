@@ -114,17 +114,18 @@ def enable_cast_fallback_on_blackwell(gpus: list[Any]) -> None:
 
     for gpu in gpus:
         details = tf.config.experimental.get_device_details(gpu)
-        cc = details.get("compute_capability", (0, 0))
+        cc = details.get("compute_capability", (0, 0))  # (0, 0) for a device without a reported capability
         # Compute capability 12 (Blackwell): some cast kernels fail on the GPU.
         if cc[0] >= 12:
             patch_cast_for_blackwell()
             logger.info("Blackwell GPU detected (CC %d.%d). Cast CPU-fallback enabled.", cc[0], cc[1])
-            return
+            return  # the patch is global, one card is enough
 
 
 def set_mixed_precision(config: dict[str, Any]) -> None:
     """Set the Keras mixed-precision policy if the config asks for one."""
     policy_name = config.get("MIXED_PRECISION_POLICY")
+    # the flag alone selects float16
     if config.get("MIXED_PRECISION", False) and not policy_name:
         policy_name = "mixed_float16"
     if not policy_name:
@@ -150,6 +151,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
         set), ``MIXED_PRECISION`` (default False, True without a policy name
         selects ``mixed_float16``) and ``USE_XLA`` (default False).
     """
+    # XLA_FLAGS and PATH must be set before tensorflow loads
     setup_blackwell_env()
 
     import tensorflow as tf
@@ -173,6 +175,7 @@ def configure_gpu(config: dict[str, Any]) -> None:
         logger.debug("No GPU found. Using CPU.")
         return
 
+    # set_memory_growth raises RuntimeError once the GPUs are initialized, as on later seeds
     try:
         if config.get("GPU_MEMORY_GROWTH", True):
             for gpu in gpus:

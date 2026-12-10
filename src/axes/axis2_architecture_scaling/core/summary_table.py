@@ -344,6 +344,8 @@ def build_long_table(
     for _, table_row in metric_table.iterrows():
         model, train_size, status = table_row["model"], int(table_row["train_size"]), table_row["status"]
         key = (model, train_size)
+        # only ok cells have stored confusion matrices
+        # preloaded metrics win over a read from disk
         if status != "ok":
             metrics = None
         elif metrics_by_cell is not None and key in metrics_by_cell:
@@ -353,6 +355,7 @@ def build_long_table(
         identity = {"model": model, "train_size": train_size, "status": status}
         counts = confusion_entries(metrics) if metrics is not None else {}
         cells.append((table_row, identity, counts))
+    # union of names, so every cell gets the same metric rows
     confusion_names = sorted({name for _, _, counts in cells for name in counts})
 
     scalar_columns = [
@@ -369,7 +372,7 @@ def build_long_table(
         for column in scalar_columns:
             rows.append({**identity, "metric": column, "value": table_row[column]})
         for name in confusion_names:
-            rows.append({**identity, "metric": name, "value": counts.get(name, float("nan"))})
+            rows.append({**identity, "metric": name, "value": counts.get(name, float("nan"))})  # NaN where absent
     return pd.DataFrame(rows, columns=list(LONG_TABLE_COLUMNS))
 
 

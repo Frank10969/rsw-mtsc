@@ -75,17 +75,19 @@ def load_parquet_data(
 
     logger.info("Loading parquet data from: %s", parquet_path)
 
+    # chunked path filters per batch, so peak memory stays low
     if use_chunked:
         df = load_parquet_chunked(parquet_path, columns, chunk_size, filters)
     else:
         df = pd.read_parquet(parquet_path, columns=columns, filters=filters, engine="pyarrow")
 
-    initial_rows = len(df)
+    initial_rows = len(df)  # after the read filters, so the removed share ignores them
     logger.info("Loaded %d samples with %d columns from parquet", initial_rows, df.shape[1])
 
     if timeseries_columns:
         df = drop_missing_or_nan_series(df, timeseries_columns)
 
+    # dropna does not look inside series cells
     if drop_na:
         rows_before = len(df)
         df = df.dropna(axis=0, how="any")

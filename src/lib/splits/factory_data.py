@@ -125,8 +125,8 @@ def keep_steel_welds(df: pd.DataFrame, factory: str) -> pd.DataFrame:
         raise SplitCreationError(
             f"{factory}: none of the steel material_type columns present: {STEEL_MATERIAL_TYPE_COLS}"
         )
-    is_steel = (df[present_steel_cols].fillna(0) > 0).any(axis=1)
-    steel = df[is_steel].copy()
+    is_steel = (df[present_steel_cols].fillna(0) > 0).any(axis=1)  # NaN counts as no material
+    steel = df[is_steel].copy()  # copy, so later writes leave df alone
     logger.info(
         "%s kept steel-only: removed %d non-steel (aluminium/unknown-material) rows (%d remaining)",
         factory,
@@ -176,6 +176,8 @@ def drop_empty_columns(df: pd.DataFrame, factory: str) -> pd.DataFrame:
 
 def drop_incomplete_metadata(df: pd.DataFrame, factory: str) -> pd.DataFrame:
     """Drop rows with NaN in any column that is not a padded signal column."""
+    # signal cells hold arrays
+    # drop_incomplete_signals checks them
     meta_cols = [column for column in df.columns if column not in TIMESERIES_PADDING]
     complete = df.dropna(subset=meta_cols)
     n_dropped = len(df) - len(complete)
@@ -189,6 +191,7 @@ def drop_incomplete_signals(df: pd.DataFrame, factory: str) -> pd.DataFrame:
     for column in TIMESERIES_PADDING:
         if column not in df.columns:
             continue
+        # each cell holds an array, so NaN is tested per cell
         has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
         n_bad = int(has_nan.sum())
         if n_bad > 0:

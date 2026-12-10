@@ -100,6 +100,7 @@ def select_subset_columns(
     if subset not in TABPFN_SUBSETS:
         raise ValueError(f"unknown subset {subset!r}: expected one of {TABPFN_SUBSETS}")
     ordered = list(columns)
+    # names, not positions, tell catch22 features from metadata
     catch22_set = set(get_catch22_feature_names(CHANNEL_COLUMNS) if catch22_columns is None else catch22_columns)
     if subset == SUBSET_METADATA_ONLY:
         selected = [col for col in ordered if col not in catch22_set]
@@ -110,6 +111,7 @@ def select_subset_columns(
     elif subset == SUBSET_POINT_ONLY:
         selected = [col for col in ordered if col == point_column]
     else:
+        # without_point, the only subset left after the check above
         selected = [col for col in ordered if col != point_column]
     if not selected:
         raise ValueError(f"subset {subset!r} matched no columns")
@@ -240,7 +242,7 @@ def load_saved_train_features(
     context_path: Path, train_size: int, data_dir: Path, split_dir: Path
 ) -> tuple[pd.DataFrame, NDArray[Any], dict[str, list[Any]]]:
     """Load numeric training features, labels and category levels of a saved run."""
-    with np.load(context_path, allow_pickle=True) as data:
+    with np.load(context_path, allow_pickle=True) as data:  # columns are stored as object array
         X_train = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
         y_train = np.asarray(data["y"])
     meta_train = load_train_meta_rows(split_dir, load_local_indices(data_dir, train_size))
@@ -258,6 +260,8 @@ def extract_train_features(
         X_raw, catch22_train_cache_path(data_dir, train_size), CHANNEL_COLUMNS, "Catch22 train", extractor
     )
     train_frame = combine_features(catch22, catch22_names, load_train_meta_rows(split_dir, local_indices))
+    # levels from train side only
+    # test side is encoded with them
     levels = category_levels(train_frame)
     return to_tabpfn_numeric(train_frame, levels), y_train, levels, catch22_names
 
@@ -316,6 +320,7 @@ def load_tabpfn_subset_data(
         )
 
     X_test_num = to_tabpfn_numeric(combine_features(catch22_test, catch22_names, meta_test), levels)
+    # column mismatch would shift features between train and test
     if list(X_test_num.columns) != list(X_train_num.columns):
         raise ValueError(
             f"rebuilt test columns ({len(X_test_num.columns)}) differ from training columns "

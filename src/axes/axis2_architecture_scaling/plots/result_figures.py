@@ -242,6 +242,7 @@ def draw_end_labels(ax: Axes, ends: dict[str, tuple[int, float, bool]]) -> None:
     low, high = ax.get_ylim()
     placed = spread_labels({model: value for model, (_, value, _) in ends.items()}, LABEL_MIN_GAP * (high - low))
     for model, (size, value, probe) in ends.items():
+        # a series that ends early names its last size
         early = f" ({style.format_int(size)})" if size != LARGEST else ""
         ax.annotate(
             f"{style.format_number(value, VALUE_DECIMALS)}{PROBE_MARK if probe else ''}{early}",
@@ -376,6 +377,8 @@ def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
             scaling_panel(ax, table, metric)
             ax.set_ylabel(style.METRIC_LABELS[metric])
         layout.panel_letters(axes)
+        # legend after the layout pass
+        # tight_layout ignores figure legends
         fig.tight_layout()
         layout.bottom_legend(fig, training_size_handles(table), ncol=WIDE_LEGEND_COLUMNS)
     return fig
@@ -384,6 +387,7 @@ def draw_training_size_metrics(table: pd.DataFrame) -> Figure:
 def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
     """Draw the recall heatmap of one training size and return the image."""
     models = [*ARCHITECTURES, *REFERENCES]
+    # NaN marks cells without a result
     values = np.full((len(models), len(CLASSES)), np.nan)
     texts = [["" for _ in CLASSES] for _ in models]
     raw_texts = [["" for _ in CLASSES] for _ in models]
@@ -399,10 +403,12 @@ def recall_panel(ax: Axes, table: pd.DataFrame, size: int) -> Any:
             values[i, j] = row[RECALL_EFFECTIVE_COLUMN]
             mark = PROBE_MARK if bool(row[PROBE_COLUMN]) else ""
             texts[i][j] = f"{style.format_number(row[RECALL_EFFECTIVE_COLUMN], CELL_DECIMALS)}{mark}"
+            # raw recall in brackets only where a correction applies
             if bool(row[CORRECTED_COLUMN]):
                 raw_texts[i][j] = f"({style.format_number(row[RECALL_RAW_COLUMN], CELL_DECIMALS)})"
-            supports[name] = int(row[SUPPORT_COLUMN])
+            supports[name] = int(row[SUPPORT_COLUMN])  # same test set for every model
     columns = [f"{name}\nn = {style.format_int(supports[name])}" if name in supports else name for name in CLASSES]
+    # reference models have no architecture name
     labels = [style.ARCHITECTURE_NAMES.get(model) or RECALL_REFERENCE_NAMES[model] for model in models]
     image = layout.heatmap_panel(ax, values, texts, labels, columns, missing, raw_texts)
     ax.tick_params(axis="x", labelrotation=90)
@@ -440,6 +446,7 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
         )
         images = [recall_panel(ax, table, size) for ax, size in zip(axes, SIZES, strict=True)]
         layout.panel_letters(axes, [f"{size_power(size)} training welds" for size in SIZES])
+        # panels share a fixed color range, so the last image serves the colorbar
         layout.shared_colorbar(fig, images[-1], axes, RECALL_COLORBAR)
         notes = [RECALL_RAW_NOTE]
         for name in probe_architectures(table):

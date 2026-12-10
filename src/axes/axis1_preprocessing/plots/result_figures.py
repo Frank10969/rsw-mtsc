@@ -244,7 +244,7 @@ def cell_panel(ax: Axes, panel: pd.DataFrame, ylabel: str) -> bool:
     bottom, top = style.tight_ylim(values, pad_fraction=CELL_PAD_FRACTION)
     bottom = max(bottom, 0.0)
     ax.set_ylim(bottom, top)
-    ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)
+    ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)  # label flags a truncated axis
     ax.set_xticks(range(len(NORM_LEVELS)))
     ax.set_xticklabels([f"{NORM_LABELS[norm]}\n{NORM_CODES[norm]}" for norm in NORM_LEVELS])
     ax.set_xlim(-X_PAD, len(NORM_LEVELS) - 1 + X_PAD)
@@ -280,6 +280,8 @@ def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
             if cell_panel(ax, panel, ylabel):
                 has_line = True
         panel_letters(panels)
+        # legend after the layout pass
+        # tight_layout ignores figure legends
         fig.tight_layout()
         handles = trim_handles()
         if has_line:
@@ -396,9 +398,11 @@ def mean_occlusion_panel(ax: Axes, profiles: pd.DataFrame) -> dict[str, int]:
     shade_pre_post_phases(ax)
     for trim in TRIM_LEVELS:
         sub = profiles[profiles[TRIM_COLUMN] == trim].sort_values(WINDOW_START_COLUMN)
+        # class can lack a trim level
         if sub.empty:
             continue
-        counts[trim] = int(sub[N_COLUMN].iloc[0])
+        counts[trim] = int(sub[N_COLUMN].iloc[0])  # n repeats on every window row
+        # stairs take one more edge than values
         edges = np.append(sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1]))
         ax.stairs(
             sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
@@ -471,9 +475,11 @@ def draw_normalization_force(table: pd.DataFrame) -> Figure:
         Four-panel comparison across ``none``, ``global_z``, ``instance_z``
         and ``point_z``.
     """
+    # table without channel column holds force only
     frame = table[table[CHANNEL_COLUMN] == "force"] if CHANNEL_COLUMN in table.columns else table
+    # fixed class order, absent classes skipped
     present_classes = [name for name in CLASS_DISPLAY_ORDER if name in set(frame[CLASS_COLUMN])]
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             1,
@@ -511,6 +517,7 @@ def draw_normalization_force(table: pd.DataFrame) -> Figure:
             ax.set_xlabel(TIMESTEP_LABEL)
             ax.set_title(f"{NORM_HEADER_LABELS[norm]} ({NORM_CODES[norm]})")
             ax.set_ylabel("$F$ in kN" if norm == "none" else "$F$ (normalized)")
+        # loc outside needs constrained layout
         fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
     return fig
 
@@ -577,8 +584,9 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
         ``(2, 98)`` percentiles and a white zero marker.
     """
     columns = [(method, trim) for method in ATTRIBUTION_METHODS for trim in TRIM_LEVELS]
+    # one color scale per method, shared by its trim columns
     norms = {method: attribution_norm(table, method) for method in ATTRIBUTION_METHODS}
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             len(CHANNELS),
@@ -591,7 +599,7 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
         )
         for col_idx, (method, trim) in enumerate(columns):
             sub_col = table[(table[METHOD_COLUMN] == method) & (table[TRIM_COLUMN] == trim)]
-            n_val = int(sub_col[N_COLUMN].iloc[0])
+            n_val = int(sub_col[N_COLUMN].iloc[0])  # n repeats on every row
             axes[0, col_idx].set_title(f"{METHOD_LABELS[method]} {TRIM_SHORT_LABELS[trim]}\n$n = {n_val}$")
             axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
             for row_idx, channel in enumerate(CHANNELS):
@@ -608,6 +616,7 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
                 ax.set_xlim(0, timeline_end)
                 if col_idx == 0:
                     ax.set_ylabel(CHANNEL_UNIT_LABELS[channel])
+        # one colorbar per method, spanning its trim columns
         cmap = plt.get_cmap(ATTRIBUTION_CMAP)
         for m_idx, method in enumerate(ATTRIBUTION_METHODS):
             span = len(TRIM_LEVELS)
@@ -616,9 +625,10 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
                 ax=axes[:, m_idx * span : (m_idx + 1) * span],
                 label=METHOD_LABELS[method],
                 location="bottom",
-                extend="both",
+                extend="both",  # the percentile clip leaves values outside the scale
                 shrink=COLORBAR_SHRINK,
             )
+            # zero marker only where the scale crosses zero
             if norms[method].vmin < 0 < norms[method].vmax:
                 cbar.ax.axvline(0, color="white")
     return fig

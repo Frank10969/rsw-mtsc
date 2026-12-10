@@ -508,6 +508,8 @@ def finished_record(root: Path, model: str, train_size: int) -> CellRecord | Non
 
     recorded = load_run_status(root / RUN_STATUS_FILE)
     if cell not in recorded:
+        # start and end share one stamp
+        # duration of the earlier run is unknown
         stamp = now_iso()
         record = CellRecord(model, train_size, "ok", None, stamp, stamp, 0.0)
         logger.info("cell %s: metrics.json without status -> ok, skip", cell)
@@ -636,6 +638,7 @@ def run_scaling_experiment(
     """
     root = default_run_dir() if run_dir is None else Path(run_dir)
     records: list[CellRecord] = []
+    # groupby needs equal train sizes adjacent, so the plan sorts by size
     for train_size, cells in groupby(build_plan(models, train_sizes), key=itemgetter(1)):
         for model, _ in cells:
             record = finished_record(root, model, train_size)

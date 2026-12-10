@@ -371,10 +371,13 @@ def run(
     """
     run_dir = Path(run_dir)
     run_pipelines, run_seeds = run_scope(pipelines, seeds)
+    # refuse before run folder is touched
     check_run_dir(run_dir, train_size, run_seeds)
 
     run_dir.mkdir(parents=True, exist_ok=True)
     manifest = Manifest(run_dir / MANIFEST_FILE)
+    # running entry saved before any work
+    # a killed process leaves it as running
     entry: dict[str, Any] = {
         "status": "running",
         "started_at": now_iso(),
@@ -396,6 +399,8 @@ def run(
                 run_pipeline(
                     pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
                 )
+            # run files need all seeds and every pipeline done on disk
+            # pipelines finished by earlier partial runs count
             full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
             if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
                 write_run_files(run_dir, inputs, train_size)

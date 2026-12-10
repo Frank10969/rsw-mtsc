@@ -105,6 +105,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
     import tensorflow as tf
     from aeon.classification.deep_learning import LITETimeClassifier
 
+    # patches before the first classifier is built
     apply_aeon_patches()
 
     model_path = config.MODEL_PATH
@@ -122,6 +123,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
         "file_path": model_path,
     }
 
+    # both callbacks sit inside the function because their base class needs the lazy tensorflow import
     class StoppedEpochLogger(tf.keras.callbacks.Callback):  # type: ignore[misc]
         """Log the epoch at which an ensemble member stopped training."""
 

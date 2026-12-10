@@ -233,6 +233,7 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
     list of Path
         Written CSV file paths.
     """
+    # occlusion tables feed mean table and curve overlay
     pad_occ = load_attributions(
         xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="pad_global_z", method="occlusion")
     )
@@ -251,12 +252,14 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
     curves_path = xai_dir / attribution.BURNT_SPOT_CURVES_FILE
     pad_lime_path = xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="pad_global_z", method="lime")
     main_lime_path = xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="main_global_z", method="lime")
+    # Burnt Spot overlay needs curve archive, both LIME files and the class
     if (
         curves_path.exists()
         and pad_lime_path.exists()
         and main_lime_path.exists()
         and attribution.BURNT_SPOT_CLASS in class_names
     ):
+        # NpzFile reads lazily, so arrays load inside the with block
         with np.load(curves_path) as archive:
             burnt_spot_curves = {
                 p: np.asarray(archive[f"{p}_mean"], dtype=float) for p in attribution.ATTRIBUTION_PIPELINES
@@ -268,6 +271,7 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
             ("occlusion", "pad"): pad_occ,
             ("occlusion", "main"): main_occ,
         }
+        # class code is the position in class_names
         burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)
         written.append(
             write_table(

@@ -237,6 +237,7 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
             1, len(COMPARISON_METRICS), figsize=(style.DOUBLE_COLUMN_WIDTH_IN, GAP_FIGURE_HEIGHT_IN)
         )
         for ax, metric in zip(axes, COMPARISON_METRICS, strict=True):
+            # loc fixes level order whatever the row order
             rows = data[data["metric"] == metric].set_index("level").loc[list(LEVEL_ORDER)]
             test_values, train_values = rows["test"].tolist(), rows["train"].tolist()
             ax.bar(
@@ -258,6 +259,7 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
             )
             style.label_bars(ax, test_positions, test_values)
             style.label_bars(ax, train_positions, train_values)
+            # gap label sits above the taller bar of each pair
             tops = np.maximum(test_values, train_values)
             for position, gap, top in zip(positions, rows["gap"], tops, strict=True):
                 ax.annotate(
@@ -271,12 +273,14 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
                     fontweight="bold",
                 )
             low, high = style.tight_ylim(test_values + train_values)
+            # headroom keeps the gap labels inside the axes
             ax.set_ylim(low, high + (high - low) * GAP_LABEL_HEADROOM)
             ax.set_xticks(positions)
             ax.set_xticklabels(LEVEL_ORDER)
             ax.set_title(style.METRIC_LABELS[metric])
             ax.set_xlabel(AXIS_LEVEL)
         fig.tight_layout()
+        # bars take one color per level, so the legend patches use the neutral reference color
         handles = [
             Patch(facecolor=style.REFERENCE_COLOR, edgecolor=style.REFERENCE_COLOR, label="Test"),
             Patch(

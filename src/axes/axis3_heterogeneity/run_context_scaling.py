@@ -160,6 +160,7 @@ def run_context_scaling(
     DataFrame
         Aggregated curve points in exporter schema ``CONTEXT_SCALING_COLUMNS``.
     """
+    # baselines allow only the full class set, checked before any write
     assert_baseline_classes(estimator, classes)
     root = cs.default_context_scaling_root(estimator, classes) if run_dir is None else Path(run_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -202,6 +203,7 @@ def run_context_scaling(
                 estimator=estimator,
             )
 
+    # a dry run fits nothing, so no curve points exist
     if dry_run:
         return pd.DataFrame(columns=cs.CONTEXT_SCALING_COLUMNS)
 

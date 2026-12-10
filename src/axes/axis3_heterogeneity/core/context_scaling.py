@@ -576,8 +576,9 @@ def aggregate_context_scaling(
     grouped = (
         pd.DataFrame(records)
         .groupby(["level", "n_train_rows"], sort=True)["balanced_accuracy"]
-        .agg(mean="mean", low="min", high="max", n_draws="size")
+        .agg(mean="mean", low="min", high="max", n_draws="size")  # low and high span the draws, no interval
         .reset_index()
         .sort_values(["level", "n_train_rows"], ignore_index=True)
     )
+    # column order of the exporter schema
     return grouped[CONTEXT_SCALING_COLUMNS]
