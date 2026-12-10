@@ -55,8 +55,10 @@ def prior_shift(proba: NDArray[Any], train_priors: NDArray[Any]) -> NDArray[Any]
     Saerens, Latinne and Decaestecker, "Adjusting the outputs of a classifier to
     new a priori probabilities: a simple procedure", Neural Computation, 2002.
     """
-    proba = as_proba_matrix(proba)
+    # conversion errors of both arguments come before the shape error
+    proba = np.asarray(proba, dtype=float)
     train_priors = np.asarray(train_priors, dtype=float)
+    proba = as_proba_matrix(proba)
     if train_priors.shape != (proba.shape[1],):
         raise ValueError(f"train_priors must have length n_classes={proba.shape[1]}, got shape {train_priors.shape}")
     adjusted = proba / train_priors
