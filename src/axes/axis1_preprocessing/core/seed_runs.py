@@ -9,6 +9,7 @@ import platform
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from axes.axis1_preprocessing.core.population_bundle import spill_root
 from axes.system_info import package_versions
 from lib.io import close_memmap, read_json, serialize, write_text_atomic
 from lib.logging_setup import get_logger
-from lib.proba import chunked
+from lib.proba import predict_in_chunks
 from lib.runlog import log_rss, malloc_trim
 from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
 from lib.splits.subsample import SUBSAMPLE_FILE
@@ -65,12 +66,49 @@ def spill(array: np.ndarray, spill_dir: Path, name: str) -> np.ndarray:
     return np.load(path, mmap_mode="r")
 
 
-@contextmanager
-def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, Any], Path]]:
-    """Load the train subsample of a run and the frozen test split for the length of a ``with`` block.
+@dataclass(frozen=True)
+class RunInputs:
+    """Train subsample and frozen test split of one run.
 
-    The test tensor is spilled to a memmap in a temporary directory. On exit the memmap is closed before the
-    directory is removed.
+    Attributes
+    ----------
+    X_train : ndarray of shape (n_train, n_channels, n_timepoints)
+        Train series of the subsample.
+    y_train : ndarray of shape (n_train,)
+        Train label codes.
+    point_train : ndarray of str of shape (n_train,)
+        Weld point of each train sample.
+    X_test : memmap of shape (n_test, n_channels, n_timepoints)
+        Test series, read-only.
+    y_test : ndarray of shape (n_test,)
+        Test label codes.
+    point_test : ndarray of str of shape (n_test,)
+        Weld point of each test sample.
+    classes_raw : ndarray of shape (n_classes,)
+        Class names in label-code order.
+    """
+
+    X_train: np.ndarray
+    y_train: np.ndarray
+    point_train: np.ndarray
+    X_test: np.ndarray
+    y_test: np.ndarray
+    point_test: np.ndarray
+    classes_raw: np.ndarray
+
+    @property
+    def n_classes(self) -> int:
+        """Return the number of classes."""
+        return len(self.classes_raw)
+
+
+@contextmanager
+def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[RunInputs, Path]]:
+    """Load the run train subsample and the frozen test split.
+
+    The inputs stay available for the length of a ``with`` block. The test tensor is spilled to a memmap in a
+    temporary directory. On exit the memmap is closed before the directory is removed, so the yielded
+    ``RunInputs`` holds a closed memmap afterwards.
 
     Parameters
     ----------
@@ -81,9 +119,8 @@ def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, An
 
     Yields
     ------
-    inputs : dict
-        Keys ``"X_train"``, ``"y_train"``, ``"point_train"``, ``"X_test"`` (read-only memmap), ``"y_test"``,
-        ``"point_test"``, ``"classes_raw"`` (class names in label-code order) and ``"n_classes"``.
+    inputs : RunInputs
+        Train subsample and test split. ``X_test`` is a read-only memmap.
     spill_dir : Path
         Temporary directory holding the test tensor memmap.
     """
@@ -95,43 +132,40 @@ def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[dict[str, An
         with np.load(split_dir / SPLIT_TEST_FILE) as archive:
             X_test = spill(archive["X"], spill_dir, "X_test.npy")
             y_test, point_test = archive["y"], archive["point"].astype(str)
-        gc.collect()
+        gc.collect()  # frees the in-memory test tensor after the spill
         malloc_trim()
         classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
-        inputs = {
-            "X_train": X_train,
-            "y_train": y_train,
-            "point_train": point_train,
-            "X_test": X_test,
-            "y_test": y_test,
-            "point_test": point_test,
-            "classes_raw": np.array(classes_raw),
-            "n_classes": len(classes_raw),
-        }
+        inputs = RunInputs(
+            X_train=X_train,
+            y_train=y_train,
+            point_train=point_train,
+            X_test=X_test,
+            y_test=y_test,
+            point_test=point_test,
+            classes_raw=np.array(classes_raw),
+        )
         try:
             yield inputs, spill_dir
         finally:
-            close_memmap(inputs.pop("X_test", None))
+            close_memmap(inputs.X_test)  # spill directory is removed right after
 
 
-def predict_chunked(estimator: Any, X: np.ndarray, method: str = "predict") -> np.ndarray:
+def predict_chunked(predict_fn: Callable[[np.ndarray], np.ndarray], X: np.ndarray) -> np.ndarray:
     """Call a prediction method on row chunks to bound memory.
 
     Parameters
     ----------
-    estimator : object
-        Fitted estimator.
+    predict_fn : callable
+        ``predict`` or ``predict_proba`` of a fitted estimator.
     X : ndarray of shape (n_samples, n_channels, n_timepoints)
         Input series.
-    method : {"predict", "predict_proba"}, default="predict"
-        Estimator method to call.
 
     Returns
     -------
     output : ndarray
         Concatenated method output over all rows.
     """
-    return chunked(getattr(estimator, method), PREDICT_CHUNK_ROWS)(X)
+    return predict_in_chunks(predict_fn, X, PREDICT_CHUNK_ROWS)
 
 
 def primary_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -300,7 +334,7 @@ class Manifest:
 
 
 def prepare_pipeline(
-    pipeline_id: str, inputs: dict[str, Any], spill_dir: Path
+    pipeline_id: str, inputs: RunInputs, spill_dir: Path
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any], Path]:
     """Transform the inputs for one pipeline and spill the test tensor to disk.
 
@@ -308,8 +342,8 @@ def prepare_pipeline(
     ----------
     pipeline_id : str
         One of ``PIPELINE_IDS``.
-    inputs : dict
-        Arrays yielded by ``load_inputs``.
+    inputs : RunInputs
+        Inputs yielded by ``load_inputs``.
     spill_dir : Path
         Directory for the spill file.
 
@@ -325,7 +359,7 @@ def prepare_pipeline(
         Spill file of ``X_test_t``. Absent if the transform already returned a memmap. The caller deletes it.
     """
     X_train_t, X_test_t, aux = transform_train_test(
-        pipeline_id, inputs["X_train"], inputs["X_test"], inputs["point_train"], inputs["point_test"]
+        pipeline_id, inputs.X_train, inputs.X_test, inputs.point_train, inputs.point_test
     )
     pipeline_spill = spill_dir / f"{pipeline_id}_X_test.npy"
     if not isinstance(X_test_t, np.memmap):
@@ -334,6 +368,13 @@ def prepare_pipeline(
         malloc_trim()
     log_rss(f"{pipeline_id} after preprocessing")
     return X_train_t, X_test_t, aux, pipeline_spill
+
+
+def release_pipeline_test(X_test_t: np.ndarray, pipeline_spill: Path, inputs: RunInputs) -> None:
+    """Close the transformed test memmap and delete its spill file."""
+    if X_test_t is not inputs.X_test:  # load_inputs closes its own memmap on exit
+        close_memmap(X_test_t)
+    pipeline_spill.unlink(missing_ok=True)  # after the close so no mapping holds the file
 
 
 def pipeline_done(pipeline_dir: Path) -> bool:

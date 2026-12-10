@@ -21,6 +21,7 @@ from axes.axis1_preprocessing.core.seed_runs import (
     PREDICTIONS_FILE,
     EstimatorFactory,
     Manifest,
+    RunInputs,
     default_estimator,
     environment,
     extend_record,
@@ -28,6 +29,7 @@ from axes.axis1_preprocessing.core.seed_runs import (
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
+    release_pipeline_test,
     seed_record,
     write_factorial_effects,
     write_json_atomic,
@@ -37,7 +39,7 @@ from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pip
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import close_memmap, read_json, serialize
+from lib.io import read_json, serialize
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (
@@ -135,7 +137,7 @@ def ensure_subsample(run_dir: Path, train_size: int) -> None:
 def run_pipeline(
     pipeline_id: str,
     run_dir: Path,
-    inputs: dict[str, Any],
+    inputs: RunInputs,
     seeds: list[int],
     estimator_factory: EstimatorFactory,
     manifest: Manifest,
@@ -150,8 +152,8 @@ def run_pipeline(
         One of ``PIPELINE_IDS``.
     run_dir : Path
         Run directory. Results go to its ``pipeline_id`` subfolder.
-    inputs : dict
-        Arrays yielded by ``load_inputs``.
+    inputs : RunInputs
+        Inputs yielded by ``load_inputs``.
     seeds : list of int
         Estimator seeds.
     estimator_factory : callable
@@ -168,7 +170,7 @@ def run_pipeline(
     manifest.save()
     pipeline_start = time.perf_counter()
     X_train_t, X_test_t, aux, pipeline_spill = prepare_pipeline(pipeline_id, inputs, spill_dir)
-    y_train, y_test = inputs["y_train"], inputs["y_test"]
+    y_train, y_test = inputs.y_train, inputs.y_test
     per_seed, seed_scores, preds_train, preds_test = [], [], [], []
     try:
         for seed in seeds:
@@ -178,17 +180,15 @@ def run_pipeline(
             estimator.fit(X_train_t, y_train)
             fit_s = time.perf_counter() - seed_start
             # Prediction on both splits
-            pred_train = predict_chunked(estimator, X_train_t)
-            pred_test = predict_chunked(estimator, X_test_t)
-            proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
+            pred_train = predict_chunked(estimator.predict, X_train_t)
+            pred_test = predict_chunked(estimator.predict, X_test_t)
+            proba_test = predict_chunked(estimator.predict_proba, X_test_t)
             del estimator
             # Scoring of this seed
             per_seed.append(
-                pipeline_metrics(
-                    pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
-                )
+                pipeline_metrics(pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs.classes_raw)
             )
-            seed_scores.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
+            seed_scores.append(seed_record(y_train, pred_train, y_test, pred_test, inputs.n_classes))
             preds_train.append(pred_train)
             preds_test.append(pred_test)
             seed_entry = {
@@ -212,10 +212,7 @@ def run_pipeline(
                 seed_entry["peak_rss_mb"],
             )
     finally:
-        if X_test_t is not inputs["X_test"]:
-            close_memmap(X_test_t)
-        del X_test_t
-        pipeline_spill.unlink(missing_ok=True)
+        release_pipeline_test(X_test_t, pipeline_spill, inputs)
     record = aggregate_seed_metrics(per_seed, tuple(seeds))
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
@@ -223,7 +220,7 @@ def run_pipeline(
     # Saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
-    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
+    class_names = [str(raw_class) for raw_class in inputs.classes_raw]
     plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
     stored = json.loads(json.dumps(serialize(record)))
@@ -232,15 +229,15 @@ def run_pipeline(
     manifest.save()
 
 
-def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> None:
+def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
     """Write the cross-pipeline figures and the run-level result files."""
     records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
             predictions[pipeline_id] = archive["pred_test"][0]
-    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
-    plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
+    class_names = [str(raw_class) for raw_class in inputs.classes_raw]
+    plot_cross_pipeline(predictions, inputs.y_test, inputs.point_test, records, train_size, class_names, run_dir)
     run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
     write_factorial_effects(run_dir)
     write_point_reference(run_dir)

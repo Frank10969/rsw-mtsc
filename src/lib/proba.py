@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 import gc
 import warnings
 from collections.abc import Callable
@@ -44,24 +43,21 @@ def scores_to_proba(classifier: Any, X: NDArray[Any]) -> NDArray[Any] | None:
     return None
 
 
-__all__ = ["chunked", "scores_to_proba", "softmax"]
-
-
-def chunked(predict_fn: Callable[..., Any], chunk_rows: int) -> Callable[..., Any]:
-    """Wrap ``predict_fn`` to run on chunks of at most ``chunk_rows`` rows.
+def predict_in_chunks(
+    predict_fn: Callable[[NDArray[Any]], NDArray[Any]], x: NDArray[Any], chunk_rows: int
+) -> NDArray[Any]:
+    """Return ``predict_fn`` applied to ``x`` in chunks of at most ``chunk_rows`` rows.
 
     Outputs are concatenated along the first axis. Garbage collection runs after
     each chunk to limit peak memory.
     """
+    if len(x) <= chunk_rows:  # direct call, no chunk copies
+        return predict_fn(x)
+    parts = []
+    for start in range(0, len(x), chunk_rows):
+        parts.append(predict_fn(x[start : start + chunk_rows]))
+        gc.collect()  # frees the chunk intermediates before the next chunk
+    return np.concatenate(parts)
 
-    @functools.wraps(predict_fn)
-    def call(x: NDArray[Any], *args: Any, **kwargs: Any) -> NDArray[Any]:
-        if len(x) <= chunk_rows:
-            return cast("NDArray[Any]", predict_fn(x, *args, **kwargs))
-        parts = []
-        for start in range(0, len(x), chunk_rows):
-            parts.append(predict_fn(x[start : start + chunk_rows], *args, **kwargs))
-            gc.collect()
-        return np.concatenate(parts)
 
-    return call
+__all__ = ["predict_in_chunks", "scores_to_proba", "softmax"]
