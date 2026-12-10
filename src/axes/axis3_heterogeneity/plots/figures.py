@@ -166,49 +166,52 @@ def figure_confusion_matrices(data: pd.DataFrame) -> Figure:
     Figure
         Rendered confusion matrix figure.
     """
-    fig = plt.figure(figsize=CONFUSION_FIGSIZE)
-    grid = fig.add_gridspec(1, len(LEVEL_ORDER) + 1, width_ratios=CONFUSION_WIDTH_RATIOS, **CONFUSION_GRID)
-    cbar_ax = fig.add_subplot(grid[0, len(LEVEL_ORDER)])
-    cbar_ax.tick_params(labelsize=CONFUSION_TICK_PT)
-    last = len(LEVEL_ORDER) - 1
-    for column, level in enumerate(LEVEL_ORDER):
-        rows = data[data["level"] == level]
-        class_names = list(dict.fromkeys(rows["true_class"]))
-        counts, shares = (
-            rows.pivot(index="true_class", columns="predicted_class", values=values).loc[class_names, class_names]
-            for values in ("count", "row_share")
-        )
-        ax = fig.add_subplot(grid[0, column])
-        draw_confusion_panel(
-            ax,
-            shares.to_numpy(),
-            confusion_cell_text(counts.to_numpy(), shares.to_numpy()),
-            class_names,
-            style.SHARE_VMIN,
-            style.SHARE_VMAX,
-            "",
-            cbar=column == last,
-            cbar_ax=cbar_ax,
-            annot_kws={"size": CONFUSION_ANNOT_PT},
-            square=True,
-        )
-        ax.tick_params(labelsize=CONFUSION_TICK_PT)
-        ax.set_xlabel(AXIS_PREDICTED, fontsize=CONFUSION_AXIS_PT)
-        partitions = int(rows["n_partitions"].iloc[0])
-        balanced_accuracy = style.format_number(float(rows["balanced_accuracy"].iloc[0]), style.VALUE_LABEL_DECIMALS)
-        ax.set_title(
-            f"{level} ({partitions} {'model' if partitions == 1 else 'models'})\n"
-            f"{BALANCED_ACCURACY_LABEL} {balanced_accuracy}",
-            fontsize=CONFUSION_TITLE_PT,
-            fontweight="bold",
-        )
-        ax.set_ylabel(AXIS_TRUE if column == 0 else "", fontsize=CONFUSION_AXIS_PT)
-        if column > 0:
-            ax.set_yticklabels([])
-    # square=True shrinks the panels inside their grid cells; the colorbar takes the height of the last panel.
-    ax.apply_aspect()
-    panel_box, bar_box = ax.get_position(), cbar_ax.get_position()
-    cbar_ax.set_position((bar_box.x0, panel_box.y0, bar_box.width, panel_box.height))
+    with style.context():
+        fig = plt.figure(figsize=CONFUSION_FIGSIZE)
+        grid = fig.add_gridspec(1, len(LEVEL_ORDER) + 1, width_ratios=CONFUSION_WIDTH_RATIOS, **CONFUSION_GRID)
+        cbar_ax = fig.add_subplot(grid[0, len(LEVEL_ORDER)])
+        cbar_ax.tick_params(labelsize=CONFUSION_TICK_PT)
+        last = len(LEVEL_ORDER) - 1
+        for column, level in enumerate(LEVEL_ORDER):
+            rows = data[data["level"] == level]
+            class_names = list(dict.fromkeys(rows["true_class"]))
+            counts, shares = (
+                rows.pivot(index="true_class", columns="predicted_class", values=values).loc[class_names, class_names]
+                for values in ("count", "row_share")
+            )
+            ax = fig.add_subplot(grid[0, column])
+            draw_confusion_panel(
+                ax,
+                shares.to_numpy(),
+                confusion_cell_text(counts.to_numpy(), shares.to_numpy()),
+                class_names,
+                style.SHARE_VMIN,
+                style.SHARE_VMAX,
+                "",
+                cbar=column == last,
+                cbar_ax=cbar_ax,
+                annot_kws={"size": CONFUSION_ANNOT_PT},
+                square=True,
+            )
+            ax.tick_params(labelsize=CONFUSION_TICK_PT)
+            ax.set_xlabel(AXIS_PREDICTED, fontsize=CONFUSION_AXIS_PT)
+            partitions = int(rows["n_partitions"].iloc[0])
+            balanced_accuracy = style.format_number(
+                float(rows["balanced_accuracy"].iloc[0]), style.VALUE_LABEL_DECIMALS
+            )
+            ax.set_title(
+                f"{level} ({partitions} {'model' if partitions == 1 else 'models'})\n"
+                f"{BALANCED_ACCURACY_LABEL} {balanced_accuracy}",
+                fontsize=CONFUSION_TITLE_PT,
+                fontweight="bold",
+            )
+            ax.set_ylabel(AXIS_TRUE if column == 0 else "", fontsize=CONFUSION_AXIS_PT)
+            if column > 0:
+                ax.set_yticklabels([])
+        # square=True shrinks the panels inside their grid cells; the colorbar takes the height of the last panel.
+        ax.apply_aspect()
+        panel_box, bar_box = ax.get_position(), cbar_ax.get_position()
+        cbar_ax.set_position((bar_box.x0, panel_box.y0, bar_box.width, panel_box.height))
     return fig
 
 
@@ -287,35 +290,38 @@ def figure_generalization_gap(data: pd.DataFrame) -> Figure:
     return fig
 
 
-def label_offsets_per_column(
-    by_series: dict[str, list[float]], series_order: tuple[str, ...], n_columns: int
-) -> dict[tuple[int, str], int]:
-    """Return the label offset in points per column and series.
+def label_offsets_per_column(by_series: dict[str, list[float]], series_order: tuple[str, ...]) -> dict[str, list[int]]:
+    """Return the label offset in points per series, one entry per column.
 
     A label goes above its point unless the next higher value is closer than the collision threshold; then
     it goes below. If the higher label already sits below, the threshold doubles, and a third close value
     stacks one line further down.
     """
-    offsets = {}
+    n_columns = len(by_series[series_order[0]])
+    offsets: dict[str, list[int]] = {series: [] for series in series_order}
     for column in range(n_columns):
+        # highest value first, so each label only compares with the next higher one
         ranked = sorted(series_order, key=lambda series: by_series[series][column], reverse=True)
         previous: float | None = None
         previous_offset = LABEL_OFFSET_ABOVE
         for series in ranked:
             value = by_series[series][column]
-            gap = float("inf") if previous is None else previous - value
-            needed = (
-                LABEL_COLLISION_THRESHOLD
-                if previous_offset > 0
-                else STACKED_COLLISION_FACTOR * LABEL_COLLISION_THRESHOLD
-            )
-            if gap >= needed:
+            if previous is None:  # nothing above the highest value to collide with
                 offset = LABEL_OFFSET_ABOVE
-            elif previous_offset > 0 or gap >= LABEL_COLLISION_THRESHOLD:
-                offset = LABEL_OFFSET_BELOW
             else:
-                offset = previous_offset - LABEL_STACK_STEP
-            offsets[(column, series)] = offset
+                gap = previous - value
+                previous_above = previous_offset > 0  # a label below needs twice the gap to go above again
+                if previous_above and gap >= LABEL_COLLISION_THRESHOLD:
+                    offset = LABEL_OFFSET_ABOVE
+                elif previous_above:
+                    offset = LABEL_OFFSET_BELOW
+                elif gap >= STACKED_COLLISION_FACTOR * LABEL_COLLISION_THRESHOLD:
+                    offset = LABEL_OFFSET_ABOVE
+                elif gap >= LABEL_COLLISION_THRESHOLD:
+                    offset = LABEL_OFFSET_BELOW
+                else:
+                    offset = previous_offset - LABEL_STACK_STEP  # stacked below the label above it
+            offsets[series].append(offset)
             previous, previous_offset = value, offset
     return offsets
 
@@ -337,14 +343,13 @@ def figure_material_groups(data: pd.DataFrame) -> Figure:
     positions = list(range(len(scopes)))
     table = data.set_index(["level", "scope"])["balanced_accuracy"]
     by_level = {level: [float(table.loc[(level, scope)]) for scope in scopes] for level in LEVEL_ORDER}
-    offsets = label_offsets_per_column(by_level, LEVEL_ORDER, len(scopes))
+    offsets = label_offsets_per_column(by_level, LEVEL_ORDER)
     with style.context():
         fig, ax = plt.subplots(figsize=(style.DOUBLE_COLUMN_WIDTH_IN, MATERIAL_FIGURE_HEIGHT_IN))
         for level in LEVEL_ORDER:
             values = by_level[level]
             ax.plot(positions, values, marker=style.LEVEL_MARKERS[level], color=style.LEVEL_COLORS[level], label=level)
-            for position, value in zip(positions, values, strict=True):
-                offset = offsets[(position, level)]
+            for position, value, offset in zip(positions, values, offsets[level], strict=True):
                 ax.annotate(
                     style.format_number(value, style.VALUE_LABEL_DECIMALS),
                     (position, value),
@@ -407,8 +412,7 @@ def figure_metadata_ablation(data: pd.DataFrame) -> Figure:
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(loc="upper center", ncol=2)
         fig.tight_layout()
-        # Drawn inside the context so the tick locator reads the context font size.
-        fig.canvas.draw()
+        fig.canvas.draw()  # render inside the style context so draw-time rcParams are the context ones
     return fig
 
 
@@ -480,7 +484,7 @@ def figure_context_scaling(data: pd.DataFrame) -> Figure:
         ax.set_ylabel(BALANCED_ACCURACY_LABEL)
         ax.legend(loc="lower right")
         fig.tight_layout()
-        fig.canvas.draw()
+        fig.canvas.draw()  # render inside the style context so draw-time rcParams are the context ones
     return fig
 
 
