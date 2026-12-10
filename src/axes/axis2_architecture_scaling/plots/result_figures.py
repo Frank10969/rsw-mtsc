@@ -460,7 +460,7 @@ def draw_class_recall(table: pd.DataFrame) -> Figure:
 def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> None:
     """Draw train, raw and corrected test values of one model and metric."""
     rows = table[(table[MODEL_COLUMN] == model) & (table[METRIC_COLUMN] == metric)].set_index(SIZE_COLUMN)
-    rows = rows.reindex(list(SIZES))
+    rows = rows.reindex(list(SIZES))  # row order follows SIZES, the x values of all three curves
     ax.plot(
         SIZES,
         rows[TRAIN_COLUMN],
@@ -489,16 +489,18 @@ def train_test_panel(ax: Axes, table: pd.DataFrame, model: str, metric: str) -> 
     )
     for size, row in rows.iterrows():
         if row[STATUS_COLUMN] != STATUS_OK:
+            # failed cell has no values, so its status label stands in
             ax.text(
                 size,
                 STATUS_Y,
                 STATUS_LABELS.get(row[STATUS_COLUMN], row[STATUS_COLUMN]),
-                transform=ax.get_xaxis_transform(),
+                transform=ax.get_xaxis_transform(),  # STATUS_Y counts in axes height, not in metric units
                 ha="center",
                 fontsize=TEXT_PT,
                 color=GREY,
             )
-        elif bool(row[PROBE_COLUMN]):
+        elif bool(row[PROBE_COLUMN]):  # cell from the additional run without time limit
+            # mark clears all three curves at this size
             top = np.nanmax(row[[TRAIN_COLUMN, TEST_RAW_COLUMN, TEST_EFFECTIVE_COLUMN]].to_numpy(dtype=float))
             ax.annotate(
                 PROBE_MARK,
