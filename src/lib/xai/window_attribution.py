@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 
 from lib.constants import PHASE_BOUNDARIES, RANDOM_STATE
 from lib.preprocessing import PRE_PHASE_LENGTH
-from lib.xai.lime import PredictFn, explain_sample_lime
+from lib.xai.lime import PredictFn, explain_sample_lime, perturb_multivariate_windows
 
 WINDOW_WIDTH = 25
 N_LIME_PERTURBATIONS = 1000
@@ -128,13 +128,15 @@ def occlusion_attribution(
     windows = window_mask(X_arr.shape[2], width)
     n_channels = X_arr.shape[1]
     n_windows = len(windows)
+    n_features = n_channels * n_windows
+    # row 0 keeps every window, row 1 + k drops feature k (channel-major order)
+    masks = np.ones((1 + n_features, n_features), dtype=np.float64)
+    for feature in range(n_features):
+        masks[1 + feature, feature] = 0.0
     attribution = np.empty((len(X_arr), n_channels, n_windows), dtype=np.float64)
     for row, (sample, class_idx) in enumerate(zip(X_arr, classes_arr, strict=True)):
-        batch = np.tile(sample, (1 + n_channels * n_windows, 1, 1))
-        for channel in range(n_channels):
-            for window_idx, (start, end) in enumerate(windows):
-                batch[1 + channel * n_windows + window_idx, channel, start:end] = train_mean_arr[channel, start:end]
-        scores = np.asarray(predict_fn(batch), dtype=np.float64)[:, int(class_idx)]
+        batch = perturb_multivariate_windows(sample, windows, masks, train_mean_arr)
+        scores = np.asarray(predict_fn(batch), dtype=np.float64)[:, class_idx]
         attribution[row] = (scores[0] - scores[1:]).reshape(n_channels, n_windows)
     return attribution
 
@@ -186,7 +188,7 @@ def lime_attribution(
                 predict_fn,
                 windows,
                 n_perturbations,
-                int(class_idx),
+                class_idx,
                 train_mean_arr,
                 rng=rng,
             )
@@ -317,14 +319,13 @@ def phase_shares(
     if total == 0.0:
         return dict.fromkeys(REGION_BOUNDARIES, 0.0)
     return {
-        name: float(
-            sum(
-                float(weight)
-                for weight, (start, end) in zip(per_window, windows, strict=True)
-                if a <= start + time_offset and end + time_offset <= b
-            )
-            / total
+        # python floats keep the sum order and rounding of the plain loop
+        name: sum(
+            float(weight)
+            for weight, (start, end) in zip(per_window, windows, strict=True)
+            if a <= start + time_offset and end + time_offset <= b
         )
+        / total
         for name, (a, b) in REGION_BOUNDARIES.items()
     }
 

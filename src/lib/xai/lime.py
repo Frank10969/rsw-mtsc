@@ -50,11 +50,10 @@ def make_lime_masks(
 def perturb_multivariate_windows(
     X_sample: NDArray[Any],
     windows: Sequence[tuple[int, int]],
-    n_perturbations: int,
+    masks: NDArray[Any],
     train_mean: NDArray[Any],
-    rng: np.random.Generator,
-) -> tuple[NDArray[Any], NDArray[np.float64]]:
-    """Perturb independent ``(channel, window)`` pairs with ``train_mean``.
+) -> NDArray[Any]:
+    """Replace the masked ``(channel, window)`` pairs of a sample with ``train_mean``.
 
     Parameters
     ----------
@@ -62,30 +61,27 @@ def perturb_multivariate_windows(
         Single transformed time series to explain.
     windows : sequence of tuple of (int, int)
         Half-open window bounds ``(start, end)``.
-    n_perturbations : int
-        Number of perturbed variants including the untouched sample at index 0.
+    masks : ndarray of shape (n_perturbations, n_channels * len(windows))
+        Binary feature matrix ordered as ``[ch0_w0, ch0_w1, ..., ch1_w0, ...]``.
+        A 0 replaces the window with ``train_mean``, a 1 keeps the sample window.
     train_mean : ndarray of shape (n_channels, n_timepoints)
         Channel-wise training mean in the same transformed space.
-    rng : numpy.random.Generator
-        Random generator for the binary masks.
 
     Returns
     -------
-    X_perturbed : ndarray of shape (n_perturbations, n_channels, n_timepoints)
+    ndarray of shape (n_perturbations, n_channels, n_timepoints)
         Perturbed batch ready for ``predict_fn``.
-    masks : ndarray of shape (n_perturbations, n_channels * len(windows))
-        Binary feature matrix ordered as ``[ch0_w0, ch0_w1, ..., ch1_w0, ...]``.
     """
     n_channels = X_sample.shape[0]
     n_windows = len(windows)
-    masks = make_lime_masks(n_perturbations, n_channels * n_windows, rng)
-    X_perturbed = np.tile(X_sample, (n_perturbations, 1, 1))
+    X_perturbed = np.tile(X_sample, (len(masks), 1, 1))
     for channel in range(n_channels):
         for window_idx, (start, end) in enumerate(windows):
+            # mask columns run channel-major, matching the documented feature order
             masked = masks[:, channel * n_windows + window_idx] == 0
             if masked.any():
                 X_perturbed[masked, channel, start:end] = train_mean[channel, start:end]
-    return X_perturbed, masks
+    return X_perturbed
 
 
 def compute_lime_weights(masks: NDArray[Any], kernel_width: float | None = None) -> NDArray[np.float64]:
@@ -153,9 +149,10 @@ def explain_sample_lime(
         Ridge coefficients per channel and window.
     """
     generator = np.random.default_rng(RANDOM_STATE) if rng is None else rng
-    X_perturbed, masks = perturb_multivariate_windows(X_sample, windows, n_perturbations, train_mean, generator)
+    masks = make_lime_masks(n_perturbations, X_sample.shape[0] * len(windows), generator)
+    X_perturbed = perturb_multivariate_windows(X_sample, windows, masks, train_mean)
     predictions = np.asarray(predict_fn(X_perturbed), dtype=np.float64)
     weights = compute_lime_weights(masks)
     surrogate = Ridge(alpha=alpha)
-    surrogate.fit(masks, predictions[:, int(class_idx)], sample_weight=weights)
+    surrogate.fit(masks, predictions[:, class_idx], sample_weight=weights)
     return np.asarray(surrogate.coef_, dtype=np.float64).reshape(X_sample.shape[0], len(windows))
