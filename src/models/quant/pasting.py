@@ -167,12 +167,11 @@ class PastingQuantClassifier:
         batches = stratified_row_batches(y, self.batch_rows, self.random_state)
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)
-        trees_added = 0
         for i, batch_indices in enumerate(batches):
-            is_last = i == num_batches - 1
-            k = QUANT_N_ESTIMATORS - trees_added if is_last else per_batch
-            self.estimator_.n_estimators += k
-            trees_added += k
+            if i == num_batches - 1:
+                self.estimator_.n_estimators = QUANT_N_ESTIMATORS  # last batch absorbs the division remainder
+            else:
+                self.estimator_.n_estimators = (i + 1) * per_batch
             x_batch = X[batch_indices]
             # QUANT intervals depend only on series length, so the first batch fits the transform.
             z = (

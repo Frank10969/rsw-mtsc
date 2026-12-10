@@ -105,19 +105,17 @@ class XGBoostMetaEstimator(BaseTSCEstimator):
         if self.categorical_:
             self.scaler_ = None
             params["enable_categorical"] = True
-            X_fit: Any = X
         else:
-            X = np.asarray(X, dtype=float)
-            self.scaler_ = StandardScaler().fit(X) if self.use_scaler else None
-            X_fit = self.scaler_.transform(X) if self.scaler_ is not None else X
+            self.scaler_ = StandardScaler().fit(np.asarray(X, dtype=float)) if self.use_scaler else None
 
         model = xgb.XGBClassifier(**params)
-        model.fit(X_fit, y_idx, sample_weight=sample_weight)
+        # transform_features reads categorical_ and scaler_ set above
+        model.fit(self.transform_features(X), y_idx, sample_weight=sample_weight)
         self.classifier_ = model
 
     def transform_features(self, X: NDArray[Any]) -> Any:
         """Apply the fitted scaler unless the model uses native categoricals."""
-        if getattr(self, "categorical_", False):
+        if self.categorical_:
             return X
         X = np.asarray(X, dtype=float)
         return np.asarray(self.scaler_.transform(X)) if self.scaler_ is not None else X

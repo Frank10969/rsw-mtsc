@@ -51,10 +51,6 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
         """Return False because base learners are fitted without sample weights."""
         return False
 
-    def resolve_base_learners(self) -> list[tuple[str, Any]]:
-        """Return a new list holding the configured (name, estimator) pairs."""
-        return [(name, estimator) for name, estimator in self.base_learners]
-
     def prepare_features(self, X: pd.DataFrame | NDArray[Any]) -> pd.DataFrame | NDArray[Any]:
         """Keep DataFrames intact so each base learner selects its own view."""
         return X if isinstance(X, pd.DataFrame) else np.asarray(X)
@@ -62,7 +58,7 @@ class HybridEnsembleEstimator(BaseTSCEstimator):
     def fit_model(self, X: pd.DataFrame | NDArray[Any], y: NDArray[Any], sample_weight: NDArray[Any] | None) -> None:
         """Fit each base learner and resolve the tie-break position."""
         y = np.asarray(y)
-        base_learners = self.resolve_base_learners()
+        base_learners = list(self.base_learners)  # fitted copy, base_learners keeps the pairs as given
 
         for _, estimator in base_learners:
             estimator.fit(X, y)

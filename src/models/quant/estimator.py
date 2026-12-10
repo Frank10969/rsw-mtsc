@@ -79,22 +79,20 @@ class QuantEstimator(BaseTSCEstimator):
                 use_gpu=self.use_gpu,
                 batch_rows=self.pasting_batch_rows,
             )
-            clf.fit(np.asarray(X), np.asarray(y))
-            self.classifier_ = clf
-            return
+        else:
+            from models.quant.models import make_quant
 
-        from models.quant.models import make_quant
-
-        overrides: dict[str, Any] = {}
-        if self.interval_depth is not None:
-            overrides["interval_depth"] = self.interval_depth
-        if self.quantile_divisor is not None:
-            overrides["quantile_divisor"] = self.quantile_divisor
-        if self.class_weight is not None:
-            overrides["class_weight"] = self.class_weight
-        clf = make_quant(random_state=self.random_state, n_jobs=self.n_jobs, use_gpu=self.use_gpu, **overrides)
-        clf.fit(np.asarray(X), np.asarray(y))
-        self.classifier_ = clf
+            requested = {
+                "interval_depth": self.interval_depth,
+                "quantile_divisor": self.quantile_divisor,
+                "class_weight": self.class_weight,
+            }
+            overrides: dict[str, Any] = {}
+            for name, value in requested.items():
+                if value is not None:
+                    overrides[name] = value  # unset arguments keep the make_quant defaults
+            clf = make_quant(random_state=self.random_state, n_jobs=self.n_jobs, use_gpu=self.use_gpu, **overrides)
+        self.classifier_ = clf.fit(X, y)
 
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return predicted labels of shape (n_samples,)."""
