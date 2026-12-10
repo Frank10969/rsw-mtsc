@@ -22,6 +22,7 @@ from lib.columns import CHANNEL_COLUMNS
 from lib.constants import PHASE_BOUNDARIES
 from lib.visualization import style
 from lib.visualization.layout import REFERENCE_WIDTH, bottom_legend, panel_letters, reference_handle
+from lib.xai import METHODS
 
 STEM_PRIMARY = "primary_metrics"
 STEM_GAP = "generalization_gap"
@@ -91,7 +92,7 @@ CLASS_LINESTYLES: dict[str, str] = {
     "Burnt Spot": "--",
     "Critical Error": ":",
 }
-ATTRIBUTION_METHODS = ("lime", "occlusion")
+ATTRIBUTION_METHODS = METHODS
 METHOD_LABELS = {"lime": "LIME", "occlusion": "Occlusion"}
 ATTRIBUTION_CMAP = "plasma"
 COLORBAR_PERCENTILES = (2, 98)

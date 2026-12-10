@@ -336,6 +336,53 @@ def window_pairs(record: dict[str, Any]) -> list[tuple[int, int]]:
     return [(int(pair[0]), int(pair[1])) for pair in record["windows"].tolist()]
 
 
+def pipeline_rows(
+    pipeline_id: str,
+    by_method: dict[str, dict[str, Any]],
+    class_names: Sequence[str],
+    offset: int,
+) -> list[dict[str, Any]]:
+    """Return the class-wise phase-share rows of one pipeline and its uniform row.
+
+    Parameters
+    ----------
+    pipeline_id : str
+        Pipeline name written to the ``pipeline`` column.
+    by_method : dict
+        Mapping ``{method: attribution_dict}``. Must not be empty.
+    class_names : sequence of str
+        Class names ordered by integer class index.
+    offset : int
+        Start position of local index 0 on the common timeline.
+
+    Returns
+    -------
+    list of dict
+        One row per method and present class, then the uniform row.
+    """
+    rows: list[dict[str, Any]] = []
+    for method, record in by_method.items():
+        windows = window_pairs(record)
+        for class_idx, class_name in enumerate(class_names):
+            mask = record["classes"] == class_idx
+            if mask.any():
+                shares = phase_shares(record["attribution"][mask], windows, offset)
+                rows.append(
+                    {
+                        "pipeline": pipeline_id,
+                        "method": method,
+                        "quality_class": class_name,
+                        "n": int(mask.sum()),
+                        **shares,
+                    }
+                )
+    # uniform row reuses the window layout of the first method
+    first_windows = window_pairs(next(iter(by_method.values())))
+    uniform_shares = phase_shares(np.ones((1, 1, len(first_windows))), first_windows, offset)
+    rows.append({"pipeline": pipeline_id, "method": UNIFORM_METHOD, **uniform_shares})
+    return rows
+
+
 def summarize_phase_shares(
     attributions_by_pipeline: dict[str, dict[str, dict[str, Any]]],
     class_names: Sequence[str],
@@ -366,24 +413,7 @@ def summarize_phase_shares(
             if time_offsets is not None
             else (PRE_PHASE_LENGTH if pipeline_id.startswith("main") else 0)
         )
-        for method, record in by_method.items():
-            windows = window_pairs(record)
-            for class_idx, class_name in enumerate(class_names):
-                mask = record["classes"] == class_idx
-                if mask.any():
-                    shares = phase_shares(record["attribution"][mask], windows, offset)
-                    rows.append(
-                        {
-                            "pipeline": pipeline_id,
-                            "method": method,
-                            "quality_class": class_name,
-                            "n": int(mask.sum()),
-                            **shares,
-                        }
-                    )
-        first_windows = window_pairs(next(iter(by_method.values())))
-        uniform_shares = phase_shares(np.ones((1, 1, len(first_windows))), first_windows, offset)
-        rows.append({"pipeline": pipeline_id, "method": UNIFORM_METHOD, **uniform_shares})
+        rows.extend(pipeline_rows(pipeline_id, by_method, class_names, offset))
     return cast("pd.DataFrame", pd.DataFrame(rows).astype({"n": "Int64"}))
 
 
