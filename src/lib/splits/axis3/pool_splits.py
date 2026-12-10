@@ -220,6 +220,21 @@ def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResul
 
     Classes with fewer than ``INVARIANT3_MIN_CLASS_SAMPLES`` samples only produce
     notes.
+
+    Parameters
+    ----------
+    labeled : DataFrame
+        Pool rows carrying ``SPLIT_COL`` (``TRAIN_LABEL`` or ``TEST_LABEL``)
+        and ``DEFECT_GROUP_COL``.
+    pool_name : str
+        Pool label included in the result name and messages.
+
+    Returns
+    -------
+    InvariantResult
+        Result named ``class_balance[<pool_name>]`` with violations above
+        ``INVARIANT3_REL_TOLERANCE`` and notes for classes below
+        ``INVARIANT3_MIN_CLASS_SAMPLES``.
     """
     train = labeled[labeled[SPLIT_COL] == TRAIN_LABEL]
     test = labeled[labeled[SPLIT_COL] == TEST_LABEL]

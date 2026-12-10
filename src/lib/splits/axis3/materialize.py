@@ -32,8 +32,22 @@ def read_manifest_sample_ids(path: Path) -> set[str]:
 def materialize_level(source_paths: list[Path], sample_ids: set[str], output_path: Path) -> int:
     """Copy the rows of ``sample_ids`` from pool files into one parquet file.
 
-    Missing source files are skipped with a warning. No file is written if no
-    row matches. Returns the number of rows written.
+    Missing source files are skipped with a warning.
+
+    Parameters
+    ----------
+    source_paths : list of Path
+        Pool parquet files to read in batches.
+    sample_ids : set of str
+        Sample ids to retain.
+    output_path : Path
+        Destination parquet file. Parent directories are created if missing.
+
+    Returns
+    -------
+    int
+        Number of rows written. A value of 0 means no row matched and no file
+        was created.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     writer = None

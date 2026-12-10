@@ -82,6 +82,22 @@ def load_single_dataset(
     """Load one factory parquet file and apply ``apply_factory_filters``.
 
     ``REDUCED_PARQUET_FILTERS`` is applied while reading.
+
+    Parameters
+    ----------
+    parquet_path : str
+        Path to the factory parquet file.
+    factory : str
+        Factory code.
+    group_map : dict of str to str
+        Defect group merges.
+    excluded_groups : set of str
+        Defect groups to drop.
+
+    Returns
+    -------
+    DataFrame
+        Filtered factory rows with harmonized labels and ``FACTORY_COLUMN`` set.
     """
     logger.info("Loading factory %s", factory)
 
@@ -103,7 +119,11 @@ def load_single_dataset(
 def harmonize_labels(frame: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
     """Drop excluded groups, apply ``group_map`` and merge rare defect classes.
 
-    Both label columns are cast to str first. This modifies ``frame`` in place.
+    Casts both label columns to ``str`` on ``frame`` in place. With a non-empty
+    ``excluded_groups``, filtering copies the remaining rows before
+    ``group_map`` and defect-class consolidation run. With an empty
+    ``excluded_groups``, those replacements also modify ``frame`` in place.
+    Callers must use the returned DataFrame.
     """
     frame[DEFECT_GROUP_COL] = frame[DEFECT_GROUP_COL].astype(str)
     frame[DEFECT_CLASS_COL] = frame[DEFECT_CLASS_COL].astype(str)

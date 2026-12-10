@@ -59,6 +59,18 @@ def load_factory_metadata(parquet_path: str) -> pd.DataFrame:
 
     The surrogates keep memory low while the NaN filters for full signals still
     give the same result.
+
+    Parameters
+    ----------
+    parquet_path : str
+        Path to the factory parquet file.
+
+    Returns
+    -------
+    DataFrame
+        All rows and columns in original schema order, with each present
+        signal column in ``CHANNEL_COLUMNS`` replaced by ``NAN_SURROGATE``,
+        ``OK_SURROGATE`` or ``None``.
     """
     parquet_file = pq.ParquetFile(parquet_path)
     all_columns = [field.name for field in parquet_file.schema_arrow]

@@ -90,7 +90,22 @@ def write_pool(
     cols: list[str],
     output_dir: Path,
 ) -> None:
-    """Append rows to the pool writer of ``key``, opening it on first use."""
+    """Append rows to the pool writer of ``key``, opening it on first use.
+
+    Parameters
+    ----------
+    writers : dict of tuple of (str, str) to ParquetWriter
+        Open pool writers keyed by ``(material_group, thickness_bin)``,
+        updated in place on first write for ``key``.
+    key : tuple of (str, str)
+        Pool key ``(material_group, thickness_bin)``.
+    sub : DataFrame
+        Batch rows assigned to this pool.
+    cols : list of str
+        Output columns to write from ``sub``.
+    output_dir : Path
+        Directory holding the ``pool_<material>_<bin>.parquet`` files.
+    """
     table = pa.Table.from_pandas(sub[cols], preserve_index=False)
     if key not in writers:
         path = output_dir / f"pool_{key[0]}_{key[1]}.parquet"
@@ -108,7 +123,30 @@ def prepare_batch(
     global_edges: list[float],
     local_edges: dict[str, list[float]],
 ) -> pd.DataFrame:
-    """Add labels, material group, thickness bins and padded signals to a batch."""
+    """Add labels, material group, thickness bins and padded signals to a batch.
+
+    Parameters
+    ----------
+    bdf : DataFrame
+        Raw rows of one factory batch.
+    factory : str
+        Factory code stored in ``FACTORY_COLUMN``.
+    group_map : dict of str to str
+        Defect group merges.
+    excluded_groups : set of str
+        Defect groups to drop.
+    global_edges : list of float
+        Thickness bin edges of the global cut.
+    local_edges : dict of str to list of float
+        Thickness bin edges per material group for the local cut.
+
+    Returns
+    -------
+    DataFrame
+        Prepared batch with harmonized labels, consolidated conventional steel
+        column, material group, global and local thickness bins,
+        ``FACTORY_COLUMN`` and float32 signal arrays.
+    """
     bdf = factory_data.harmonize_labels(bdf, group_map, excluded_groups)
     bdf = consolidate_conv_material(bdf)
     bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
