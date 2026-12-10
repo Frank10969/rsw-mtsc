@@ -11,9 +11,9 @@ import pytest
 from axes import run_reference_baselines
 from lib.splits.split_bundle import frozen_split_dir
 
-CLASSES_RAW = ["OK", "Überhitzt"]
-TRAIN_ROWS = [("p0", "OK"), ("p0", "OK"), ("p1", "Überhitzt"), ("p2", "OK")]
-TEST_ROWS = [("p0", "OK"), ("p1", "Überhitzt"), ("p2", "Überhitzt"), ("p3", "OK")]
+CLASSES_RAW = ["OK", "Flaré"]
+TRAIN_ROWS = [("p0", "OK"), ("p0", "OK"), ("p1", "Flaré"), ("p2", "OK")]
+TEST_ROWS = [("p0", "OK"), ("p1", "Flaré"), ("p2", "Flaré"), ("p3", "OK")]
 JSON_FILES = ("majority_class.json", "point_majority.json")
 
 
@@ -42,7 +42,7 @@ def test_reference_json_is_indented_by_two_and_keeps_non_ascii_names(baselines_d
 
     record = json.loads(text)
     assert text == json.dumps(record, indent=2, ensure_ascii=False)
-    assert "Überhitzt" in text
+    assert "Flaré" in text
     assert "\\u" not in text
     assert record["class_names"] == sorted(CLASSES_RAW)
 

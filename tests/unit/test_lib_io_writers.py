@@ -17,7 +17,7 @@ NUMPY_PAYLOAD = {
     "curve": np.array([1.0, 2.0]),
     "path": RUN_PATH,
     "nested": [{"value": np.float32(0.25)}, [np.int32(7)]],
-    "label": "Überhitzt",
+    "caption": "Café",
 }
 NUMPY_PAYLOAD_TEXT = """{
   "count": 3,
@@ -35,7 +35,7 @@ NUMPY_PAYLOAD_TEXT = """{
       7
     ]
   ],
-  "label": "\\u00dcberhitzt"
+  "caption": "Caf\\u00e9"
 }""".replace("PATH_JSON", json.dumps(str(RUN_PATH)))
 PLAIN_PAYLOAD = {"a": 1, "b": [1, 2], "c": {"d": None}}
 PLAIN_PAYLOAD_TEXT = '{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ],\n  "c": {\n    "d": null\n  }\n}'
@@ -93,12 +93,12 @@ def test_write_metrics_rejects_numpy_values_without_leaving_a_file(tmp_path: Pat
 def test_upsert_run_status_keeps_other_keys_and_writes_indent_two(tmp_path: Path) -> None:
     status_path = tmp_path / "run_status.json"
 
-    upsert_run_status(status_path, "first", StatusRecord("ok", 1.5))
-    upsert_run_status(status_path, "second", StatusRecord("error", 2.5))
-    upsert_run_status(status_path, "first", StatusRecord("ok", 3.5))
+    upsert_run_status(status_path, "first", StatusRecord("done", 1.5))
+    upsert_run_status(status_path, "second", StatusRecord("failed", 2.5))
+    upsert_run_status(status_path, "first", StatusRecord("done", 3.5))
 
-    expected = {"first": {"status": "ok", "seconds": 3.5}, "second": {"status": "error", "seconds": 2.5}}
+    expected = {"first": {"status": "done", "seconds": 3.5}, "second": {"status": "failed", "seconds": 2.5}}
     text = status_path.read_text(encoding="utf-8")
     assert json.loads(text) == expected
     assert text == json.dumps(expected, indent=2)
-    assert text.startswith('{\n  "first": {\n    "status": "ok",')
+    assert text.startswith('{\n  "first": {\n    "status": "done",')
