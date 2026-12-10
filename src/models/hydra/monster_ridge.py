@@ -72,6 +72,29 @@ def binarize(y_index: NDArray[Any], n_classes: int, device: Any) -> Any:
     return -torch.ones(index.shape[0], n_classes, device=device).scatter(-1, index, -1)
 
 
+def weighted_mean(x_block: Any, weights: Any) -> tuple[Any, float]:
+    """Return the column mean of a block and its total row weight.
+
+    Parameters
+    ----------
+    x_block : Tensor of shape (n_rows, n_features)
+        Block of rows.
+    weights : Tensor of shape (n_rows,) or None
+        Row weights. None weights all rows equally.
+
+    Returns
+    -------
+    mean : Tensor of shape (n_features,)
+        Weighted column mean.
+    weight_sum : float
+        Sum of the row weights, the row count if ``weights`` is None.
+    """
+    if weights is None:
+        return x_block.mean(0), float(x_block.shape[0])
+    weight_sum = float(weights.sum())
+    return (x_block * weights[:, None]).sum(0) / weight_sum, weight_sum
+
+
 class StreamingScaler:
     """Column center and spread of torch tensors, fitted at once or per block.
 
@@ -118,12 +141,7 @@ class StreamingScaler:
         import torch
 
         batch_size = x_block.shape[0]
-        if weights is None:
-            batch_mean = x_block.mean(0)
-            block_weight = float(batch_size)
-        else:
-            block_weight = float(weights.sum())
-            batch_mean = (x_block * weights[:, None]).sum(0) / block_weight
+        batch_mean, block_weight = weighted_mean(x_block, weights)
         batch_std = x_block.std(0) if batch_size > 1 else torch.zeros_like(batch_mean)
         if self.mean_ is None:
             self.mean_ = torch.zeros_like(batch_mean)
@@ -136,13 +154,21 @@ class StreamingScaler:
         self.count_ = new_count
 
     def fit(self, x_all: Any, weights: Any = None) -> None:
-        """Fit mean and spread on all rows at once, weights affecting only the mean."""
-        if weights is None:
-            self.mean_ = x_all.mean(0)
-            self.weight_sum_ = float(x_all.shape[0])
-        else:
-            self.weight_sum_ = float(weights.sum())
-            self.mean_ = (x_all * weights[:, None]).sum(0) / self.weight_sum_
+        """Fit mean and spread on all rows at once.
+
+        Parameters
+        ----------
+        x_all : Tensor of shape (n_rows, n_features)
+            All rows.
+        weights : Tensor of shape (n_rows,), default=None
+            Row weights for the mean. None weights all rows equally.
+
+        Notes
+        -----
+        Equals ``partial_fit`` on a fresh scaler, except for a single row, where the
+        standard deviation is nan here and 0 in ``partial_fit``.
+        """
+        self.mean_, self.weight_sum_ = weighted_mean(x_all, weights)
         self.std_ = x_all.std(0)
         self.count_ = int(x_all.shape[0])
 
@@ -318,7 +344,23 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
-        """Solve on the full feature matrix with leave-one-out penalty selection."""
+        """Solve on the full feature matrix with leave-one-out penalty selection.
+
+        Parameters
+        ----------
+        X : ndarray
+            Raw rows accepted by ``transform``.
+        y_index : ndarray of shape (n_samples,)
+            Class index of each row.
+        n_classes : int
+            Number of classes.
+        n_features : int
+            Number of transformed feature columns.
+        device : torch.device
+            Device of the solve.
+        weights : ndarray of shape (n_samples,) or None
+            Row weights. None means unweighted.
+        """
         import torch
 
         n_rows = len(X)
@@ -371,7 +413,23 @@ class MonsterRidgeClassifier:
         device: Any,
         weights: NDArray[Any] | None,
     ) -> None:
-        """Build the Gram matrix in blocks and pick the penalty on a hold-out set."""
+        """Build the Gram matrix in blocks and pick the penalty on a hold-out set.
+
+        Parameters
+        ----------
+        X : ndarray
+            Raw rows accepted by ``transform``.
+        y_index : ndarray of shape (n_samples,)
+            Class index of each row.
+        n_classes : int
+            Number of classes.
+        n_features : int
+            Number of transformed feature columns.
+        device : torch.device
+            Device of the solve.
+        weights : ndarray of shape (n_samples,) or None
+            Row weights. None means unweighted.
+        """
         import torch
 
         n_rows = len(X)
