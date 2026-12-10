@@ -342,10 +342,10 @@ def run_experiment(
 
     records: list[TrainingBaseRecord] = []
     for base_id in training_bases:
-        # skip bases already ok unless forced
-        # refuse to mix outputs of another cut or feature space
         out_dir = root / base_id
+        # refuse to mix outputs of another cut or feature space
         assert_matching_provenance(out_dir, base_id, cut, feature_space)
+        # skip bases already ok unless forced
         should_rerun, skip_record = resolve_training_base_action(out_dir, status_path, base_id, force)
         if not should_rerun:
             persist(root, skip_record)

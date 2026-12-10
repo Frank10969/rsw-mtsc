@@ -301,6 +301,18 @@ def label_offsets_per_column(by_series: dict[str, list[float]], series_order: tu
     A label goes above its point unless the next higher value is closer than the collision threshold; then
     it goes below. If the higher label already sits below, the threshold doubles, and a third close value
     stacks one line further down.
+
+    Parameters
+    ----------
+    by_series : dict of str to list of float
+        Series name mapped to its values per column, all lists of equal length.
+    series_order : tuple of str
+        Series names in the order used for tie-breaking and output keys.
+
+    Returns
+    -------
+    dict of str to list of int
+        Series name mapped to vertical label offsets in points, one entry per column.
     """
     n_columns = len(by_series[series_order[0]])
     offsets: dict[str, list[int]] = {series: [] for series in series_order}
@@ -442,8 +454,8 @@ def figure_context_scaling(data: pd.DataFrame) -> Figure:
             curve = data[data["level"] == level].sort_values("n_train_rows")
             color = style.LEVEL_COLORS[level]
             ax.fill_between(curve["n_train_rows"], curve["low"], curve["high"], color=color, alpha=SPREAD_ALPHA)
-            # one polyline through neighboring sizes
-            # a curve with a skipped size would need segments
+            # line has no legend entry
+            # markers carry legend and sit above band and line
             ax.plot(curve["n_train_rows"], curve["mean"], color=color)
             ax.plot(
                 curve["n_train_rows"],
