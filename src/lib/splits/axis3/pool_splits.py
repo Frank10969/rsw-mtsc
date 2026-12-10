@@ -15,6 +15,7 @@ from lib.splits.axis3.layout import (
     LEVEL_DLO,
     LEVEL_DM,
     POINT_COLUMN,
+    POOLS_KIND,
     SAMPLE_ID_COL,
     SPLIT_COL,
     SPLITS_KIND,
@@ -42,8 +43,6 @@ class InvariantResult(NamedTuple):
     ----------
     name : str
         Check name.
-    ok : bool
-        True if there are no violations.
     violations : list of str
         Messages that fail the check.
     notes : list of str
@@ -51,9 +50,13 @@ class InvariantResult(NamedTuple):
     """
 
     name: str
-    ok: bool
     violations: list[str]
     notes: list[str]
+
+    @property
+    def ok(self) -> bool:
+        """Return True if there are no violations."""
+        return not self.violations
 
 
 def read_pool_metadata(path: Path, bin_col: str) -> pd.DataFrame:
@@ -80,7 +83,7 @@ def build_pool_splits(cut: str) -> dict[tuple[str, str], pd.DataFrame]:
     labeled_pools = {}
     for material in MATERIAL_GROUPS:
         for tbin in THICKNESS_LABELS:
-            path = cut_dir(cut, "pools") / f"pool_{material}_{tbin}.parquet"
+            path = cut_dir(cut, POOLS_KIND) / f"pool_{material}_{tbin}.parquet"
             if not path.exists():
                 logger.warning("Pool %s %s (%s cut) does not exist - no split drawn", material, tbin, cut)
                 continue
@@ -103,18 +106,13 @@ def pool_manifest(labeled: pd.DataFrame) -> pd.DataFrame:
     return labeled[MANIFEST_COLS].reset_index(drop=True)
 
 
-def union_manifest(manifests: list[pd.DataFrame]) -> pd.DataFrame:
-    """Concatenate manifests."""
-    return pd.concat(manifests, ignore_index=True)
-
-
 def dm_manifests(pool_manifests: dict[tuple[str, str], pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Union the pool manifests per material group (D-M level)."""
     grouped = {}
     for material in MATERIAL_GROUPS:
         parts = [manifest for (mat, _), manifest in pool_manifests.items() if mat == material]
         if parts:
-            grouped[material] = union_manifest(parts)
+            grouped[material] = pd.concat(parts, ignore_index=True)
     return grouped
 
 
@@ -204,7 +202,7 @@ def check_test_set_identity(
         )
     if n_dhi_test_rows != len(dhi_ids):
         violations.append(f"{LEVEL_DHI} test manifest has {n_dhi_test_rows - len(dhi_ids)} duplicate sample_ids")
-    return InvariantResult("test_set_identity", not violations, violations, [])
+    return InvariantResult("test_set_identity", violations, [])
 
 
 def check_train_test_disjoint(manifests: dict[str, pd.DataFrame]) -> InvariantResult:
@@ -214,7 +212,7 @@ def check_train_test_disjoint(manifests: dict[str, pd.DataFrame]) -> InvariantRe
         overlap = split_sample_ids(manifest, TRAIN_LABEL) & split_sample_ids(manifest, TEST_LABEL)
         if overlap:
             violations.append(f"{name}: {len(overlap)} sample_ids are in train and test")
-    return InvariantResult("train_test_disjoint", not violations, violations, [])
+    return InvariantResult("train_test_disjoint", violations, [])
 
 
 def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResult:
@@ -243,7 +241,7 @@ def check_class_balance(labeled: pd.DataFrame, pool_name: str) -> InvariantResul
                 f"{pool_name} {cls}: test share {test_share:.4f} deviates {deviation:.1%} from train share "
                 f"{train_share:.4f} (tolerance {INVARIANT3_REL_TOLERANCE:.0%})"
             )
-    return InvariantResult(f"class_balance[{pool_name}]", not violations, violations, notes)
+    return InvariantResult(f"class_balance[{pool_name}]", violations, notes)
 
 
 def log_invariant_results(results: list[InvariantResult], cut: str) -> bool:
@@ -337,7 +335,7 @@ def build_and_check_cut_splits(cut: str) -> bool:
     labeled_pools = build_pool_splits(cut)
     pool_manifests = {pool: pool_manifest(labeled) for pool, labeled in labeled_pools.items()}
     dm = dm_manifests(pool_manifests)
-    dhi = union_manifest(list(dm.values()))
+    dhi = pd.concat(list(dm.values()), ignore_index=True)
     write_manifests(cut, pool_manifests, dm, dhi)
     write_datasheets(cut, labeled_pools)
     # Test set identity is checked on the written files.

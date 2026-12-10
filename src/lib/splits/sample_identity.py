@@ -32,17 +32,13 @@ def assign_material_group(df: pd.DataFrame) -> pd.Series:
     """
     has_phs = material_present(df, PHS_COL)
     has_ahss = material_present(df, AHSS_COL)
-    is_phs = has_phs
-    is_ahss = has_ahss & ~has_phs
-    is_conv = ~has_ahss & ~has_phs
-    return pd.Series(
-        np.select([is_phs, is_ahss, is_conv], MATERIAL_GROUPS[::-1], default="UNASSIGNED"), index=df.index
-    )
+    # np.select takes the first true condition, so phs wins over ahss
+    return pd.Series(np.select([has_phs, has_ahss], ["phs", "ahss"], default="conv_steel"), index=df.index)
 
 
 def consolidate_conv_material(df: pd.DataFrame) -> pd.DataFrame:
     """Merge the mild and interstitial-free steel columns into one indicator."""
-    conv_low_carbon = ((df[MILD_COL].fillna(0) > 0) | (df[IF_COL].fillna(0) > 0)).astype("int8")
+    conv_low_carbon = (material_present(df, MILD_COL) | material_present(df, IF_COL)).astype("int8")
     return df.drop(columns=[MILD_COL, IF_COL]).assign(**{CONV_LOW_CARBON_COL: conv_low_carbon})
 
 

@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from lib.splits.axis3.pool_build import clean_batch
-from lib.splits.factory_data import FACTORY_B_EXCLUDE_GROUPS, FACTORY_B_GROUP_MAP, apply_factory_filters
+from lib.splits.factory_data import (
+    FACTORY_B_EXCLUDE_GROUPS,
+    FACTORY_B_GROUP_MAP,
+    apply_factory_filters,
+    harmonize_labels,
+)
 from lib.splits.sample_identity import (
     AHSS_COL,
     IF_COL,
@@ -38,7 +42,7 @@ def test_label_rules_resolve_as_expected():
 
 
 def test_pool_build_material_precedence_phs_over_ahss_over_conv():
-    pooled = consolidate_conv_material(clean_batch(frame(), FACTORY_B_GROUP_MAP, FACTORY_B_EXCLUDE_GROUPS))
+    pooled = consolidate_conv_material(harmonize_labels(frame(), FACTORY_B_GROUP_MAP, FACTORY_B_EXCLUDE_GROUPS))
     groups = assign_material_group(pooled).set_axis(pooled["point"])
     assert groups["prec_phs_over_ahss"] == "phs"
     assert groups["prec_ahss_over_conv"] == "ahss"

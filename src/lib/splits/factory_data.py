@@ -103,7 +103,7 @@ def load_single_dataset(
 def harmonize_labels(frame: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
     """Drop excluded groups, apply ``group_map`` and merge rare defect classes.
 
-    Both label columns are cast to str first.
+    Both label columns are cast to str first. This modifies ``frame`` in place.
     """
     frame[DEFECT_GROUP_COL] = frame[DEFECT_GROUP_COL].astype(str)
     frame[DEFECT_CLASS_COL] = frame[DEFECT_CLASS_COL].astype(str)

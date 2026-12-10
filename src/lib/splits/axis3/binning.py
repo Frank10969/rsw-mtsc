@@ -46,8 +46,13 @@ def compute_local_thickness_edges(df: pd.DataFrame, n_bins: int = N_THICKNESS_BI
     }
 
 
+def cut_thickness(values: pd.Series, edges: list[float]) -> pd.Series:
+    """Return the thickness bin label of each value for the given edges."""
+    return pd.cut(values, bins=edges, labels=THICKNESS_LABELS).astype(str)  # plain str, values outside edges give nan
+
+
 def assign_local_thickness_bins(df: pd.DataFrame, local_edges: dict[str, list[float]]) -> pd.Series:
     """Return the thickness bin label of each row from its material's edges."""
     return df.groupby(MATERIAL_GROUP_COL, group_keys=False)[THICKNESS_COL].apply(
-        lambda s: pd.cut(s, bins=local_edges[s.name], labels=THICKNESS_LABELS).astype(str)
+        lambda s: cut_thickness(s, local_edges[s.name])
     )

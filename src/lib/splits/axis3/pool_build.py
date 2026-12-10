@@ -12,18 +12,18 @@ from lib import paths
 from lib.columns import FACTORY_COLUMN
 from lib.logging_setup import get_logger
 from lib.splits import factory_data
-from lib.splits.axis3.binning import assign_local_thickness_bins
+from lib.splits.axis3.binning import assign_local_thickness_bins, cut_thickness
 from lib.splits.axis3.layout import (
     BATCH_SIZE,
     CUTS,
     DEFECT_CLASS_COL,
     DEFECT_GROUP_COL,
     POINT_COLUMN,
+    POOLS_KIND,
     SAMPLE_ID_COL,
     THICKNESS_BIN_GLOBAL_COL,
     THICKNESS_BIN_LOCAL_COL,
     THICKNESS_COL,
-    THICKNESS_LABELS,
     cut_dir,
 )
 from lib.splits.population import FACTORIES
@@ -51,11 +51,6 @@ def consolidated_output_columns(base_cols: list[str]) -> list[str]:
     return [CONV_LOW_CARBON_COL if column == MILD_COL else column for column in base_cols if column != IF_COL]
 
 
-def clean_batch(bdf: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
-    """Harmonize the labels of one batch."""
-    return factory_data.harmonize_labels(bdf, group_map, excluded_groups)
-
-
 def pad_and_cast_timeseries(bdf: pd.DataFrame) -> pd.DataFrame:
     """Pad the configured signals and cast the others to float32 arrays."""
     bdf = factory_data.pad_timeseries(bdf)
@@ -70,8 +65,9 @@ def common_columns() -> list[str]:
 
     Raises KeyError if a required column is missing.
     """
-    schemas = {factory: pq.ParquetFile(paths.factory_file(factory)).schema_arrow.names for factory, _, _ in FACTORIES}
-    factory_b, factory_a = schemas["B"], set(schemas["A"])
+    # factory B first so a missing path of B raises before A
+    factory_b = pq.ParquetFile(paths.factory_file("B")).schema_arrow.names
+    factory_a = set(pq.ParquetFile(paths.factory_file("A")).schema_arrow.names)
     cols = [column for column in factory_b if column in factory_a]
     for needed in RAW_MATERIAL_COLS + TS_COLS + [THICKNESS_COL, DEFECT_GROUP_COL, DEFECT_CLASS_COL, POINT_COLUMN]:
         if needed not in cols:
@@ -113,10 +109,10 @@ def prepare_batch(
     local_edges: dict[str, list[float]],
 ) -> pd.DataFrame:
     """Add labels, material group, thickness bins and padded signals to a batch."""
-    bdf = clean_batch(bdf, group_map, excluded_groups)
+    bdf = factory_data.harmonize_labels(bdf, group_map, excluded_groups)
     bdf = consolidate_conv_material(bdf)
     bdf[MATERIAL_GROUP_COL] = assign_material_group(bdf)
-    bdf[THICKNESS_BIN_GLOBAL_COL] = pd.cut(bdf[THICKNESS_COL], bins=global_edges, labels=THICKNESS_LABELS).astype(str)
+    bdf[THICKNESS_BIN_GLOBAL_COL] = cut_thickness(bdf[THICKNESS_COL], global_edges)
     bdf[THICKNESS_BIN_LOCAL_COL] = assign_local_thickness_bins(bdf, local_edges)
     bdf[FACTORY_COLUMN] = factory
     return pad_and_cast_timeseries(bdf)
@@ -144,7 +140,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
         Number of rows kept, which every cut writes once.
     """
     for cut in CUTS:
-        cut_dir(cut, "pools").mkdir(parents=True, exist_ok=True)
+        cut_dir(cut, POOLS_KIND).mkdir(parents=True, exist_ok=True)
     base_cols = common_columns()
     out_base_cols = consolidated_output_columns(base_cols)
     out_cols = [*out_base_cols, SAMPLE_ID_COL, MATERIAL_GROUP_COL, *CUTS.values(), FACTORY_COLUMN]
@@ -169,7 +165,7 @@ def build_pools_streaming(global_edges: list[float], local_edges: dict[str, list
                 n_kept += len(bdf)
 
                 for cut, key, sub in pool_routes(bdf):
-                    write_pool(pool_writers[cut], key, sub, out_cols, cut_dir(cut, "pools"))
+                    write_pool(pool_writers[cut], key, sub, out_cols, cut_dir(cut, POOLS_KIND))
                 if (bi + 1) % LOG_BATCH_INTERVAL == 0:
                     logger.info("  %s: processed %d batches", factory, bi + 1)
     finally:

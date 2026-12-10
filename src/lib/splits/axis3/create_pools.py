@@ -7,6 +7,7 @@ from lib.splits.axis3.binning import compute_edge_sets
 from lib.splits.axis3.layout import (
     CUTS,
     N_THICKNESS_BINS,
+    POOLS_KIND,
     SAMPLE_ID_COL,
     axis3_dir,
     cut_dir,
@@ -46,7 +47,7 @@ def main() -> None:
         logger.error("Build population %d != curated population %d rows", expected, len(whitelist))
         mismatch = True
     for cut in CUTS:
-        pooled = int(build_report(cut_dir(cut, "pools"))["rows"].sum())
+        pooled = int(build_report(cut_dir(cut, POOLS_KIND))["rows"].sum())
         logger.info("Reconciliation %s: kept=%d ; pooled=%d", cut, expected, pooled)
         if pooled != expected:
             logger.error("Row mismatch (%s cut): pooled %d != expected %d", cut, pooled, expected)
