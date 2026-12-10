@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +15,10 @@ from lib.run_status import RUN_STATUS_FILE as RUN_STATUS_FILE
 from lib.run_status import load_run_status as load_run_status
 from lib.splits.split_bundle import (
     POOLED_DATASET,
-    SPLIT_META_FILE,
     SPLIT_TEST_FILE,
     SPLIT_TEST_META_FILE,
     SPLIT_TRAIN_META_FILE,
+    read_split_meta,
 )
 
 SUMMARY_CSV_FILE = "summary.csv"
@@ -42,7 +41,7 @@ def load_frozen_test(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarra
     """
     split_dir = Path(split_dir)
     X_test, y_test = load_npz_members(split_dir / SPLIT_TEST_FILE, "X", "y")
-    meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    meta = read_split_meta(split_dir)
     classes_raw = np.array(meta["classes_raw"])
     return X_test, y_test, classes_raw
 

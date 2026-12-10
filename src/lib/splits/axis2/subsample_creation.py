@@ -12,9 +12,10 @@ import numpy as np
 
 from lib import paths
 from lib.constants import RANDOM_STATE
+from lib.io import load_npz_members
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.factory_data import CRITICAL_ERROR_LABEL
-from lib.splits.split_bundle import SPLIT_META_FILE, frozen_split_dir
+from lib.splits.split_bundle import frozen_split_dir, read_split_meta
 from lib.splits.subsample import SUBSAMPLE_FILE, proportional_subsample, save_subsample_npz
 
 logger = get_logger(__name__)
@@ -254,8 +255,8 @@ def load_axis2_subsample(
             f"Axis 2 subsample n={train_size} not found at {path}. Create it first: "
             "python -m lib.splits.axis2.subsample_creation"
         )
-    with np.load(path) as archive:
-        return archive["X"], archive["y"], archive["point"].astype(str), archive["local_indices"]
+    X, y, point, local_indices = load_npz_members(path, "X", "y", "point", "local_indices")
+    return X, y, point.astype(str), local_indices
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -276,7 +277,7 @@ def main(argv: list[str] | None = None) -> None:
 
     split_dir = Path(args.split_dir) if args.split_dir is not None else frozen_split_dir()
     output_dir = Path(args.output_dir) if args.output_dir is not None else axis2_output_dir()
-    split_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    split_meta = read_split_meta(split_dir)
 
     from lib.splits.axis2.val_creation import load_frozen_train, load_val_indices
 

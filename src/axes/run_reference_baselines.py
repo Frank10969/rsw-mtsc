@@ -14,10 +14,10 @@ from lib.evaluation.metrics import metric_record
 from lib.logging_setup import get_logger
 from lib.splits.split_bundle import (
     POOLED_DATASET,
-    SPLIT_META_FILE,
     SPLIT_TEST_META_FILE,
     SPLIT_TRAIN_META_FILE,
     frozen_split_dir,
+    read_split_meta,
 )
 from models.point_majority.estimator import GROUP_COL, POINT_COL, score_point_majority
 
@@ -37,7 +37,7 @@ def load_split() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     columns = [GROUP_COL, POINT_COL]
     train = pd.read_parquet(split_dir / SPLIT_TRAIN_META_FILE, columns=columns)
     test = pd.read_parquet(split_dir / SPLIT_TEST_META_FILE, columns=columns)
-    meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    meta = read_split_meta(split_dir)
     return train, test, meta
 
 

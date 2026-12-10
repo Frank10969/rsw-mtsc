@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from lib.constants import RANDOM_STATE
+from lib.io import load_npz_members
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.axis2.subsample_creation import (
     CLASS_DISTRIBUTION_FILE,
@@ -19,7 +20,7 @@ from lib.splits.axis2.subsample_creation import (
     global_counts_fractions,
 )
 from lib.splits.factory_data import CRITICAL_ERROR_LABEL
-from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TRAIN_FILE, frozen_split_dir
+from lib.splits.split_bundle import SPLIT_TRAIN_FILE, frozen_split_dir, read_split_meta
 from lib.splits.subsample import proportional_subsample, save_subsample_npz
 
 logger = get_logger(__name__)
@@ -126,8 +127,7 @@ def create_axis2_val(
     remaining_local = np.nonzero(pool_mask)[0]
     npz_path = vdir / VAL_FILE
     if npz_path.exists():
-        with np.load(npz_path) as archive:
-            val_local = archive["local_indices"]
+        (val_local,) = load_npz_members(npz_path, "local_indices")
         logger.info("External validation set exists at %s; not overwriting (n=%d frozen)", npz_path, len(val_local))
     else:
         val_local = proportional_subsample(remaining_local, y_train, val_size, seed)
@@ -157,6 +157,20 @@ def create_axis2_val(
     return distribution
 
 
+def val_npz_path(output_dir: Path) -> Path:
+    """Return the validation file in ``output_dir``.
+
+    Raises FileNotFoundError if the set has not been created.
+    """
+    path = val_dir(Path(output_dir)) / VAL_FILE
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Axis 2 external validation set not found at {path}. Create it first: "
+            "python -m lib.splits.axis2.val_creation"
+        )
+    return path
+
+
 def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return X, y, point and local indices of the validation set.
 
@@ -164,14 +178,8 @@ def load_axis2_val(output_dir: Path | None = None) -> tuple[np.ndarray, np.ndarr
     """
     if output_dir is None:
         output_dir = axis2_output_dir()
-    path = val_dir(Path(output_dir)) / VAL_FILE
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Axis 2 external validation set not found at {path}. Create it first: "
-            "python -m lib.splits.axis2.val_creation"
-        )
-    with np.load(path) as archive:
-        return archive["X"], archive["y"], archive["point"].astype(str), archive["local_indices"]
+    X, y, point, local_indices = load_npz_members(val_npz_path(output_dir), "X", "y", "point", "local_indices")
+    return X, y, point.astype(str), local_indices
 
 
 def load_frozen_train(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -185,14 +193,9 @@ def load_val_indices(output_dir: Path) -> np.ndarray:
 
     Raises FileNotFoundError if the set has not been created.
     """
-    path = val_dir(Path(output_dir)) / VAL_FILE
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Axis 2 external validation set not found at {path}. Create it first: "
-            "python -m lib.splits.axis2.val_creation"
-        )
-    with np.load(path) as archive:
-        return archive["local_indices"]
+    # local_indices only, X stays out of memory
+    (local_indices,) = load_npz_members(val_npz_path(output_dir), "local_indices")
+    return local_indices
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -209,7 +212,7 @@ def main(argv: list[str] | None = None) -> None:
     output_dir = Path(args.output_dir) if args.output_dir is not None else axis2_output_dir()
 
     X_train, y_train, point_train = load_frozen_train(split_dir)
-    split_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    split_meta = read_split_meta(split_dir)
     create_axis2_val(X_train, y_train, point_train, split_meta, output_dir, args.val_size, args.seed)
     logger.info("Axis 2 external validation set written to %s", val_dir(output_dir))
 

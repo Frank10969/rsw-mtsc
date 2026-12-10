@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -25,6 +24,7 @@ from lib.splits.split_bundle import (
     drop_channel_nan_rows,
     load_split_bundle,
     materialize_channels,
+    read_split_meta,
     resolve_point_column,
     save_split_bundle,
 )
@@ -163,7 +163,7 @@ def get_or_create_split_bundle(
         If ``dataset_config`` names an unsupported dataset.
     """
     if (split_dir / SPLIT_META_FILE).exists():
-        cached_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+        cached_meta = read_split_meta(split_dir)
         if cached_meta.get("bundle_schema_version", 1) >= BUNDLE_SCHEMA_VERSION:
             return load_split_bundle(split_dir)
         logger.info(

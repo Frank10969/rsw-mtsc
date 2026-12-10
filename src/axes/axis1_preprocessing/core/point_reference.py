@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from lib.io import write_text_atomic
-from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
+from lib.splits.split_bundle import SPLIT_TEST_FILE, frozen_split_dir, read_split_meta
 from lib.splits.subsample import SUBSAMPLE_FILE
 from models.point_majority.estimator import GROUP_COL, POINT_COL, score_point_majority
 
@@ -41,7 +41,7 @@ def point_reference(run_dir: Path) -> dict:
         Metric record with confusion matrix, ``"n_train"`` and point coverage counts under ``"points"``.
     """
     split_dir = frozen_split_dir()
-    classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
+    classes_raw = read_split_meta(split_dir)["classes_raw"]
     classes = sorted(classes_raw)
     train = load_labels(run_dir / SUBSAMPLE_FILE, classes_raw)
     test = load_labels(split_dir / SPLIT_TEST_FILE, classes_raw)

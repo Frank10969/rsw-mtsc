@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gc
-import json
 import platform
 import tempfile
 from collections.abc import Callable, Iterator
@@ -27,7 +26,7 @@ from lib.io import close_memmap, read_json, write_json_atomic, write_npz_atomic
 from lib.logging_setup import get_logger
 from lib.proba import predict_in_chunks
 from lib.runlog import log_rss, malloc_trim
-from lib.splits.split_bundle import SPLIT_META_FILE, SPLIT_TEST_FILE, frozen_split_dir
+from lib.splits.split_bundle import SPLIT_TEST_FILE, frozen_split_dir, read_split_meta
 from lib.splits.subsample import SUBSAMPLE_FILE
 
 logger = get_logger(__name__)
@@ -133,7 +132,7 @@ def load_inputs(run_dir: Path, spill_prefix: str) -> Iterator[tuple[RunInputs, P
             y_test, point_test = archive["y"], archive["point"].astype(str)
         gc.collect()  # frees the in-memory test tensor after the spill
         malloc_trim()
-        classes_raw = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))["classes_raw"]
+        classes_raw = read_split_meta(split_dir)["classes_raw"]
         inputs = RunInputs(
             X_train=X_train,
             y_train=y_train,
