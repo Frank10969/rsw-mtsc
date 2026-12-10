@@ -8,6 +8,7 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from lib.constants import JSON_INDENT
 from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
@@ -29,7 +30,7 @@ def write_text_atomic(path: str | Path, text: str) -> None:
 
 def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     """Serialize a payload to JSON and replace the file atomically."""
-    write_text_atomic(path, json.dumps(serialize(payload), indent=2))
+    write_text_atomic(path, json.dumps(serialize(payload), indent=JSON_INDENT))
 
 
 def write_npz_atomic(path: Path, arrays: dict[str, Any]) -> None:
@@ -46,7 +47,7 @@ def write_npz_atomic(path: Path, arrays: dict[str, Any]) -> None:
 
 def write_metrics(out_dir: Path, record: dict[str, Any]) -> None:
     """Write ``record`` as ``METRICS_FILE`` in ``out_dir``."""
-    write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=2))
+    write_text_atomic(out_dir / METRICS_FILE, json.dumps(record, indent=JSON_INDENT))
 
 
 def serialize(obj: object) -> object:
@@ -64,13 +65,10 @@ def serialize(obj: object) -> object:
     return obj
 
 
-def save_metrics_json(metrics: dict[str, Any], output_dir: str | Path, filename: str = "metrics.json") -> Path:
+def save_metrics_json(metrics: dict[str, Any], output_dir: str | Path, filename: str = METRICS_FILE) -> Path:
     """Write ``metrics`` as JSON after ``serialize`` and return the file path."""
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    out_path = output_dir / filename
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(serialize(metrics), f, indent=2)
+    out_path = Path(output_dir) / filename
+    write_json_atomic(out_path, metrics)
     return out_path
 
 
