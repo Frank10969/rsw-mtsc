@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -79,6 +80,27 @@ def pipeline_metrics(
     }
 
 
+def add_seed_mean_std(record: dict[str, Any], per_seed: list[dict[str, Any]], keys: Sequence[str]) -> None:
+    """Set the mean over seeds and its ``_mean`` and ``_std`` companions in place.
+
+    Parameters
+    ----------
+    record : dict
+        Record that receives, per key, the mean under the key itself, again under
+        ``<key>_mean`` and the population std (ddof=0) under ``<key>_std``.
+    per_seed : list of dict
+        One score dict per seed, each holding every key in ``keys``.
+    keys : sequence of str
+        Score keys to aggregate, in the order they are set.
+    """
+    for key in keys:
+        values = np.array([scores[key] for scores in per_seed], dtype=float)
+        mean = float(values.mean())
+        record[key] = mean
+        record[f"{key}_mean"] = mean
+        record[f"{key}_std"] = float(values.std(ddof=0))
+
+
 def aggregate_seed_metrics(per_seed: list[dict[str, Any]], seeds: tuple[int, ...]) -> dict[str, Any]:
     """Combine per-seed records into one record with mean and std.
 
@@ -98,11 +120,7 @@ def aggregate_seed_metrics(per_seed: list[dict[str, Any]], seeds: tuple[int, ...
     dict
     """
     record = dict(per_seed[0])
-    for key in SEED_AGG_KEYS:
-        values = np.array([m[key] for m in per_seed], dtype=float)
-        record[key] = float(values.mean())
-        record[f"{key}_mean"] = float(values.mean())
-        record[f"{key}_std"] = float(values.std(ddof=0))
+    add_seed_mean_std(record, per_seed, SEED_AGG_KEYS)
     record["seeds"] = list(seeds)
     record["per_seed"] = [{key: float(m[key]) for key in SEED_AGG_KEYS} for m in per_seed]
     return record

@@ -1,6 +1,7 @@
 """Confusion matrix heatmaps."""
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -104,8 +105,7 @@ def draw_confusion_panel(
     colorbar = ax.collections[0].colorbar
     if colorbar is not None:
         colorbar.set_label(colorbar_label)
-    # Disable grid lines so heatmap cells stay unobstructed.
-    ax.grid(False)
+    ax.grid(False)  # style grid would draw over the cells
     ax.set_xlabel("Predicted label")
     ax.set_ylabel("True label")
 
@@ -115,7 +115,7 @@ def plot_confusion_matrix(
     y_pred: NDArray[Any],
     class_names: list[str],
     title_suffix: str = "",
-    save_path: str | None = None,
+    save_path: str | Path | None = None,
 ) -> None:
     """Plot absolute and row-normalized confusion matrices side by side.
 
@@ -130,41 +130,22 @@ def plot_confusion_matrix(
         ``y_pred``.
     title_suffix : str, default=""
         Appended to both panel titles.
-    save_path : str, default=None
+    save_path : str or Path, default=None
         Output file. None shows the figure instead.
     """
     cm = confusion_matrix(y_test, y_pred)
+    cm_norm = confusion_row_shares(cm)
 
     fig, axes = plt.subplots(1, 2, figsize=PAIR_FIGSIZE_IN)
 
-    sns.heatmap(
-        cm,
-        annot=True,
-        fmt="d",
-        cmap="Blues",
-        xticklabels=class_names,
-        yticklabels=class_names,
-        ax=axes[0],
-    )
-    axes[0].set_title(f"Confusion Matrix {title_suffix}".strip(), fontweight="bold")
-    axes[0].set_ylabel("True Label")
-    axes[0].set_xlabel("Predicted Label")
-
-    row_sums = cm.sum(axis=1, keepdims=True)
-    row_sums = np.where(row_sums == 0, 1, row_sums)
-    cm_norm = cm.astype("float") / row_sums
-
-    sns.heatmap(
-        cm_norm,
-        annot=True,
-        fmt=".2%",
-        cmap="Greens",
-        xticklabels=class_names,
-        yticklabels=class_names,
-        ax=axes[1],
-    )
-    axes[1].set_title(f"Normalized Confusion Matrix {title_suffix}".strip(), fontweight="bold")
-    axes[1].set_ylabel("True Label")
-    axes[1].set_xlabel("Predicted Label")
+    panels = [
+        (cm, "d", "Blues", "Confusion Matrix"),
+        (cm_norm, ".2%", "Greens", "Normalized Confusion Matrix"),
+    ]
+    for ax, (data, fmt, cmap, title) in zip(axes, panels, strict=True):
+        sns.heatmap(data, annot=True, fmt=fmt, cmap=cmap, xticklabels=class_names, yticklabels=class_names, ax=ax)
+        ax.set_title(f"{title} {title_suffix}".strip(), fontweight="bold")
+        ax.set_ylabel("True Label")
+        ax.set_xlabel("Predicted Label")
 
     finish_plot(fig, save_path)

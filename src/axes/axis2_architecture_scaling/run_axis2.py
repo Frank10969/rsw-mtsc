@@ -12,6 +12,8 @@ import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 import matplotlib
@@ -157,24 +159,7 @@ def build_plan(
 
 
 def cell_arguments(model: str, train_size: int, out_dir: str, seed: int) -> list[str]:
-    """Return the command line arguments of the cell module for one cell.
-
-    Parameters
-    ----------
-    model : str
-        Model name, passed as ``--model``.
-    train_size : int
-        Number of training samples, passed as ``--train-size``.
-    out_dir : str
-        Output directory of the cell, passed as ``--out-dir``.
-    seed : int
-        Random seed, passed as ``--seed``.
-
-    Returns
-    -------
-    list of str
-        The ``--model``, ``--train-size``, ``--out-dir`` and ``--seed`` options with their values.
-    """
+    """Return the command line arguments of the cell module for one cell."""
     return ["--model", model, "--train-size", str(train_size), "--out-dir", out_dir, "--seed", str(seed)]
 
 
@@ -270,7 +255,7 @@ def classify(result: LaunchResult, out_dir: Path, log_tail: str) -> tuple[str, s
     error_type : str or None
         Failure detail. None for a clean run.
     """
-    # Metrics are written before the post-hoc stage, so a late timeout keeps them.
+    # metrics are written before the post-hoc stage, so a late timeout keeps them
     if result.timed_out:
         if (out_dir / METRICS_FILE).exists():
             return "ok", "posthoc_timeout"
@@ -512,6 +497,105 @@ def summarize_after_size_row(root: Path, train_size: int) -> None:
         logger.warning("interim summary n=%d failed: %s", train_size, exc)
 
 
+def finished_record(root: Path, model: str, train_size: int) -> CellRecord | None:
+    """Return the record of a finished cell, or None if the cell has to run.
+
+    A metrics file without a status entry counts as ok and is recorded as such.
+    """
+    cell = cell_name(model, train_size)
+    if not (cell_out_dir(root, model, train_size) / METRICS_FILE).exists():
+        return None
+
+    recorded = load_run_status(root / RUN_STATUS_FILE)
+    if cell not in recorded:
+        # start and end share one stamp
+        # duration of the earlier run is unknown
+        stamp = now_iso()
+        record = CellRecord(model, train_size, "ok", None, stamp, stamp, 0.0)
+        logger.info("cell %s: metrics.json without status -> ok, skip", cell)
+        persist(root, record)
+        return record
+
+    prior = restore_prior_record(recorded[cell])
+    if prior is None:
+        logger.warning("cell %s: run_status entry unusable -> rerun", cell)
+        return None
+    if prior.status != "ok":
+        logger.info("cell %s: metrics.json, status %s -> rerun", cell, prior.status)
+        return None
+    logger.info("cell %s: already ok -> skip", cell)
+    return prior
+
+
+def launch_cell(
+    root: Path,
+    model: str,
+    train_size: int,
+    seed: int,
+    timeout_s: float,
+    launch: Callable[[LaunchSpec, list[str], Path, float], LaunchResult],
+    launch_specs: dict[str, LaunchSpec],
+) -> CellRecord:
+    """Launch one cell and persist its outcome.
+
+    Called for cells that ``finished_record`` marks to run, so a metrics file left by an earlier run is
+    stale and gets deleted before the launch. A launch failure is recorded with status ``error``.
+
+    Parameters
+    ----------
+    root : Path
+        Resolved run directory.
+    model : str
+        Model name.
+    train_size : int
+        Training subsample size of the cell.
+    seed : int
+        Random seed of the cell.
+    timeout_s : float
+        Cell timeout in seconds, before ``POSTHOC_GRACE_S`` is added.
+    launch : callable
+        Called as ``(spec, cmd, log_path, timeout_s)``, returns a LaunchResult.
+    launch_specs : dict of str to LaunchSpec
+        Launcher per model.
+
+    Returns
+    -------
+    CellRecord
+        Outcome of the cell, already persisted.
+    """
+    cell = cell_name(model, train_size)
+    out_dir = cell_out_dir(root, model, train_size)
+    log_path = out_dir / TRAINING_LOG_FILE
+
+    started = now_iso()
+    t0 = time.perf_counter()
+    try:
+        spec = launch_specs[model]
+        out_dir.mkdir(parents=True, exist_ok=True)
+        cmd = compose_command(spec, model, train_size, out_dir, seed)
+        wait_for_free_memory()
+        (out_dir / METRICS_FILE).unlink(missing_ok=True)  # stale metrics would make classify report this run as ok
+        logger.info("cell %s: launching (%s), timeout=%ss", cell, spec.kind, timeout_s)
+        # grace period on top of the cell timeout for the post-hoc stage
+        result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)
+    except Exception as exc:
+        # any launch failure becomes an error record
+        # the run goes on with the next cell
+        error_type = f"launch_failed_{type(exc).__name__}"
+        record = CellRecord(model, train_size, "error", error_type, started, now_iso(), time.perf_counter() - t0)
+        persist(root, record)
+        logger.warning("cell %s: launch failed (%s: %s)", cell, type(exc).__name__, exc)
+        return record
+    duration_s = time.perf_counter() - t0
+    finished = now_iso()
+
+    status, error_type = classify(result, out_dir, read_log_tail(log_path))
+    record = CellRecord(model, train_size, status, error_type, started, finished, duration_s)
+    persist(root, record)
+    logger.info("cell %s: %s (error_type=%s, duration=%.1fs)", cell, status, error_type, duration_s)
+    return record
+
+
 def run_scaling_experiment(
     models: Sequence[str] = AXIS2_MODELS,
     train_sizes: Sequence[int] = DEFAULT_TRAIN_SIZES,
@@ -552,86 +636,15 @@ def run_scaling_experiment(
     after each train size.
     """
     root = default_run_dir() if run_dir is None else Path(run_dir)
-    plan = build_plan(models, train_sizes)
-    status_path = root / RUN_STATUS_FILE
     records: list[CellRecord] = []
-
-    finished_size: int | None = None
-
-    # One cell per model and train size, train sizes in ascending order.
-    for model, train_size in plan:
-        # Interim summary once all cells of the previous train size are done.
-        if finished_size is not None and train_size != finished_size:
-            summarize_after_size_row(root, finished_size)
-        finished_size = train_size
-        cell = cell_name(model, train_size)
-        out_dir = cell_out_dir(root, model, train_size)
-
-        # Resume: metrics file and recorded status decide skip or rerun.
-        rerun_stale_cell = False
-        if (out_dir / METRICS_FILE).exists():
-            recorded = load_run_status(status_path)
-            prior = restore_prior_record(recorded.get(cell))
-            if cell in recorded and prior is None:
-                logger.warning("cell %s: run_status entry unusable -> rerun", cell)
-                rerun_stale_cell = True
-            elif prior is None:
-                stamp = now_iso()
-                prior = CellRecord(model, train_size, "ok", None, stamp, stamp, 0.0)
-                logger.info("cell %s: metrics.json without status -> ok, skip", cell)
-                persist(root, prior)
-                records.append(prior)
-                continue
-            elif prior.status == "ok":
-                logger.info("cell %s: already ok -> skip", cell)
-                records.append(prior)
-                continue
-            else:
-                logger.info("cell %s: metrics.json, status %s -> rerun", cell, prior.status)
-                rerun_stale_cell = True
-
-        # Launch the cell as a subprocess or container. A launch failure is recorded and the run continues.
-        started = now_iso()
-        t0 = time.perf_counter()
-        try:
-            spec = launch_specs[model]
-            out_dir.mkdir(parents=True, exist_ok=True)
-            cmd = compose_command(spec, model, train_size, out_dir, seed)
-            log_path = out_dir / TRAINING_LOG_FILE
-            wait_for_free_memory()
-            if rerun_stale_cell:
-                # Stale metrics would make classify report this run as ok.
-                (out_dir / METRICS_FILE).unlink(missing_ok=True)
-            logger.info("cell %s: launching (%s), timeout=%ss", cell, spec.kind, timeout_s)
-            # Grace period on top of the cell timeout for the post-hoc stage.
-            result = launch(spec, cmd, log_path, timeout_s + POSTHOC_GRACE_S)
-        except Exception as exc:
-            record = CellRecord(
-                model,
-                train_size,
-                "error",
-                f"launch_failed_{type(exc).__name__}",
-                started,
-                now_iso(),
-                time.perf_counter() - t0,
-            )
-            persist(root, record)
-            logger.warning("cell %s: launch failed (%s: %s)", cell, type(exc).__name__, exc)
+    # groupby needs equal train sizes adjacent, so the plan sorts by size
+    for train_size, cells in groupby(build_plan(models, train_sizes), key=itemgetter(1)):
+        for model, _ in cells:
+            record = finished_record(root, model, train_size)
+            if record is None:
+                record = launch_cell(root, model, train_size, seed, timeout_s, launch, launch_specs)
             records.append(record)
-            continue
-        duration_s = time.perf_counter() - t0
-        finished = now_iso()
-
-        # Outcome from exit code, metrics file and log tail. Persisted after every cell so a restart can resume.
-        status, error_type = classify(result, out_dir, read_log_tail(log_path))
-        record = CellRecord(model, train_size, status, error_type, started, finished, duration_s)
-        persist(root, record)
-        logger.info("cell %s: %s (error_type=%s, duration=%.1fs)", cell, status, error_type, duration_s)
-        records.append(record)
-
-    # Summary of the last train size.
-    if finished_size is not None:
-        summarize_after_size_row(root, finished_size)
+        summarize_after_size_row(root, train_size)
 
     counts = Counter(r.status for r in records)
     logger.info("Axis 2 scaling done: %d cells %s (root=%s)", len(records), dict(counts), root)

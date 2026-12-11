@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from lib.logging_setup import get_logger
+
+if TYPE_CHECKING:
+    import torch
 
 logger = get_logger(__name__)
 
@@ -16,7 +21,7 @@ def log_once(key: str, msg: str) -> None:
         LOGGED_KEYS.add(key)
 
 
-def pick_torch_device() -> object:
+def pick_torch_device() -> torch.device:
     """Return the CUDA device if available, else the CPU device."""
     import torch
 

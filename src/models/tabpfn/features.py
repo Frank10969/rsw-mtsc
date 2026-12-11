@@ -123,8 +123,7 @@ def to_tabpfn_numeric(features: pd.DataFrame, levels: dict[str, list[Any]]) -> p
     out = features.copy()
     for column, categories in levels.items():
         codes = pd.Categorical(out[column], categories=categories).codes.astype("float32")
-        # Levels unseen in training map to NaN.
-        codes[codes == -1] = np.nan
+        codes[codes == -1] = np.nan  # levels unseen in training map to NaN
         out[column] = codes
     for column in out.columns:
         dtype = out[column].dtype

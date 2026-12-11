@@ -12,9 +12,10 @@ import numpy as np
 
 from lib import paths
 from lib.constants import RANDOM_STATE
+from lib.io import load_npz_members
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.factory_data import CRITICAL_ERROR_LABEL
-from lib.splits.split_bundle import SPLIT_META_FILE, frozen_split_dir
+from lib.splits.split_bundle import frozen_split_dir, read_split_meta
 from lib.splits.subsample import SUBSAMPLE_FILE, proportional_subsample, save_subsample_npz
 
 logger = get_logger(__name__)
@@ -191,7 +192,7 @@ def create_axis2_subsamples(
     priors_global = {int(k): v for k, v in split_meta["priors_global"].items()}
     n_samples_global = split_meta["n_samples"]
 
-    # Validation positions never enter the training pool.
+    # validation positions never enter the training pool
     pool_mask = np.ones(len(y_train), dtype=bool)
     pool_mask[np.asarray(val_local_indices, dtype=int)] = False
     pool_local = np.nonzero(pool_mask)[0]
@@ -200,7 +201,7 @@ def create_axis2_subsamples(
     sizes_desc = sorted(train_sizes, reverse=True)
     largest = sizes_desc[0]
     draws = {largest: draw_ce_boosted(pool_local, y_train, largest, ce_code, seed)}
-    # Each smaller size is drawn from the next larger draw, so sizes are nested.
+    # each smaller size is drawn from the next larger draw, so sizes are nested
     for larger, smaller in itertools.pairwise(sizes_desc):
         draws[smaller] = proportional_subsample(draws[larger], y_train, smaller, seed)
 
@@ -254,8 +255,8 @@ def load_axis2_subsample(
             f"Axis 2 subsample n={train_size} not found at {path}. Create it first: "
             "python -m lib.splits.axis2.subsample_creation"
         )
-    with np.load(path) as archive:
-        return archive["X"], archive["y"], archive["point"].astype(str), archive["local_indices"]
+    X, y, point, local_indices = load_npz_members(path, "X", "y", "point", "local_indices")
+    return X, y, point.astype(str), local_indices
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -276,7 +277,7 @@ def main(argv: list[str] | None = None) -> None:
 
     split_dir = Path(args.split_dir) if args.split_dir is not None else frozen_split_dir()
     output_dir = Path(args.output_dir) if args.output_dir is not None else axis2_output_dir()
-    split_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    split_meta = read_split_meta(split_dir)
 
     from lib.splits.axis2.val_creation import load_frozen_train, load_val_indices
 

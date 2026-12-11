@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +13,7 @@ from sklearn.model_selection import ParameterGrid
 from axes.axis2_architecture_scaling.core.cell_layout import load_train_meta_rows
 from axes.axis2_architecture_scaling.core.hybrid_cell import build_xgb_meta_estimator
 from lib import paths
-from lib.constants import JSON_INDENT
+from lib.io import write_json_atomic
 from lib.logging_setup import get_logger
 from lib.splits.axis2.subsample_creation import load_axis2_subsample
 from lib.splits.axis2.val_creation import load_axis2_val
@@ -60,8 +59,7 @@ def load_hpo_data(
     _, y_train, _, train_indices = load_axis2_subsample(train_size, axis2_dir)
     _, y_val, _, val_indices = load_axis2_val(axis2_dir)
     train_meta = load_train_meta_rows(split_dir, train_indices)
-    # Validation indices also point into the training metadata.
-    val_meta = load_train_meta_rows(split_dir, val_indices)
+    val_meta = load_train_meta_rows(split_dir, val_indices)  # validation indices also point into the training metadata
     return train_meta, y_train, val_meta, y_val
 
 
@@ -124,9 +122,12 @@ def run_hpo(
     """
     train_meta, y_train, val_meta, y_val = load_hpo_data(split_dir, axis2_dir, HPO_TRAIN_SIZE)
     scores = score_grid(train_meta, y_train, val_meta, y_val, grid, seed)
-    best = scores.loc[[scores[SCORE_COLUMN].idxmax()], list(grid)].to_dict("records")[0]
+    best_index = scores[SCORE_COLUMN].idxmax()
+    # one-row frame keeps integer parameters
+    # a Series would turn max_depth into float
+    best = scores.loc[[best_index], list(grid)].to_dict("records")[0]
     out_dir.mkdir(parents=True, exist_ok=True)
     scores.to_csv(out_dir / GRID_SCORES_FILE, index=False)
-    (out_dir / BEST_PARAMS_FILE).write_text(json.dumps(best, indent=JSON_INDENT), encoding="utf-8")
+    write_json_atomic(out_dir / BEST_PARAMS_FILE, best)
     logger.info("best %s=%.4f %s", SCORE_COLUMN, scores[SCORE_COLUMN].max(), best)
     return best

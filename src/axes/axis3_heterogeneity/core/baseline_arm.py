@@ -20,6 +20,7 @@ from axes.axis3_heterogeneity.core.training_base_io import (
     BASELINE_CONTEXT_FILE,
     MAJORITY_ESTIMATOR,
     TrainingBase,
+    base_identity,
     build_training_base_manifest,
     class_counts,
     confusion_metrics,
@@ -116,8 +117,10 @@ def run_baseline_base(
     predictions : DataFrame
         Test predictions with true label, predicted label and one probability column per class.
     """
+    # no features here, so load time fills the feature_seconds field
     load_start = time.perf_counter()
     train_meta = load_baseline_meta(base, TRAIN_LABEL, cut, n_train_rows, seed, train_restrict_ids)
+    # test side stays complete, no subsample and no restriction
     test_meta = load_baseline_meta(base, TEST_LABEL, cut, None, seed, None)
     load_seconds = time.perf_counter() - load_start
 
@@ -142,10 +145,7 @@ def run_baseline_base(
         "n_train_rows_requested": n_train_rows,
     }
     metrics: dict[str, Any] = {
-        "training_base": training_base_id(base),
-        "level": base.level,
-        "material_group": base.material,
-        "thickness_bin": base.thickness_bin,
+        **base_identity(base),
         "estimator": estimator,
         "cut": cut,
         "feature_space": FEATURE_SPACE_NONE,

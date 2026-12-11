@@ -68,7 +68,7 @@ class HydraEstimator(BaseTSCEstimator):
             random_state=self.random_state,
             n_jobs=self.n_jobs,
             class_weight=self.class_weight,
-        ).fit(np.asarray(X), np.asarray(y))
+        ).fit(X, y)
 
     def predict(self, X: NDArray[Any]) -> NDArray[Any]:
         """Return predicted labels of shape (n_samples,)."""

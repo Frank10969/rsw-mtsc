@@ -59,6 +59,18 @@ def load_factory_metadata(parquet_path: str) -> pd.DataFrame:
 
     The surrogates keep memory low while the NaN filters for full signals still
     give the same result.
+
+    Parameters
+    ----------
+    parquet_path : str
+        Path to the factory parquet file.
+
+    Returns
+    -------
+    DataFrame
+        All rows and columns in original schema order, with each present
+        signal column in ``CHANNEL_COLUMNS`` replaced by ``NAN_SURROGATE``,
+        ``OK_SURROGATE`` or ``None``.
     """
     parquet_file = pq.ParquetFile(parquet_path)
     all_columns = [field.name for field in parquet_file.schema_arrow]
@@ -101,7 +113,7 @@ def build_population() -> pd.DataFrame:
     for factory, group_map, excluded in FACTORIES:
         logger.info("Loading factory %s", factory)
         df = load_factory_metadata(str(paths.factory_file(factory)))
-        # Ids from raw row positions before any filter, as in the streaming pool build.
+        # ids from raw row positions before any filter, as in the streaming pool build
         df[SAMPLE_ID_COLUMN] = assign_sample_ids(df, factory, 0)
         df[FACTORY_COLUMN] = factory
         df, _ = apply_parquet_filters(df)

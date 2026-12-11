@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, cell_out_dir
+from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, SUMMARY_CSV_FILE, cell_out_dir
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import (
     LINE_METRICS,
@@ -27,7 +27,6 @@ from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import configure_root
 from lib.visualization.layout import write_table
 
-SUMMARY_FILE = "summary.csv"
 RUN_MODEL_COLUMN = "run_model"
 RUN_DIR_COLUMN = "run_dir"
 
@@ -67,7 +66,7 @@ def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
     runs = [(run_dir, False)] + ([(probe_run_dir, True)] if probe_run_dir is not None else [])
     tables = []
     for directory, probe in runs:
-        table = pd.read_csv(Path(directory) / SUMMARY_FILE)
+        table = pd.read_csv(Path(directory) / SUMMARY_CSV_FILE)
         if probe:
             table = table[table[rf.STATUS_COLUMN] == rf.STATUS_OK]
         table[RUN_MODEL_COLUMN] = table[rf.MODEL_COLUMN]

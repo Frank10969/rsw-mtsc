@@ -14,8 +14,7 @@ from sklearn.utils.class_weight import compute_sample_weight
 from axes.axis2_architecture_scaling.core.cell_context import CellContext
 from axes.axis2_architecture_scaling.core.cell_layout import MODEL_FILE
 from axes.axis2_architecture_scaling.core.model_groups import XGBOOST_MODELS as XGBOOST_MODELS
-from axes.axis2_architecture_scaling.core.tabpfn_cell import CatchExtractor, TabPFNCellEstimator
-from lib.feature_extraction import extract_catch22
+from axes.axis2_architecture_scaling.core.tabpfn_cell import TabPFNCellEstimator
 from models.xgboost_meta.estimator import resolve_xgb_params
 
 XGB_CELL_N_JOBS = -1
@@ -72,20 +71,12 @@ class XGBoostCellEstimator(TabPFNCellEstimator):
         return MODEL_FILE
 
 
-def build_xgboost_cell(
-    seed: int,
-    context: CellContext,
-    balanced: bool,
-    extractor: CatchExtractor = extract_catch22,
-) -> XGBoostCellEstimator:
-    """Build an XGBoost cell estimator on the TabPFN features."""
-    return XGBoostCellEstimator(XGBoostCellClassifier(seed, balanced), context, extractor)
-
-
 def xgboost_builder(balanced: bool) -> Callable[..., Any]:
     """Return a ``MODEL_BUILDERS`` factory for one XGBoost line."""
 
+    # train_size is unused
+    # every MODEL_BUILDERS factory takes it
     def build(seed: int, train_size: int, context: CellContext) -> XGBoostCellEstimator:
-        return build_xgboost_cell(seed, context, balanced)
+        return XGBoostCellEstimator(XGBoostCellClassifier(seed, balanced), context)
 
     return build

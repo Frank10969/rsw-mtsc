@@ -11,15 +11,16 @@ from sklearn.metrics import confusion_matrix
 
 from lib import paths
 from lib.evaluation.metrics import metric_record
+from lib.io import write_text_atomic
 from lib.logging_setup import get_logger
 from lib.splits.split_bundle import (
     POOLED_DATASET,
-    SPLIT_META_FILE,
     SPLIT_TEST_META_FILE,
     SPLIT_TRAIN_META_FILE,
     frozen_split_dir,
+    read_split_meta,
 )
-from models.point_majority.estimator import GROUP_COL, POINT_COL, point_majority_lookup
+from models.point_majority.estimator import GROUP_COL, POINT_COL, score_point_majority
 
 logger = get_logger(__name__)
 
@@ -37,7 +38,7 @@ def load_split() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     columns = [GROUP_COL, POINT_COL]
     train = pd.read_parquet(split_dir / SPLIT_TRAIN_META_FILE, columns=columns)
     test = pd.read_parquet(split_dir / SPLIT_TEST_META_FILE, columns=columns)
-    meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    meta = read_split_meta(split_dir)
     return train, test, meta
 
 
@@ -62,24 +63,8 @@ def main() -> None:
         classes,
     )
 
-    train_majority = str(train[GROUP_COL].value_counts().idxmax())
-    lookup, tied_points = point_majority_lookup(train, classes)
-    predicted = test[POINT_COL].map(lookup)
-    orphan_points = sorted(test.loc[predicted.isna(), POINT_COL].unique())
-    predicted = predicted.fillna(train_majority).astype(str)
-
-    point_majority = metric_record(
-        "point_majority",
-        confusion_matrix(y_true, predicted, labels=classes),
-        classes,
-    )
-    point_majority["points"] = {
-        "train_points": len(lookup),
-        "test_points": int(test[POINT_COL].nunique()),
-        "points_with_tie": len(tied_points),
-        "points_without_train_support": len(orphan_points),
-        "test_cases_without_train_support": int((~test[POINT_COL].isin(lookup.index)).sum()),
-    }
+    point_majority, points = score_point_majority("point_majority", train, test, classes)
+    point_majority["points"] = points
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for filename, payload in [
@@ -87,7 +72,7 @@ def main() -> None:
         ("point_majority.json", point_majority),
     ]:
         payload = {"dataset": POOLED_DATASET, **payload}
-        (out_dir / filename).write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_text_atomic(out_dir / filename, json.dumps(payload, indent=2, ensure_ascii=False))
 
     summary = pd.DataFrame([{"reference": ref["reference"], **ref["metrics"]} for ref in (majority, point_majority)])
     summary.to_csv(out_dir / "baselines_summary.csv", index=False)

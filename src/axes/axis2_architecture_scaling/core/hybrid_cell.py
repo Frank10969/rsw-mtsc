@@ -113,14 +113,14 @@ def build_xgb_meta_estimator(params: dict[str, Any], seed: int) -> Any:
     )
 
 
-def build_hybrid_base_learners(seed: int, known_tensors: Any = None) -> list[tuple[str, Any]]:
+def build_hybrid_base_learners(seed: int, known_tensors: Any) -> list[tuple[str, Any]]:
     """Return the named base learners of the hybrid ensemble.
 
     Parameters
     ----------
     seed : int
         Random seed of every learner.
-    known_tensors : KnownTensorViews, default=None
+    known_tensors : KnownTensorViews
         Shared map from view to its case tensor, so channel learners skip rebuilding the tensor.
 
     Returns
@@ -168,8 +168,8 @@ class HybridCellEstimator:
         Hard-voting ensemble of the base learners.
     context : CellContext
         Supplies the training and test metadata.
-    known_tensors : KnownTensorViews, default=None
-        Map shared with the channel learners. None creates an empty one.
+    known_tensors : KnownTensorViews
+        Map shared with the channel learners.
 
     Attributes
     ----------
@@ -179,12 +179,10 @@ class HybridCellEstimator:
         Column names of the training view.
     """
 
-    def __init__(self, inner: Any, context: CellContext, known_tensors: Any = None) -> None:
-        from models.hybrid_ensemble.routing import KnownTensorViews
-
+    def __init__(self, inner: Any, context: CellContext, known_tensors: Any) -> None:
         self.inner = inner
         self.context = context
-        self.known_tensors = KnownTensorViews() if known_tensors is None else known_tensors
+        self.known_tensors = known_tensors
         self.fit_X: np.ndarray | None = None
         self.fit_view: pd.DataFrame | None = None
 
@@ -225,7 +223,7 @@ class HybridCellEstimator:
             stop = start + HYBRID_PREDICT_CHUNK_ROWS
             chunk = X[start:stop]
             view = build_view(chunk, meta_rows.iloc[start:stop])
-            # Map holds only the current chunk, so memory stays bounded.
+            # map holds only the current chunk, so memory stays bounded
             self.known_tensors.clear()
             self.known_tensors.register(view, chunk)
             yield view

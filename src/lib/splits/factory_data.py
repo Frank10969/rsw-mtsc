@@ -82,6 +82,22 @@ def load_single_dataset(
     """Load one factory parquet file and apply ``apply_factory_filters``.
 
     ``REDUCED_PARQUET_FILTERS`` is applied while reading.
+
+    Parameters
+    ----------
+    parquet_path : str
+        Path to the factory parquet file.
+    factory : str
+        Factory code.
+    group_map : dict of str to str
+        Defect group merges.
+    excluded_groups : set of str
+        Defect groups to drop.
+
+    Returns
+    -------
+    DataFrame
+        Filtered factory rows with harmonized labels and ``FACTORY_COLUMN`` set.
     """
     logger.info("Loading factory %s", factory)
 
@@ -103,7 +119,11 @@ def load_single_dataset(
 def harmonize_labels(frame: pd.DataFrame, group_map: dict[str, str], excluded_groups: set[str]) -> pd.DataFrame:
     """Drop excluded groups, apply ``group_map`` and merge rare defect classes.
 
-    Both label columns are cast to str first.
+    Casts both label columns to ``str`` on ``frame`` in place. With a non-empty
+    ``excluded_groups``, filtering copies the remaining rows before
+    ``group_map`` and defect-class consolidation run. With an empty
+    ``excluded_groups``, those replacements also modify ``frame`` in place.
+    Callers must use the returned DataFrame.
     """
     frame[DEFECT_GROUP_COL] = frame[DEFECT_GROUP_COL].astype(str)
     frame[DEFECT_CLASS_COL] = frame[DEFECT_CLASS_COL].astype(str)
@@ -113,6 +133,97 @@ def harmonize_labels(frame: pd.DataFrame, group_map: dict[str, str], excluded_gr
         frame[DEFECT_GROUP_COL] = frame[DEFECT_GROUP_COL].replace(group_map)
     frame[DEFECT_CLASS_COL] = frame[DEFECT_CLASS_COL].replace(DEFECT_CLASS_CONSOLIDATION)
     return frame
+
+
+def keep_steel_welds(df: pd.DataFrame, factory: str) -> pd.DataFrame:
+    """Keep rows where any steel material type column is positive.
+
+    Raises SplitCreationError if no such column is present.
+    """
+    present_steel_cols = [column for column in STEEL_MATERIAL_TYPE_COLS if column in df.columns]
+    if not present_steel_cols:
+        raise SplitCreationError(
+            f"{factory}: none of the steel material_type columns present: {STEEL_MATERIAL_TYPE_COLS}"
+        )
+    is_steel = (df[present_steel_cols].fillna(0) > 0).any(axis=1)  # NaN counts as no material
+    steel = df[is_steel].copy()  # copy, so later writes leave df alone
+    logger.info(
+        "%s kept steel-only: removed %d non-steel (aluminium/unknown-material) rows (%d remaining)",
+        factory,
+        len(df) - len(steel),
+        len(steel),
+    )
+    return steel
+
+
+def drop_unlabeled_rows(df: pd.DataFrame, factory: str) -> pd.DataFrame:
+    """Drop rows without defect group or defect class."""
+    labeled = df.dropna(subset=[DEFECT_GROUP_COL, DEFECT_CLASS_COL])
+    n_dropped = len(df) - len(labeled)
+    if n_dropped > 0:
+        logger.info("%s dropped %d rows with null defect_group/defect_class", factory, n_dropped)
+    return labeled
+
+
+def harmonize_factory_labels(
+    df: pd.DataFrame, factory: str, group_map: dict[str, str], excluded_groups: set[str]
+) -> pd.DataFrame:
+    """Apply ``harmonize_labels`` and log what it changed."""
+    rows_before = len(df)
+    df = harmonize_labels(df, group_map, excluded_groups)
+    if excluded_groups:
+        logger.info(
+            "%s excluded groups %s: removed %d samples (%d remaining)",
+            factory,
+            sorted(excluded_groups),
+            rows_before - len(df),
+            len(df),
+        )
+    if group_map:
+        logger.info("%s applied defect_group merge map: %s", factory, group_map)
+    logger.info("%s consolidated defect_class singletons: %s", factory, DEFECT_CLASS_CONSOLIDATION)
+    return df
+
+
+def drop_empty_columns(df: pd.DataFrame, factory: str) -> pd.DataFrame:
+    """Drop columns that hold only NaN in this factory."""
+    all_nan_cols = df.columns[df.isna().all()].tolist()
+    if not all_nan_cols:
+        return df
+    logger.info("%s dropping %d all-NaN columns: %s", factory, len(all_nan_cols), all_nan_cols)
+    return df.drop(columns=all_nan_cols)
+
+
+def drop_incomplete_metadata(df: pd.DataFrame, factory: str) -> pd.DataFrame:
+    """Drop rows with NaN in any column that is not a padded signal column."""
+    # signal cells hold arrays
+    # drop_incomplete_signals checks them
+    meta_cols = [column for column in df.columns if column not in TIMESERIES_PADDING]
+    complete = df.dropna(subset=meta_cols)
+    n_dropped = len(df) - len(complete)
+    if n_dropped > 0:
+        logger.info("%s dropped %d rows with NaN in metadata columns", factory, n_dropped)
+    return complete
+
+
+def drop_incomplete_signals(df: pd.DataFrame, factory: str) -> pd.DataFrame:
+    """Drop rows whose padded signal columns contain NaN."""
+    for column in TIMESERIES_PADDING:
+        if column not in df.columns:
+            continue
+        # each cell holds an array, so NaN is tested per cell
+        has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
+        n_bad = int(has_nan.sum())
+        if n_bad > 0:
+            df = df.loc[~has_nan].copy()
+            logger.info(
+                "%s dropped %d rows with NaN in timeseries column '%s' (%d remaining)",
+                factory,
+                n_bad,
+                column,
+                len(df),
+            )
+    return df
 
 
 def apply_factory_filters(
@@ -156,79 +267,21 @@ def apply_factory_filters(
         if on_step is not None:
             on_step(name, frame)
 
-    # Keep steel welds. A row counts as steel if any steel material type column is positive.
-    present_steel_cols = [column for column in STEEL_MATERIAL_TYPE_COLS if column in df.columns]
-    if not present_steel_cols:
-        raise SplitCreationError(
-            f"{factory}: none of the steel material_type columns present: {STEEL_MATERIAL_TYPE_COLS}"
-        )
-    is_steel = (df[present_steel_cols].fillna(0) > 0).any(axis=1)
-    before_steel = len(df)
-    df = df[is_steel].copy()
-    logger.info(
-        "%s kept steel-only: removed %d non-steel (aluminium/unknown-material) rows (%d remaining)",
-        factory,
-        before_steel - len(df),
-        len(df),
-    )
+    df = keep_steel_welds(df, factory)
     step("Non-steel welds (aluminium or unknown material)", df)
 
-    # Drop rows without defect group or defect class.
-    before_label_dropna = len(df)
-    df = df.dropna(subset=[DEFECT_GROUP_COL, DEFECT_CLASS_COL])
-    if len(df) < before_label_dropna:
-        logger.info(
-            "%s dropped %d rows with null defect_group/defect_class",
-            factory,
-            before_label_dropna - len(df),
-        )
+    df = drop_unlabeled_rows(df, factory)
     step("Missing label (defect_group/defect_class)", df)
 
-    # Merge and exclude defect groups, then consolidate rare defect classes.
-    before_harmonize = len(df)
-    df = harmonize_labels(df, group_map, excluded_groups)
-    if excluded_groups:
-        logger.info(
-            "%s excluded groups %s: removed %d samples (%d remaining)",
-            factory,
-            sorted(excluded_groups),
-            before_harmonize - len(df),
-            len(df),
-        )
-    if group_map:
-        logger.info("%s applied defect_group merge map: %s", factory, group_map)
-    logger.info("%s consolidated defect_class singletons: %s", factory, DEFECT_CLASS_CONSOLIDATION)
+    df = harmonize_factory_labels(df, factory, group_map, excluded_groups)
     step("Factory-specific defect groups", df)
 
-    # Drop columns that are empty in this factory, so they do not remove every row below.
-    all_nan_cols = df.columns[df.isna().all()].tolist()
-    if all_nan_cols:
-        logger.info("%s dropping %d all-NaN columns: %s", factory, len(all_nan_cols), all_nan_cols)
-        df = df.drop(columns=all_nan_cols)
-
-    # Drop rows with missing metadata. Signal columns are checked separately below.
-    ts_cols = [column for column in TIMESERIES_PADDING if column in df.columns]
-    meta_cols = [column for column in df.columns if column not in ts_cols]
-    rows_before = len(df)
-    df = df.dropna(subset=meta_cols)
-    rows_dropped = rows_before - len(df)
-    if rows_dropped > 0:
-        logger.info("%s dropped %d rows with NaN in metadata columns", factory, rows_dropped)
+    # a column that is empty in this factory would otherwise remove every row in the next step
+    df = drop_empty_columns(df, factory)
+    df = drop_incomplete_metadata(df, factory)
     step("Incomplete metadata", df)
 
-    # Drop rows whose signal arrays contain NaN.
-    for column in ts_cols:
-        has_nan = df[column].apply(lambda a: bool(np.isnan(np.asarray(a, dtype=float)).any()))
-        n_bad = int(has_nan.sum())
-        if n_bad > 0:
-            df = df.loc[~has_nan].copy()
-            logger.info(
-                "%s dropped %d rows with NaN in timeseries column '%s' (%d remaining)",
-                factory,
-                n_bad,
-                column,
-                len(df),
-            )
+    df = drop_incomplete_signals(df, factory)
     step("Incomplete signals", df)
 
     df[FACTORY_COLUMN] = factory

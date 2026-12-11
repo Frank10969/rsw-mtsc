@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -25,6 +24,7 @@ from lib.splits.split_bundle import (
     drop_channel_nan_rows,
     load_split_bundle,
     materialize_channels,
+    read_split_meta,
     resolve_point_column,
     save_split_bundle,
 )
@@ -111,7 +111,7 @@ def load_pooled_population(
         memmap_dir = spill_root()
     memmap_path = Path(memmap_dir) / f"axis1_X_{os.getpid()}.dat"
 
-    # Channels are moved column by column into the memmap to bound peak RAM.
+    # channels move column by column into the memmap to bound peak RAM
     pre_pad = {channel: int(TIMESERIES_PADDING.get(channel, {}).get("pre", 0)) for channel in CHANNEL_COLUMNS}
     X = materialize_channels(frame, CHANNEL_COLUMNS, target_length, pre_pad, memmap_path)
     gc.collect()
@@ -163,7 +163,7 @@ def get_or_create_split_bundle(
         If ``dataset_config`` names an unsupported dataset.
     """
     if (split_dir / SPLIT_META_FILE).exists():
-        cached_meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+        cached_meta = read_split_meta(split_dir)
         if cached_meta.get("bundle_schema_version", 1) >= BUNDLE_SCHEMA_VERSION:
             return load_split_bundle(split_dir)
         logger.info(
@@ -194,7 +194,7 @@ def get_or_create_split_bundle(
     log_rss("after materialize X_train")
     X_test = np.asarray(X[test_index])
     log_rss("after materialize X_test")
-    # Release the full tensor and its memmap file before the bundle is saved.
+    # release the full tensor and its memmap file before the bundle is saved
     del X
     gc.collect()
     malloc_trim()

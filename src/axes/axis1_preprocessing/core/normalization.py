@@ -121,7 +121,7 @@ def compute_norm_quartiles(
 
 
 def separation_ratio(quartiles: pd.DataFrame) -> pd.DataFrame:
-    """Return MAIN ``[100, 650)`` separation ratio across normalization levels.
+    """Return MAIN-phase separation ratio across normalization levels.
 
     Parameters
     ----------

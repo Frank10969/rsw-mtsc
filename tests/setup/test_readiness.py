@@ -36,8 +36,9 @@ model.fit(X, np.arange(32) % 4).predict(X)
 """
 
 
-# These checks read the real .env: the isolation of the root conftest is replaced by a fresh load
-# into an os.environ that is restored afterwards, so no variable reaches later tests.
+# these checks read the real .env
+# the root conftest isolation is replaced by a fresh load into an os.environ restored afterwards
+# no variable reaches later tests
 @pytest.fixture(autouse=True)
 def isolated_env_file():
     paths.load_env.cache_clear()

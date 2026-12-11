@@ -49,7 +49,7 @@ def get_catch22_feature_names(
     return feature_names
 
 
-def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> tuple[int, NDArray[Any]]:
+def extract_catch22_sample(sample_channels: NDArray[Any]) -> NDArray[Any]:
     """Return the catch22 features of one sample.
 
     Non-finite inputs and outputs are replaced by 0. A channel whose extraction
@@ -57,14 +57,11 @@ def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> 
 
     Parameters
     ----------
-    sample_index : int
-        Returned unchanged so parallel results can be put back in order.
     sample_channels : ndarray of shape (n_channels, n_timepoints)
         Series of one sample.
 
     Returns
     -------
-    sample_index : int
     row : ndarray of shape (n_channels * N_CATCH22_FEATURES,)
         Features grouped by channel.
     """
@@ -73,16 +70,18 @@ def extract_catch22_sample(sample_index: int, sample_channels: NDArray[Any]) -> 
     n_channels = sample_channels.shape[0]
     row = np.zeros(n_channels * N_CATCH22_FEATURES)
     for channel in range(n_channels):
+        # catch22 sees finite values only
         ts = np.nan_to_num(sample_channels[channel], nan=0.0, posinf=0.0, neginf=0.0)
         try:
             result = catch22_all(ts.tolist())
             feat_values = result["values"]
-            row[channel * N_CATCH22_FEATURES : (channel + 1) * N_CATCH22_FEATURES] = [
-                0.0 if np.isnan(v) or np.isinf(v) else v for v in feat_values
-            ]
+            # non-finite outputs become 0 like the inputs
+            row[channel * N_CATCH22_FEATURES : (channel + 1) * N_CATCH22_FEATURES] = np.nan_to_num(
+                feat_values, nan=0.0, posinf=0.0, neginf=0.0
+            )
         except Exception:
-            pass
-    return sample_index, row
+            pass  # failed channel keeps its zero features
+    return row
 
 
 def extract_catch22(
@@ -137,10 +136,11 @@ def extract_catch22(
     features = np.zeros((n_samples, n_channels * N_CATCH22_FEATURES))
 
     results = Parallel(n_jobs=n_jobs)(
-        delayed(extract_catch22_sample)(i, X[i])
+        delayed(extract_catch22_sample)(X[i])
         for i in tqdm(range(n_samples), desc=progress_desc, unit="sample", leave=False)
     )
-    for i, row in results:
+    # joblib returns the rows in input order
+    for i, row in enumerate(results):
         features[i] = row
 
     feature_names = get_catch22_feature_names(channel_names, n_channels=n_channels)

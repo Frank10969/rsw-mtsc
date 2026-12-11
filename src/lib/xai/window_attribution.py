@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 
 from lib.constants import PHASE_BOUNDARIES, RANDOM_STATE
 from lib.preprocessing import PRE_PHASE_LENGTH
-from lib.xai.lime import PredictFn, explain_sample_lime
+from lib.xai.lime import PredictFn, explain_sample_lime, perturb_multivariate_windows
 
 WINDOW_WIDTH = 25
 N_LIME_PERTURBATIONS = 1000
@@ -128,13 +128,16 @@ def occlusion_attribution(
     windows = window_mask(X_arr.shape[2], width)
     n_channels = X_arr.shape[1]
     n_windows = len(windows)
+    n_features = n_channels * n_windows
+    # row 0 keeps every window
+    # row 1 + k drops feature k in channel-major order
+    masks = np.ones((1 + n_features, n_features), dtype=np.float64)
+    for feature in range(n_features):
+        masks[1 + feature, feature] = 0.0
     attribution = np.empty((len(X_arr), n_channels, n_windows), dtype=np.float64)
     for row, (sample, class_idx) in enumerate(zip(X_arr, classes_arr, strict=True)):
-        batch = np.tile(sample, (1 + n_channels * n_windows, 1, 1))
-        for channel in range(n_channels):
-            for window_idx, (start, end) in enumerate(windows):
-                batch[1 + channel * n_windows + window_idx, channel, start:end] = train_mean_arr[channel, start:end]
-        scores = np.asarray(predict_fn(batch), dtype=np.float64)[:, int(class_idx)]
+        batch = perturb_multivariate_windows(sample, windows, masks, train_mean_arr)
+        scores = np.asarray(predict_fn(batch), dtype=np.float64)[:, class_idx]
         attribution[row] = (scores[0] - scores[1:]).reshape(n_channels, n_windows)
     return attribution
 
@@ -186,7 +189,7 @@ def lime_attribution(
                 predict_fn,
                 windows,
                 n_perturbations,
-                int(class_idx),
+                class_idx,
                 train_mean_arr,
                 rng=rng,
             )
@@ -305,7 +308,7 @@ def phase_shares(
     windows : sequence of tuple of (int, int)
         Local ``(start, end)`` window bounds.
     time_offset : int, default=0
-        Start position of local index 0 on the 800-step timeline.
+        Start position of local index 0 on the common timeline.
 
     Returns
     -------
@@ -317,14 +320,13 @@ def phase_shares(
     if total == 0.0:
         return dict.fromkeys(REGION_BOUNDARIES, 0.0)
     return {
-        name: float(
-            sum(
-                float(weight)
-                for weight, (start, end) in zip(per_window, windows, strict=True)
-                if a <= start + time_offset and end + time_offset <= b
-            )
-            / total
+        # python floats, sum adds in window order
+        name: sum(
+            float(weight)
+            for weight, (start, end) in zip(per_window, windows, strict=True)
+            if a <= start + time_offset and end + time_offset <= b
         )
+        / total
         for name, (a, b) in REGION_BOUNDARIES.items()
     }
 
@@ -332,6 +334,53 @@ def phase_shares(
 def window_pairs(record: dict[str, Any]) -> list[tuple[int, int]]:
     """Extract fixed-length ``(start, end)`` pairs from an attribution record."""
     return [(int(pair[0]), int(pair[1])) for pair in record["windows"].tolist()]
+
+
+def pipeline_rows(
+    pipeline_id: str,
+    by_method: dict[str, dict[str, Any]],
+    class_names: Sequence[str],
+    offset: int,
+) -> list[dict[str, Any]]:
+    """Return the class-wise phase-share rows of one pipeline and its uniform row.
+
+    Parameters
+    ----------
+    pipeline_id : str
+        Pipeline name written to the ``pipeline`` column.
+    by_method : dict
+        Mapping ``{method: attribution_dict}``. Must not be empty.
+    class_names : sequence of str
+        Class names ordered by integer class index.
+    offset : int
+        Start position of local index 0 on the common timeline.
+
+    Returns
+    -------
+    list of dict
+        One row per method and present class, then the uniform row.
+    """
+    rows: list[dict[str, Any]] = []
+    for method, record in by_method.items():
+        windows = window_pairs(record)
+        for class_idx, class_name in enumerate(class_names):
+            mask = record["classes"] == class_idx
+            if mask.any():
+                shares = phase_shares(record["attribution"][mask], windows, offset)
+                rows.append(
+                    {
+                        "pipeline": pipeline_id,
+                        "method": method,
+                        "quality_class": class_name,
+                        "n": int(mask.sum()),
+                        **shares,
+                    }
+                )
+    # uniform row reuses the window layout of the first method
+    first_windows = window_pairs(next(iter(by_method.values())))
+    uniform_shares = phase_shares(np.ones((1, 1, len(first_windows))), first_windows, offset)
+    rows.append({"pipeline": pipeline_id, "method": UNIFORM_METHOD, **uniform_shares})
+    return rows
 
 
 def summarize_phase_shares(
@@ -364,24 +413,7 @@ def summarize_phase_shares(
             if time_offsets is not None
             else (PRE_PHASE_LENGTH if pipeline_id.startswith("main") else 0)
         )
-        for method, record in by_method.items():
-            windows = window_pairs(record)
-            for class_idx, class_name in enumerate(class_names):
-                mask = record["classes"] == class_idx
-                if mask.any():
-                    shares = phase_shares(record["attribution"][mask], windows, offset)
-                    rows.append(
-                        {
-                            "pipeline": pipeline_id,
-                            "method": method,
-                            "quality_class": class_name,
-                            "n": int(mask.sum()),
-                            **shares,
-                        }
-                    )
-        first_windows = window_pairs(next(iter(by_method.values())))
-        uniform_shares = phase_shares(np.ones((1, 1, len(first_windows))), first_windows, offset)
-        rows.append({"pipeline": pipeline_id, "method": UNIFORM_METHOD, **uniform_shares})
+        rows.extend(pipeline_rows(pipeline_id, by_method, class_names, offset))
     return cast("pd.DataFrame", pd.DataFrame(rows).astype({"n": "Int64"}))
 
 

@@ -37,6 +37,8 @@ from lib.runlog import now_iso
 
 logger = get_logger(__name__)
 
+MetricsByCell = dict[tuple[str, int], dict[str, Any] | None]
+
 IDENTITY_COLUMNS = ("model", "train_size")
 STATUS_COLUMNS = ("status", "error_type")
 POSTHOC_METRIC_COLUMNS = (
@@ -46,6 +48,7 @@ POSTHOC_METRIC_COLUMNS = (
     "posthoc_test_mcc",
     "posthoc_time_s",
 )
+MEMORY_COLUMNS = ("peak_ram_mb", "peak_vram_mb", "peak_vram_reserved_mb")
 METRIC_COLUMNS = (
     "test_f1_macro",
     "test_balanced_accuracy",
@@ -60,9 +63,7 @@ METRIC_COLUMNS = (
     "test_roc_auc_macro",
     "train_time_s",
     "predict_time_s",
-    "peak_ram_mb",
-    "peak_vram_mb",
-    "peak_vram_reserved_mb",
+    *MEMORY_COLUMNS,
     *POSTHOC_METRIC_COLUMNS,
 )
 
@@ -72,7 +73,6 @@ PROBABILITY_STATES = (("", "y_proba_test"), ("ccv_", "y_proba_test_ccv"), ("post
 
 SUPPRESSED_FIELDS = ("roc_auc_ovo", "roc_auc_weighted", "roc_auc_macro")
 
-MEMORY_COLUMNS = ("peak_ram_mb", "peak_vram_mb", "peak_vram_reserved_mb")
 EFFECTIVE_BALANCED_ACCURACY_COLUMN = "effective_balanced_accuracy"
 EFFECTIVE_MECHANISM_COLUMN = "effective_mechanism"
 EFFECTIVE_METRICS = ("balanced_accuracy", "f1_macro", "mcc")
@@ -229,7 +229,7 @@ def scalar_metric_fields(metrics: dict) -> dict[str, Any]:
     return {**derived_class_metrics(metrics), **scalars}
 
 
-def load_cells_metrics(records: list[dict], run_dir: Path) -> dict[tuple[str, int], dict | None]:
+def load_cells_metrics(records: list[dict], run_dir: Path) -> MetricsByCell:
     """Load ``metrics.json`` once per ok cell in ``records``."""
     return {
         (record["model"], int(record["train_size"])): (
@@ -245,7 +245,7 @@ def cell_fields(
     run_dir: Path,
     record: dict,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> tuple[dict | None, dict]:
     """Return metrics and flat fields of a cell, or ``(None, {})`` unless ok."""
     if record["status"] != "ok":
@@ -271,7 +271,7 @@ def build_metric_table(
     records: list[dict],
     run_dir: Path,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> pd.DataFrame:
     """Build the wide metric table, one row per cell.
 
@@ -336,29 +336,29 @@ def build_long_table(
     metric_table: pd.DataFrame,
     run_dir: Path,
     *,
-    metrics_by_cell: dict[tuple[str, int], dict | None] | None = None,
+    metrics_by_cell: MetricsByCell | None = None,
 ) -> pd.DataFrame:
     """Build the long table with one row per cell and metric.
 
     Numeric columns of ``metric_table`` and all confusion counts become rows. String columns are left out.
     """
-    per_cell: list[tuple[dict[str, Any], dict[str, float]]] = []
+    cells: list[tuple[pd.Series, dict[str, Any], dict[str, float]]] = []
     for _, table_row in metric_table.iterrows():
         model, train_size, status = table_row["model"], int(table_row["train_size"]), table_row["status"]
         key = (model, train_size)
+        # only ok cells have stored confusion matrices
+        # preloaded metrics win over a read from disk
         if status != "ok":
             metrics = None
         elif metrics_by_cell is not None and key in metrics_by_cell:
             metrics = metrics_by_cell[key]
         else:
             metrics = load_cell_metrics(run_dir, model, train_size)
-        per_cell.append(
-            (
-                {"model": model, "train_size": train_size, "status": status},
-                confusion_entries(metrics) if metrics is not None else {},
-            )
-        )
-    confusion_names = sorted({name for _, entries in per_cell for name in entries})
+        identity = {"model": model, "train_size": train_size, "status": status}
+        counts = confusion_entries(metrics) if metrics is not None else {}
+        cells.append((table_row, identity, counts))
+    # union of names, so every cell gets the same metric rows
+    confusion_names = sorted({name for _, _, counts in cells for name in counts})
 
     scalar_columns = [
         column
@@ -370,11 +370,12 @@ def build_long_table(
     ]
 
     rows: list[dict[str, Any]] = []
-    for (identity, entries), (_, table_row) in zip(per_cell, metric_table.iterrows()):
+    for table_row, identity, counts in cells:
         for column in scalar_columns:
             rows.append({**identity, "metric": column, "value": table_row[column]})
         for name in confusion_names:
-            rows.append({**identity, "metric": name, "value": entries.get(name, float("nan"))})
+            # cells without these counts still get a row
+            rows.append({**identity, "metric": name, "value": counts.get(name, float("nan"))})
     return pd.DataFrame(rows, columns=list(LONG_TABLE_COLUMNS))
 
 

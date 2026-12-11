@@ -18,7 +18,7 @@ DOUBLE_COLUMN_WIDTH_IN = 7.0
 BASE_FONT_PT = 8
 LABEL_PT = BASE_FONT_PT - 1.5
 
-# Okabe-Ito palette (Okabe and Ito, 2008), distinguishable under the common color vision deficiencies.
+# Okabe-Ito palette (Okabe and Ito, 2008), distinguishable under the common color vision deficiencies
 OKABE_ITO_ORANGE = "#E69F00"
 OKABE_ITO_SKY_BLUE = "#56B4E9"
 OKABE_ITO_GREEN = "#009E73"
@@ -47,8 +47,9 @@ REFERENCE_LABELS = {
 }
 REFERENCE_LINESTYLES: dict[str, LineStyleType] = {"baseline_majority": ":", "baseline_point": "--"}
 
-# Keys as in the axis-2 summary table. Orange, sky blue and purple have below 3:1 contrast on white, so every
-# architecture also carries its own marker.
+# keys as in the axis-2 summary table
+# orange, sky blue and purple have a contrast ratio below 3 to 1 on white
+# so every architecture also carries its own marker
 ARCHITECTURE_COLORS = {
     "minirocket": OKABE_ITO_GREEN,
     "quant": OKABE_ITO_ORANGE,
@@ -74,20 +75,18 @@ ARCHITECTURE_NAMES = {
     "hybrid": "Hybrid-Ensemble",
 }
 
-# Color range of shares and recalls.
+# color range of shares and recalls
 SHARE_VMIN = 0.0
 SHARE_VMAX = 1.0
-# Horizontal center in axes or figure fraction.
-CENTER = 0.5
+CENTER = 0.5  # horizontal center in axes or figure fraction
 
 VALUE_LABEL_DECIMALS = 4
 VALUE_LABEL_OFFSET_PT = 3
-# Room above the bars for the value labels, as a fraction of the data span.
-YLIM_PAD_FRACTION = 0.35
+YLIM_PAD_FRACTION = 0.35  # room above the bars for the value labels, as a fraction of the data span
 YLIM_HEADROOM_FACTOR = 2.4
 DEGENERATE_SPAN_PAD = 0.01
 
-# dict[Any, Any]: matplotlib 3.11 types rc_context keys as rcParams literals, 3.10 as str.
+# dict[Any, Any] because matplotlib 3.11 types rc_context keys as rcParams literals, 3.10 as str
 RC_PARAMS: dict[Any, Any] = {
     "font.size": BASE_FONT_PT,
     "axes.titlesize": BASE_FONT_PT + 1,
@@ -111,7 +110,8 @@ RC_PARAMS: dict[Any, Any] = {
     "svg.fonttype": "none",
 }
 
-# Relative luminance after WCAG 2.2. At 0.179 black and white text have equal contrast on the cell color.
+# relative luminance after WCAG 2.2
+# at 0.179 black and white text have equal contrast on the cell color
 LUMINANCE_WEIGHTS = (0.2126, 0.7152, 0.0722)
 LUMINANCE_FLIP = 0.179
 SRGB_KNEE = 0.03928
@@ -142,7 +142,13 @@ def axis_formatter(decimals: int) -> FuncFormatter:
     return FuncFormatter(lambda value, _pos: format_number(value, decimals).replace("-", MINUS))
 
 
-def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: int = VALUE_LABEL_DECIMALS) -> None:
+def label_bars(
+    ax: Axes,
+    positions: list[float],
+    values: list[float],
+    decimals: int = VALUE_LABEL_DECIMALS,
+    color: str | None = None,
+) -> None:
     """Write each value above its bar.
 
     Parameters
@@ -155,6 +161,8 @@ def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: 
         Bar heights, one per position.
     decimals : int, default=VALUE_LABEL_DECIMALS
         Decimals of the label.
+    color : str, default=None
+        Text color. None keeps the text color of the active style.
     """
     for position, value in zip(positions, values, strict=True):
         ax.annotate(
@@ -165,6 +173,7 @@ def label_bars(ax: Axes, positions: list[float], values: list[float], decimals: 
             ha="center",
             va="bottom",
             fontsize=LABEL_PT,
+            color=color,
         )
 
 

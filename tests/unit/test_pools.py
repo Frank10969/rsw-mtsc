@@ -31,7 +31,6 @@ from lib.splits.axis3.pool_splits import (
     named_manifests,
     pool_manifest,
     split_pool_metadata,
-    union_manifest,
 )
 from lib.splits.sample_identity import (
     AHSS_COL,
@@ -117,7 +116,7 @@ def synthetic_manifest_set() -> tuple[dict, dict, pd.DataFrame]:
             id_offset += len(frame)
             manifests[(material, tbin)] = pool_manifest(split_pool_metadata(frame))
     dm = dm_manifests(manifests)
-    return manifests, dm, union_manifest(list(dm.values()))
+    return manifests, dm, pd.concat(list(dm.values()), ignore_index=True)
 
 
 def test_pool_split_puts_the_test_share_of_every_class_into_test():

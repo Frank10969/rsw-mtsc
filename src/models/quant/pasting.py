@@ -147,7 +147,7 @@ class PastingQuantClassifier:
         X = np.asarray(X)
         y = np.asarray(y)
         classes = np.unique(y)
-        # Weights from all rows keep each batch's trees on the same class weighting.
+        # weights from all rows keep each batch's trees on the same class weighting
         class_weight = resolve_class_weight(self.class_weight, classes, y)
         self.transformer_ = self.build_transformer()
         self.estimator_ = _clone_estimator(
@@ -163,18 +163,18 @@ class PastingQuantClassifier:
             self.random_state,
         )
 
-        # warm_start keeps earlier trees. Each fit adds k trees grown on this batch only.
+        # warm_start keeps earlier trees
+        # each fit grows the trees up to n_estimators on this batch only
         batches = stratified_row_batches(y, self.batch_rows, self.random_state)
         num_batches = len(batches)
         per_batch = max(1, QUANT_N_ESTIMATORS // num_batches)
-        trees_added = 0
         for i, batch_indices in enumerate(batches):
-            is_last = i == num_batches - 1
-            k = QUANT_N_ESTIMATORS - trees_added if is_last else per_batch
-            self.estimator_.n_estimators += k
-            trees_added += k
+            if i == num_batches - 1:
+                self.estimator_.n_estimators = QUANT_N_ESTIMATORS  # last batch absorbs the division remainder
+            else:
+                self.estimator_.n_estimators = (i + 1) * per_batch
             x_batch = X[batch_indices]
-            # QUANT intervals depend only on series length, so the first batch fits the transform.
+            # QUANT intervals depend only on series length, so the first batch fits the transform
             z = (
                 self.transformer_.fit_transform(x_batch, y[batch_indices])
                 if i == 0

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -13,15 +11,20 @@ from typing import Any
 import matplotlib
 import numpy as np
 
-from axes.axis1_preprocessing.core import run_outputs
-from axes.axis1_preprocessing.core.pipelines import DEFAULT_MODEL, MINIROCKET_SEEDS, PIPELINE_IDS
+from axes.axis1_preprocessing.core.pipelines import (
+    DEFAULT_MODEL,
+    MINIROCKET_SEEDS,
+    PIPELINE_IDS,
+)
 from axes.axis1_preprocessing.core.point_reference import write_point_reference
-from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle, spill_root
+from axes.axis1_preprocessing.core.population_bundle import get_or_create_split_bundle
 from axes.axis1_preprocessing.core.seed_runs import (
     METRICS_FILE,
     PREDICTIONS_FILE,
+    SUMMARY_FILE,
     EstimatorFactory,
     Manifest,
+    RunInputs,
     default_estimator,
     environment,
     extend_record,
@@ -29,16 +32,16 @@ from axes.axis1_preprocessing.core.seed_runs import (
     pipeline_done,
     predict_chunked,
     prepare_pipeline,
+    release_pipeline_test,
     seed_record,
     write_factorial_effects,
-    write_json_atomic,
     write_predictions_atomic,
 )
 from axes.axis1_preprocessing.plots.figures import plot_cross_pipeline, plot_pipeline
 from axes.system_info import git_revision, process_peak_ram_mb
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import aggregate_seed_metrics, pipeline_metrics
-from lib.io import close_memmap, read_json, serialize
+from lib.io import read_json, save_metrics_json, write_json_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.runlog import current_rss_mb, now_iso
 from lib.splits.split_bundle import (
@@ -96,7 +99,7 @@ def read_npz_rows(path: Path, member: str, rows: np.ndarray) -> np.ndarray:
         row_bytes = dtype.itemsize * int(np.prod(row_shape))
         out = np.empty((len(rows), *row_shape), dtype=dtype)
         filled = 0
-        # Stream fixed-size blocks so that only one block of the full array is in memory.
+        # stream fixed-size blocks so only one block of the full array is in memory
         for start in range(0, shape[0], NPZ_READ_BLOCK_ROWS):
             n_rows = min(NPZ_READ_BLOCK_ROWS, shape[0] - start)
             block = np.frombuffer(handle.read(n_rows * row_bytes), dtype=dtype).reshape(n_rows, *row_shape)
@@ -136,7 +139,7 @@ def ensure_subsample(run_dir: Path, train_size: int) -> None:
 def run_pipeline(
     pipeline_id: str,
     run_dir: Path,
-    inputs: dict[str, Any],
+    inputs: RunInputs,
     seeds: list[int],
     estimator_factory: EstimatorFactory,
     manifest: Manifest,
@@ -151,8 +154,8 @@ def run_pipeline(
         One of ``PIPELINE_IDS``.
     run_dir : Path
         Run directory. Results go to its ``pipeline_id`` subfolder.
-    inputs : dict
-        Output of ``load_inputs``.
+    inputs : RunInputs
+        Inputs yielded by ``load_inputs``.
     seeds : list of int
         Estimator seeds.
     estimator_factory : callable
@@ -169,27 +172,25 @@ def run_pipeline(
     manifest.save()
     pipeline_start = time.perf_counter()
     X_train_t, X_test_t, aux, pipeline_spill = prepare_pipeline(pipeline_id, inputs, spill_dir)
-    y_train, y_test = inputs["y_train"], inputs["y_test"]
+    y_train, y_test = inputs.y_train, inputs.y_test
     per_seed, seed_scores, preds_train, preds_test = [], [], [], []
     try:
         for seed in seeds:
             seed_start = time.perf_counter()
-            # Training on the transformed train split
+            # training on the transformed train split
             estimator = estimator_factory(seed)
             estimator.fit(X_train_t, y_train)
             fit_s = time.perf_counter() - seed_start
-            # Prediction on both splits
-            pred_train = predict_chunked(estimator, X_train_t)
-            pred_test = predict_chunked(estimator, X_test_t)
-            proba_test = predict_chunked(estimator, X_test_t, "predict_proba")
+            # prediction on both splits
+            pred_train = predict_chunked(estimator.predict, X_train_t)
+            pred_test = predict_chunked(estimator.predict, X_test_t)
+            proba_test = predict_chunked(estimator.predict_proba, X_test_t)
             del estimator
-            # Scoring of this seed
+            # scoring of this seed
             per_seed.append(
-                pipeline_metrics(
-                    pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs["classes_raw"]
-                )
+                pipeline_metrics(pipeline_id, y_train, pred_train, y_test, pred_test, proba_test, inputs.classes_raw)
             )
-            seed_scores.append(seed_record(y_train, pred_train, y_test, pred_test, inputs["n_classes"]))
+            seed_scores.append(seed_record(y_train, pred_train, y_test, pred_test, inputs.n_classes))
             preds_train.append(pred_train)
             preds_test.append(pred_test)
             seed_entry = {
@@ -199,8 +200,7 @@ def run_pipeline(
                 "peak_rss_mb": process_peak_ram_mb(),
             }
             entry["seeds"][str(seed)] = seed_entry
-            # Saved per seed so that the manifest of a killed run shows its progress.
-            manifest.save()
+            manifest.save()  # saved per seed so the manifest of a killed run shows its progress
             logger.info(
                 "%s seed %d: %.0f s (fit %.0f s), test_f1_macro=%.4f, test_bacc=%.4f, rss=%s MB, peak rss=%.0f MB",
                 pipeline_id,
@@ -213,37 +213,54 @@ def run_pipeline(
                 seed_entry["peak_rss_mb"],
             )
     finally:
-        if X_test_t is not inputs["X_test"]:
-            close_memmap(X_test_t)
-        del X_test_t
-        pipeline_spill.unlink(missing_ok=True)
+        release_pipeline_test(X_test_t, pipeline_spill, inputs)
     record = aggregate_seed_metrics(per_seed, tuple(seeds))
     record.update(aux)
     record.update(n_train=len(y_train), n_test=len(y_test), train_size=int(train_size))
 
-    # Saving figures, predictions and metrics
+    # saving figures, predictions and metrics
     pipeline_dir = run_dir / pipeline_id
     pipeline_dir.mkdir(parents=True, exist_ok=True)
-    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
-    plot_pipeline(y_test, preds_test[0], class_names, pipeline_dir)
+    plot_pipeline(y_test, preds_test[0], inputs.class_names, pipeline_dir)
     write_predictions_atomic(pipeline_dir / PREDICTIONS_FILE, list(seeds), np.stack(preds_train), np.stack(preds_test))
-    stored = json.loads(json.dumps(serialize(record)))
-    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(stored, seed_scores))
+    # write_json_atomic serializes the numpy values of the record
+    write_json_atomic(pipeline_dir / METRICS_FILE, extend_record(record, seed_scores))
     entry.update(status="done", runtime_s=time.perf_counter() - pipeline_start)
     manifest.save()
 
 
-def write_run_files(run_dir: Path, inputs: dict[str, Any], train_size: int) -> None:
-    """Write the cross-pipeline figures and the run-level result files."""
+def write_run_files(run_dir: Path, inputs: RunInputs, train_size: int) -> None:
+    """Write the cross-pipeline figures and the run-level result files.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Run directory holding the results of every pipeline.
+    inputs : RunInputs
+        Inputs yielded by ``load_inputs``.
+    train_size : int
+        Requested train subsample size.
+    """
+    # records are read once and shared by figures, summary and factorial effects
     records = [read_json(run_dir / pipeline_id / METRICS_FILE) or {} for pipeline_id in PIPELINE_IDS]
     predictions = {}
     for pipeline_id in PIPELINE_IDS:
         with np.load(run_dir / pipeline_id / PREDICTIONS_FILE) as archive:
             predictions[pipeline_id] = archive["pred_test"][0]
-    class_names = [str(raw_class) for raw_class in inputs["classes_raw"]]
-    plot_cross_pipeline(predictions, inputs["y_test"], inputs["point_test"], records, train_size, class_names, run_dir)
-    run_outputs.write_run_files(records, train_size, POOLED_DATASET, run_dir, DEFAULT_MODEL, class_names)
-    write_factorial_effects(run_dir)
+    class_names = inputs.class_names
+    plot_cross_pipeline(predictions, inputs.y_test, inputs.point_test, records, train_size, class_names, run_dir)
+    summary = {
+        "dataset": POOLED_DATASET,
+        "model": DEFAULT_MODEL,
+        "train_size": train_size,
+        "n_train": records[0]["n_train"],  # identical for every pipeline
+        "n_test": records[0]["n_test"],
+        "n_classes": len(class_names),
+        "class_names": class_names,
+        "results": records,
+    }
+    save_metrics_json(summary, run_dir, SUMMARY_FILE)
+    write_factorial_effects(run_dir, records)
     write_point_reference(run_dir)
 
 
@@ -307,12 +324,13 @@ def check_run_dir(run_dir: Path, train_size: int, seeds: list[int]) -> None:
         If an earlier run used another train size, or a pipeline has metrics that are incomplete, lack a
         manifest or come from other seeds.
     """
-    manifest_path = run_dir / MANIFEST_FILE
-    manifest_data = read_json(manifest_path, default={}) if manifest_path.exists() else {}
+    # a missing or unreadable manifest counts as no earlier run
+    manifest_data = read_json(run_dir / MANIFEST_FILE, default={})
     earlier = manifest_data.get("runs", []) if isinstance(manifest_data, dict) else []
     if any(entry["train_size"] != train_size for entry in earlier):
         raise FileExistsError(f"{run_dir} belongs to a run with another train size")
     taken = [pipeline_id for pipeline_id in PIPELINE_IDS if (run_dir / pipeline_id / METRICS_FILE).exists()]
+    # metrics without a manifest entry come from an unknown run
     blocked = [
         pipeline_id for pipeline_id in taken if not earlier or not pipeline_resumable(run_dir / pipeline_id, seeds)
     ]
@@ -348,10 +366,12 @@ def run(
     """
     run_dir = Path(run_dir)
     run_pipelines, run_seeds = run_scope(pipelines, seeds)
-    check_run_dir(run_dir, train_size, run_seeds)
+    check_run_dir(run_dir, train_size, run_seeds)  # refuse before run folder is touched
 
     run_dir.mkdir(parents=True, exist_ok=True)
     manifest = Manifest(run_dir / MANIFEST_FILE)
+    # running entry saved before any work
+    # a killed process leaves it as running
     entry: dict[str, Any] = {
         "status": "running",
         "started_at": now_iso(),
@@ -365,23 +385,20 @@ def run(
     manifest.save()
     try:
         ensure_subsample(run_dir, train_size)
-        with tempfile.TemporaryDirectory(prefix="axis1_run_", dir=spill_root()) as spill_name:
-            spill_dir = Path(spill_name)
-            inputs = load_inputs(run_dir, spill_dir)
-            try:
-                for pipeline_id in run_pipelines:
-                    if pipeline_done(run_dir / pipeline_id):
-                        logger.info("Pipeline %s already done, skipping", pipeline_id)
-                        continue
-                    run_pipeline(
-                        pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
-                    )
-                full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
-                if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
-                    write_run_files(run_dir, inputs, train_size)
-            finally:
-                close_memmap(inputs.pop("X_test", None))
-    # BaseException so that an interrupt also marks the run as failed.
+        with load_inputs(run_dir, "axis1_run_") as (inputs, spill_dir):
+            for pipeline_id in run_pipelines:
+                if pipeline_done(run_dir / pipeline_id):
+                    logger.info("Pipeline %s already done, skipping", pipeline_id)
+                    continue
+                run_pipeline(
+                    pipeline_id, run_dir, inputs, run_seeds, estimator_factory, manifest, spill_dir, train_size
+                )
+            # run files need all seeds and every pipeline done on disk
+            # pipelines finished by earlier partial runs count
+            full_seeds = len(run_seeds) == len(MINIROCKET_SEEDS)
+            if full_seeds and all(pipeline_done(run_dir / pipeline_id) for pipeline_id in PIPELINE_IDS):
+                write_run_files(run_dir, inputs, train_size)
+    # BaseException so an interrupt also marks the run as failed
     except BaseException as exc:
         entry.update(status="failed", error=f"{type(exc).__name__}: {exc}", finished_at=now_iso())
         manifest.save()
@@ -398,10 +415,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--train-size", type=int, required=True, help="Train subsample size, e.g. 10000.")
     args = parser.parse_args(argv)
     run_dir = Path(args.run_dir).expanduser().resolve()
+    # abort before mkdir, log file and split build write anything
     check_run_dir(run_dir, args.train_size, list(MINIROCKET_SEEDS))
     run_dir.mkdir(parents=True, exist_ok=True)
     configure_root(log_file=run_dir / LOG_FILE)
     logger.info("Axis 1 run in %s (train n=%d)", run_dir, args.train_size)
+    # skips loading the whole bundle when the split already exists
+    # a split with an older bundle schema is reused instead of rebuilt
     if not (frozen_split_dir() / SPLIT_META_FILE).exists():
         get_or_create_split_bundle(pooled_datasets()[POOLED_DATASET], frozen_split_dir(), RANDOM_STATE)
     run(run_dir, args.train_size, estimator_factory=default_estimator)

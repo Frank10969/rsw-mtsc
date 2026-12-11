@@ -1,4 +1,7 @@
-"""File names, table names and class tags of the axis 3 outputs."""
+"""File names, table names and class tags of the axis 3 outputs.
+
+Also reads the classes from manifests and scores confusion counts.
+"""
 
 from __future__ import annotations
 
@@ -56,7 +59,7 @@ def resolve_pooled_dir(run_dir: Path, out_dir: str | Path | None) -> Path:
     return Path(out_dir) if out_dir else run_dir / POOLED_SUBDIR
 
 
-def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]) -> tuple[str, ...]:
+def tree_classes(run_dir: Path, names: Iterable[str]) -> tuple[str, ...]:
     """Return the class list shared by the manifests of the training bases.
 
     Parameters
@@ -65,13 +68,12 @@ def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]
         Run folder with one subfolder per training base.
     names : iterable of str
         Training base ids to read.
-    default : sequence of str
-        Class list for a missing manifest or a manifest without classes.
 
     Returns
     -------
     tuple of str
-        Common class list. ``default`` if ``names`` is empty.
+        Common class list. ``FOUR_CLASSES`` for a missing manifest, a manifest without classes
+        or empty ``names``.
 
     Raises
     ------
@@ -85,10 +87,12 @@ def manifest_classes(run_dir: Path, names: Iterable[str], default: Sequence[str]
             payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path}: unreadable JSON ({exc})") from exc
-        found.add(tuple(payload.get(CLASSES_KEY) or default))
+        # missing manifest and empty class list both fall back to FOUR_CLASSES
+        found.add(tuple(payload.get(CLASSES_KEY) or FOUR_CLASSES))
+    # bases of one run must agree on the class list
     if len(found) > 1:
         raise ValueError(f"{run_dir}: mixed class lists {sorted(found)}")
-    return found.pop() if found else tuple(default)
+    return found.pop() if found else tuple(FOUR_CLASSES)
 
 
 CLASS_INDICES = np.arange(len(FOUR_CLASSES))

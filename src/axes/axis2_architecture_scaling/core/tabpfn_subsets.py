@@ -100,6 +100,7 @@ def select_subset_columns(
     if subset not in TABPFN_SUBSETS:
         raise ValueError(f"unknown subset {subset!r}: expected one of {TABPFN_SUBSETS}")
     ordered = list(columns)
+    # names, not positions, tell catch22 features from metadata
     catch22_set = set(get_catch22_feature_names(CHANNEL_COLUMNS) if catch22_columns is None else catch22_columns)
     if subset == SUBSET_METADATA_ONLY:
         selected = [col for col in ordered if col not in catch22_set]
@@ -110,13 +111,14 @@ def select_subset_columns(
     elif subset == SUBSET_POINT_ONLY:
         selected = [col for col in ordered if col == point_column]
     else:
+        # without_point, the only subset left after the check above
         selected = [col for col in ordered if col != point_column]
     if not selected:
         raise ValueError(f"subset {subset!r} matched no columns")
     return selected
 
 
-def default_estimator_factory(train_size: int, seed: int) -> Any:
+def default_estimator_factory(seed: int, train_size: int) -> Any:
     """Build an unfitted class-balanced TabPFN ICL classifier."""
     del train_size
     return build_tabpfn_icl_classifier(seed=seed)
@@ -148,7 +150,7 @@ def evaluate_tabpfn_subsets(
     seed : int, default=RANDOM_STATE
         Random seed forwarded to ``estimator_factory``.
     estimator_factory : callable or None, default=None
-        Callable ``(train_size, seed) -> estimator``. None uses ``build_tabpfn_icl_classifier``.
+        Callable ``(seed, train_size) -> estimator``. None uses ``build_tabpfn_icl_classifier``.
     catch22_columns : sequence of str or None, default=None
         Explicit catch22 column names passed to :func:`select_subset_columns`.
 
@@ -164,7 +166,7 @@ def evaluate_tabpfn_subsets(
     for subset in subsets:
         cols = select_subset_columns(list(X_train.columns), subset, catch22_columns=catch22_columns)
         started = perf_counter()
-        estimator = factory(int(train_size), seed)
+        estimator = factory(seed, int(train_size))
         estimator.fit(X_train[cols], y_train)
         predictions = estimator.predict(X_test[cols])
         score = float(balanced_accuracy_score(y_test, predictions))
@@ -236,6 +238,34 @@ def load_test_labels(run_dir: Path | None, split_dir: Path, train_size: int) -> 
     return y_test
 
 
+def load_saved_train_features(
+    context_path: Path, train_size: int, data_dir: Path, split_dir: Path
+) -> tuple[pd.DataFrame, NDArray[Any], dict[str, list[Any]]]:
+    """Load numeric training features, labels and category levels of a saved run."""
+    with np.load(context_path, allow_pickle=True) as data:  # columns are stored as object array
+        X_train = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
+        y_train = np.asarray(data["y"])
+    meta_train = load_train_meta_rows(split_dir, load_local_indices(data_dir, train_size))
+    # only metadata columns are categorical, so the levels need no catch22 features
+    levels = category_levels(combine_features(np.zeros((len(meta_train), 0)), [], meta_train))
+    return X_train, y_train, levels
+
+
+def extract_train_features(
+    train_size: int, data_dir: Path, split_dir: Path, extractor: CatchExtractor
+) -> tuple[pd.DataFrame, NDArray[Any], dict[str, list[Any]], list[str]]:
+    """Build numeric training features, labels, category levels and catch22 names."""
+    X_raw, y_train, _, local_indices = load_axis2_subsample(train_size, output_dir=data_dir)
+    catch22, catch22_names = get_or_extract_catch22(
+        X_raw, catch22_train_cache_path(data_dir, train_size), CHANNEL_COLUMNS, "Catch22 train", extractor
+    )
+    train_frame = combine_features(catch22, catch22_names, load_train_meta_rows(split_dir, local_indices))
+    # levels from train side only
+    # test side is encoded with them
+    levels = category_levels(train_frame)
+    return to_tabpfn_numeric(train_frame, levels), y_train, levels, catch22_names
+
+
 def load_tabpfn_subset_data(
     train_size: int,
     data_dir: Path,
@@ -280,28 +310,17 @@ def load_tabpfn_subset_data(
     y_test = load_test_labels(tabpfn_run_dir, split_dir, train_size)
     catch22_test, catch22_names = load_test_catch22_or_extract(data_dir, split_dir, len(meta_test), extractor)
 
+    # saved artifact keeps the catch22 names of the test cache
+    # the column check below guards them
     if context_path is not None and context_path.exists():
-        with np.load(context_path, allow_pickle=True) as data:
-            X_train_num = pd.DataFrame(data["X"], columns=[str(col) for col in data["columns"]])
-            y_train = np.asarray(data["y"])
-        local_indices = load_local_indices(data_dir, train_size)
-        meta_train = load_train_meta_rows(split_dir, local_indices)
-        levels = category_levels(combine_features(np.zeros((len(meta_train), 0)), [], meta_train))
+        X_train_num, y_train, levels = load_saved_train_features(context_path, train_size, data_dir, split_dir)
     else:
-        X_raw_train, y_train, _, local_indices = load_axis2_subsample(train_size, output_dir=data_dir)
-        catch22_train, catch22_names = get_or_extract_catch22(
-            X_raw_train,
-            catch22_train_cache_path(data_dir, train_size),
-            CHANNEL_COLUMNS,
-            "Catch22 train",
-            extractor,
+        X_train_num, y_train, levels, catch22_names = extract_train_features(
+            train_size, data_dir, split_dir, extractor
         )
-        meta_train = load_train_meta_rows(split_dir, local_indices)
-        train_frame = combine_features(catch22_train, catch22_names, meta_train)
-        levels = category_levels(train_frame)
-        X_train_num = to_tabpfn_numeric(train_frame, levels)
 
     X_test_num = to_tabpfn_numeric(combine_features(catch22_test, catch22_names, meta_test), levels)
+    # column mismatch would shift features between train and test
     if list(X_test_num.columns) != list(X_train_num.columns):
         raise ValueError(
             f"rebuilt test columns ({len(X_test_num.columns)}) differ from training columns "
@@ -338,7 +357,7 @@ def run_tabpfn_subsets_analysis(
     seed : int, default=RANDOM_STATE
         Random seed forwarded to the classifier builder.
     estimator_factory : callable or None, default=None
-        Optional ``(train_size, seed) -> estimator`` builder.
+        Optional ``(seed, train_size) -> estimator`` builder.
     extractor : callable, default=extract_catch22
         catch22 extractor used when caches are absent.
 

@@ -61,8 +61,10 @@ def make_frozen_split_point_aware(
     """
     y = np.asarray(y)
     point = np.asarray(point)
-    composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])
+    composite = np.array([f"{p}|{label}" for p, label in zip(point, y)])  # one stratum per weld point and class
 
+    # train_test_split needs two samples per stratum
+    # singletons stay in train
     unique_strata, counts = np.unique(composite, return_counts=True)
     multi_mask = np.isin(composite, unique_strata[counts >= 2])
     multi_idx = np.where(multi_mask)[0]
@@ -76,6 +78,7 @@ def make_frozen_split_point_aware(
             stratify=composite[multi_idx],
         )
     else:
+        # train_test_split rejects an empty index array
         train_multi = multi_idx
         test_multi = np.array([], dtype=SPLIT_INDEX_DTYPE)
 

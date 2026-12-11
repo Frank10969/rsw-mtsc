@@ -75,24 +75,19 @@ def load_parquet_data(
 
     logger.info("Loading parquet data from: %s", parquet_path)
 
+    # chunked path filters per batch, so peak memory stays low
     if use_chunked:
         df = load_parquet_chunked(parquet_path, columns, chunk_size, filters)
     else:
         df = pd.read_parquet(parquet_path, columns=columns, filters=filters, engine="pyarrow")
 
-    initial_rows = len(df)
+    initial_rows = len(df)  # after the read filters, so the removed share ignores them
     logger.info("Loaded %d samples with %d columns from parquet", initial_rows, df.shape[1])
 
     if timeseries_columns:
-        for ts_col in timeseries_columns:
-            if ts_col in df.columns:
-                mask = df[ts_col].apply(lambda x: not np.any(np.isnan(x)) if x is not None and len(x) > 0 else False)
-                rows_before = len(df)
-                df = df[mask]
-                rows_removed = rows_before - len(df)
-                if rows_removed > 0:
-                    logger.info("Removed %d rows with NaN in '%s' time series", rows_removed, ts_col)
+        df = drop_missing_or_nan_series(df, timeseries_columns)
 
+    # dropna does not look inside series cells
     if drop_na:
         rows_before = len(df)
         df = df.dropna(axis=0, how="any")
@@ -116,6 +111,26 @@ def load_parquet_data(
     if "timestamp" in df.columns:
         df = df.sort_values("timestamp").reset_index(drop=True)
 
+    return df
+
+
+def is_complete_series(series: Any) -> bool:
+    """Return whether a series is present, not empty and free of NaN."""
+    if series is None or len(series) == 0:
+        return False
+    return not np.any(np.isnan(series))
+
+
+def drop_missing_or_nan_series(df: pd.DataFrame, timeseries_columns: list[str]) -> pd.DataFrame:
+    """Drop rows whose series in the given columns is missing, empty or has NaN."""
+    for column in timeseries_columns:
+        if column not in df.columns:
+            continue
+        rows_before = len(df)
+        df = df[df[column].apply(is_complete_series)]
+        rows_removed = rows_before - len(df)
+        if rows_removed > 0:
+            logger.info("Removed %d rows with NaN in '%s' time series", rows_removed, column)
     return df
 
 

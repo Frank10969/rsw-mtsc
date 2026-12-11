@@ -41,7 +41,7 @@ from lib.run_status import upsert_results_csv as upsert_csv
 from lib.run_status import upsert_run_status as upsert_status
 from lib.runlog import now_iso
 from lib.splits.axis3 import GLOBAL_CUT, SPLITS_KIND
-from models.tabpfn.models import TABPFN_ICL_FIT_MODE
+from models.tabpfn.models import TABPFN_ICL_FIT_MODE, TABPFN_PREPROCESSORS_FIT_MODE
 
 logger = get_logger(__name__)
 
@@ -90,7 +90,7 @@ def restore_prior_record(entry: object) -> TrainingBaseRecord | None:
     return restore_record(entry, TrainingBaseRecord)
 
 
-def assert_matching_provenance(out_dir: Path, training_base_id: str, cut: str, feature_space: str) -> None:
+def assert_matching_provenance(out_dir: Path, base_id: str, cut: str, feature_space: str) -> None:
     """Refuse to resume over metrics written with another cut or feature space.
 
     Raises
@@ -109,11 +109,11 @@ def assert_matching_provenance(out_dir: Path, training_base_id: str, cut: str, f
     if recorded_space != feature_space:
         mismatched.append(f"feature_space={recorded_space!r} != {feature_space!r}")
     if mismatched:
-        raise ValueError(f"{training_base_id}: {out_dir / METRICS_FILE} from another run ({', '.join(mismatched)})")
+        raise ValueError(f"{base_id}: {out_dir / METRICS_FILE} from another run ({', '.join(mismatched)})")
 
 
 def resolve_training_base_action(
-    out_dir: Path, status_path: Path, training_base_id: str, force: bool
+    out_dir: Path, status_path: Path, base_id: str, force: bool
 ) -> tuple[bool, TrainingBaseRecord | None]:
     """Decide whether a training base runs or is skipped.
 
@@ -128,19 +128,30 @@ def resolve_training_base_action(
     if force or not metrics_path.exists():
         return True, None
     recorded = load_run_status(status_path)
-    prior = restore_prior_record(recorded.get(training_base_id))
-    if training_base_id in recorded and prior is None:
-        logger.warning("%s: run_status entry unusable -> rerun", training_base_id)
+    prior = restore_prior_record(recorded.get(base_id))
+    if base_id in recorded and prior is None:
+        logger.warning("%s: run_status entry unusable -> rerun", base_id)
         return True, None
     if prior is None:
         stamp = now_iso()
-        prior = TrainingBaseRecord(training_base_id, "ok", None, stamp, stamp, 0.0, None, None, None)
-        logger.info("%s: metrics.json without status -> ok, skip", training_base_id)
+        # metrics exist but the status entry is missing, so the base counts as finished
+        prior = TrainingBaseRecord(
+            training_base=base_id,
+            status="ok",
+            error_type=None,
+            timestamp_start=stamp,
+            timestamp_end=stamp,
+            duration_s=0.0,
+            feature_seconds=None,
+            fit_seconds=None,
+            predict_seconds=None,
+        )
+        logger.info("%s: metrics.json without status -> ok, skip", base_id)
         return False, prior
     if prior.status == "ok":
-        logger.info("%s: already ok -> skip", training_base_id)
+        logger.info("%s: already ok -> skip", base_id)
         return False, prior
-    logger.info("%s: metrics.json, status %s -> rerun", training_base_id, prior.status)
+    logger.info("%s: metrics.json, status %s -> rerun", base_id, prior.status)
     return True, None
 
 
@@ -180,6 +191,102 @@ def write_runtime_overview(root: Path, records: Sequence[TrainingBaseRecord], cu
     """Write the runtime overview JSON to the run folder."""
     overview = build_runtime_overview(records, cut, feature_space)
     write_text_atomic(root / RUNTIME_OVERVIEW_FILE, json.dumps(overview, indent=2))
+
+
+def fit_training_base(
+    root: Path,
+    base_id: str,
+    *,
+    cut: str,
+    seed: int,
+    n_jobs: int,
+    fit_mode: str,
+    feature_space: str,
+    predict_train: bool,
+    estimator: str,
+    run_base_fn: Callable[..., tuple[dict[str, Any], pd.DataFrame]],
+) -> TrainingBaseRecord:
+    """Fit and evaluate one training base and persist its record.
+
+    A failure is recorded with status ``error``.
+
+    Parameters
+    ----------
+    root : Path
+        Run folder.
+    base_id : str
+        Id of the training base.
+    cut : str
+        Thickness cut, a key of ``CUTS``.
+    seed : int
+        Seed of TabPFN and subsampling.
+    n_jobs : int
+        Joblib workers of the catch22 extraction. -1 uses all cores.
+    fit_mode : str
+        TabPFN fit mode.
+    feature_space : str
+        Feature space. Baselines use none.
+    predict_train : bool
+        Also predict the train side.
+    estimator : str
+        ``TABPFN_ESTIMATOR`` or one of ``BASELINE_MODELS``.
+    run_base_fn : callable
+        Fits one training base. Takes the arguments of ``run_base``.
+
+    Returns
+    -------
+    TrainingBaseRecord
+        Outcome of the training base, already persisted.
+    """
+    out_dir = root / base_id
+    started = now_iso()
+    t0 = time.perf_counter()
+    try:
+        base = parse_training_base_id(base_id)
+        # no metrics file, so a crashed base never passes for a finished one
+        (out_dir / METRICS_FILE).unlink(missing_ok=True)
+        metrics, _predictions = run_base_fn(
+            base,
+            cut,
+            seed,
+            out_dir,
+            None,
+            n_jobs,
+            fit_mode,
+            feature_space,
+            predict_train=predict_train,
+            estimator=estimator,
+        )
+    except BASE_FAILURE_ERRORS as exc:
+        record = TrainingBaseRecord(
+            training_base=base_id,
+            status="error",
+            error_type=type(exc).__name__,
+            timestamp_start=started,
+            timestamp_end=now_iso(),
+            duration_s=time.perf_counter() - t0,
+            feature_seconds=None,
+            fit_seconds=None,
+            predict_seconds=None,
+        )
+        persist(root, record)
+        logger.warning("%s: failed (%s: %s)", base_id, type(exc).__name__, exc)
+        return record
+
+    record = TrainingBaseRecord(
+        training_base=base_id,
+        status="ok",
+        error_type=None,
+        timestamp_start=started,
+        timestamp_end=now_iso(),
+        duration_s=time.perf_counter() - t0,
+        feature_seconds=metrics.get("feature_seconds"),
+        fit_seconds=metrics.get("fit_seconds"),
+        predict_seconds=metrics.get("predict_seconds"),
+    )
+    persist(root, record)
+    logger.info("%s: ok (duration=%.1fs)", base_id, record.duration_s)
+    return record
 
 
 def run_experiment(
@@ -234,61 +341,33 @@ def run_experiment(
     status_path = root / RUN_STATUS_FILE
 
     records: list[TrainingBaseRecord] = []
-    for text in training_bases:
-        # Resume: skip bases already ok unless forced. Refuse to mix outputs of another cut or feature space.
-        out_dir = root / text
-        assert_matching_provenance(out_dir, text, cut, feature_space)
-        should_rerun, skip_record = resolve_training_base_action(out_dir, status_path, text, force)
+    for base_id in training_bases:
+        out_dir = root / base_id
+        # refuse to mix outputs of another cut or feature space
+        assert_matching_provenance(out_dir, base_id, cut, feature_space)
+        # skip bases already ok unless forced
+        should_rerun, skip_record = resolve_training_base_action(out_dir, status_path, base_id, force)
         if not should_rerun:
             persist(root, skip_record)
             records.append(skip_record)
             continue
 
-        # Fit and evaluate the base. A failure is recorded and the run continues with the next base.
-        started = now_iso()
-        t0 = time.perf_counter()
-        try:
-            base = parse_training_base_id(text)
-            # Without a metrics file a crashed base is never mistaken for a finished one.
-            (out_dir / METRICS_FILE).unlink(missing_ok=True)
-            metrics, _predictions = run_base_fn(
-                base,
-                cut,
-                seed,
-                out_dir,
-                None,
-                n_jobs,
-                fit_mode,
-                feature_space,
-                predict_train=predict_train,
-                estimator=estimator,
-            )
-        except BASE_FAILURE_ERRORS as exc:
-            record = TrainingBaseRecord(
-                text, "error", type(exc).__name__, started, now_iso(), time.perf_counter() - t0, None, None, None
-            )
-            persist(root, record)
-            logger.warning("%s: failed (%s: %s)", text, type(exc).__name__, exc)
-            records.append(record)
-            continue
-
-        # Record timings of the finished base in the run status.
-        record = TrainingBaseRecord(
-            text,
-            "ok",
-            None,
-            started,
-            now_iso(),
-            time.perf_counter() - t0,
-            metrics.get("feature_seconds"),
-            metrics.get("fit_seconds"),
-            metrics.get("predict_seconds"),
+        # a failed base is recorded and the run continues with the next one
+        record = fit_training_base(
+            root,
+            base_id,
+            cut=cut,
+            seed=seed,
+            n_jobs=n_jobs,
+            fit_mode=fit_mode,
+            feature_space=feature_space,
+            predict_train=predict_train,
+            estimator=estimator,
+            run_base_fn=run_base_fn,
         )
-        persist(root, record)
-        logger.info("%s: ok (duration=%.1fs)", text, record.duration_s)
         records.append(record)
 
-    # Runtime table over all bases of this run.
+    # one runtime table over the skipped and the fitted bases
     write_runtime_overview(root, records, cut, feature_space)
     counts = Counter(r.status for r in records)
     logger.info("Axis 3 done: %d training bases %s (root=%s)", len(records), dict(counts), root)
@@ -322,7 +401,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--fit-mode",
         default=TABPFN_ICL_FIT_MODE,
-        choices=["fit_with_cache", "fit_preprocessors"],
+        choices=[TABPFN_ICL_FIT_MODE, TABPFN_PREPROCESSORS_FIT_MODE],
         help=f"TabPFN fit mode (default {TABPFN_ICL_FIT_MODE}).",
     )
     parser.add_argument(

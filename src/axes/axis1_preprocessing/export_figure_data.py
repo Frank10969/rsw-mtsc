@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -98,7 +99,7 @@ def attribution_mean_occlusion_table(
     main_occlusion: dict[str, Any],
     class_names: Sequence[str],
 ) -> pd.DataFrame:
-    """Return class-mean Occlusion attributions aligned to the 800-step timeline.
+    """Return class-mean Occlusion attributions aligned to the common timeline.
 
     Parameters
     ----------
@@ -149,6 +150,16 @@ def normalization_force_table(quartiles: pd.DataFrame) -> pd.DataFrame:
     return frame[columns].reset_index(drop=True)
 
 
+def window_index_per_timestep(windows: np.ndarray, timesteps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the window index per timestep and the mask of timesteps in windows."""
+    edges = np.append(windows[:, 0], windows[-1, 1])
+    inside = (timesteps >= edges[0]) & (timesteps < edges[-1])
+    # clip keeps outside timesteps on the first or last window
+    # the mask hides them
+    window_idx = np.searchsorted(edges, timesteps, side="right").clip(1, len(windows)) - 1
+    return window_idx, inside
+
+
 def attribution_curves_burnt_spot_table(
     attributions_by_panel: dict[tuple[str, str], dict[str, Any]],
     burnt_spot_curves: dict[str, np.ndarray],
@@ -162,7 +173,7 @@ def attribution_curves_burnt_spot_table(
     attributions_by_panel : dict
         Mapping ``{(method, trim): attribution_dict}``.
     burnt_spot_curves : dict
-        Mapping ``{pipeline_id: raw_mean_curve}`` of shape ``(n_channels, 800)``.
+        Mapping ``{pipeline_id: raw_mean_curve}`` of shape ``(n_channels, n_timepoints)``.
     burnt_spot_counts : dict
         Mapping ``{pipeline_id: n_burnt_spot}``.
     burnt_spot_class_idx : int
@@ -174,45 +185,36 @@ def attribution_curves_burnt_spot_table(
         Columns ``method, trim, channel, timestep, window_start, window_end,
         mean_signal, attribution, n``.
     """
-    n_timepoints = PHASE_BOUNDARIES["POST"][1]
-    timesteps = np.arange(n_timepoints)
-    rows: list[dict[str, Any]] = []
-    for method in rf.ATTRIBUTION_METHODS:
-        for trim in TRIM_LEVELS:
-            pipeline_id = f"{trim}_global_z"
-            offset = attribution.pipeline_offset(pipeline_id)
-            record = attributions_by_panel[(method, trim)]
-            mask = record["classes"] == burnt_spot_class_idx
-            mean_attr = record["attribution"][mask].mean(axis=0)
-            windows = record["windows"] + offset
-            edges = np.append(windows[:, 0], windows[-1, 1])
-            window_idx = np.searchsorted(edges, timesteps, side="right") - 1
-            inside = (window_idx >= 0) & (window_idx < len(windows))
-            raw_curve = burnt_spot_curves[pipeline_id]
-            n_val = int(burnt_spot_counts[pipeline_id])
-            for ch_idx, channel in enumerate(rf.CHANNELS):
-                for t in timesteps:
-                    if inside[t]:
-                        w_idx = int(window_idx[t])
-                        w_start: float = float(windows[w_idx, 0])
-                        w_end: float = float(windows[w_idx, 1])
-                        attr_val: float = float(mean_attr[ch_idx, w_idx])
-                    else:
-                        w_start, w_end, attr_val = np.nan, np.nan, np.nan
-                    rows.append(
-                        {
-                            rf.METHOD_COLUMN: method,
-                            rf.TRIM_COLUMN: trim,
-                            rf.CHANNEL_COLUMN: channel,
-                            rf.TIMESTEP_COLUMN: int(t),
-                            rf.WINDOW_START_COLUMN: w_start,
-                            rf.WINDOW_END_COLUMN: w_end,
-                            rf.SIGNAL_COLUMN: float(raw_curve[ch_idx, t]),
-                            rf.ATTRIBUTION_COLUMN: attr_val,
-                            rf.N_COLUMN: n_val,
-                        }
-                    )
-    return pd.DataFrame(rows)
+    timesteps = np.arange(PHASE_BOUNDARIES["POST"][1])  # POST ends the common timeline
+    tables: list[pd.DataFrame] = []
+    for method, trim in itertools.product(rf.ATTRIBUTION_METHODS, TRIM_LEVELS):
+        pipeline_id = f"{trim}_global_z"
+        record = attributions_by_panel[(method, trim)]
+        is_burnt_spot = record["classes"] == burnt_spot_class_idx
+        mean_attribution = record["attribution"][is_burnt_spot].mean(axis=0)
+
+        # window bounds as float so np.where can mix them with NaN
+        windows = (record["windows"] + attribution.pipeline_offset(pipeline_id)).astype(float)
+        window_idx, inside = window_index_per_timestep(windows, timesteps)
+        attribution_by_timestep = mean_attribution[:, window_idx].astype(float)
+
+        for ch_idx, channel in enumerate(rf.CHANNELS):
+            # timesteps outside all windows get NaN for window bounds and attribution
+            table = pd.DataFrame(
+                {
+                    rf.METHOD_COLUMN: method,
+                    rf.TRIM_COLUMN: trim,
+                    rf.CHANNEL_COLUMN: channel,
+                    rf.TIMESTEP_COLUMN: timesteps,
+                    rf.WINDOW_START_COLUMN: np.where(inside, windows[window_idx, 0], np.nan),
+                    rf.WINDOW_END_COLUMN: np.where(inside, windows[window_idx, 1], np.nan),
+                    rf.SIGNAL_COLUMN: burnt_spot_curves[pipeline_id][ch_idx, timesteps].astype(float),
+                    rf.ATTRIBUTION_COLUMN: np.where(inside, attribution_by_timestep[ch_idx], np.nan),
+                    rf.N_COLUMN: int(burnt_spot_counts[pipeline_id]),
+                }
+            )
+            tables.append(table)
+    return pd.concat(tables, ignore_index=True)
 
 
 def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[str]) -> list[Path]:
@@ -232,6 +234,7 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
     list of Path
         Written CSV file paths.
     """
+    # occlusion tables feed mean table and curve overlay
     pad_occ = load_attributions(
         xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="pad_global_z", method="occlusion")
     )
@@ -250,12 +253,14 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
     curves_path = xai_dir / attribution.BURNT_SPOT_CURVES_FILE
     pad_lime_path = xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="pad_global_z", method="lime")
     main_lime_path = xai_dir / attribution.ATTRIBUTION_FILE.format(pipeline="main_global_z", method="lime")
+    # Burnt Spot overlay needs curve archive, both LIME files and the class
     if (
         curves_path.exists()
         and pad_lime_path.exists()
         and main_lime_path.exists()
         and attribution.BURNT_SPOT_CLASS in class_names
     ):
+        # NpzFile reads lazily, so arrays load inside the with block
         with np.load(curves_path) as archive:
             burnt_spot_curves = {
                 p: np.asarray(archive[f"{p}_mean"], dtype=float) for p in attribution.ATTRIBUTION_PIPELINES
@@ -267,7 +272,7 @@ def export_xai_figure_data(xai_dir: Path, out_dir: Path, class_names: Sequence[s
             ("occlusion", "pad"): pad_occ,
             ("occlusion", "main"): main_occ,
         }
-        burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)
+        burnt_idx = list(class_names).index(attribution.BURNT_SPOT_CLASS)  # class code is the position in class_names
         written.append(
             write_table(
                 attribution_curves_burnt_spot_table(by_panel, burnt_spot_curves, burnt_spot_counts, burnt_idx),

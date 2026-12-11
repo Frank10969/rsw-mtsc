@@ -7,7 +7,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
+from sklearn.metrics import confusion_matrix
 
+from lib.evaluation.metrics import metric_record
 from lib.logging_setup import get_logger
 
 logger = get_logger(__name__)
@@ -91,3 +93,43 @@ def point_majority_lookup(train: pd.DataFrame, classes: list[str]) -> tuple[pd.S
         point for point, counts in baseline.point_counts_.items() if (counts == counts.max()).sum() > 1
     )
     return lookup, tied_points
+
+
+def score_point_majority(
+    name: str, train: pd.DataFrame, test: pd.DataFrame, classes: list[str]
+) -> tuple[dict[str, Any], dict[str, int]]:
+    """Score the point-majority lookup on test welds, train majority as fallback.
+
+    Parameters
+    ----------
+    name : str
+        Reference name stored in the metric record.
+    train, test : DataFrame
+        Welds with columns ``GROUP_COL`` and ``POINT_COL``.
+    classes : list of str
+        Sorted class names. They order the confusion matrix and settle ties.
+
+    Returns
+    -------
+    record : dict
+        Metric record with confusion matrix, without point coverage counts.
+    points : dict
+        Point coverage counts, to be stored by the caller under ``"points"``.
+    """
+    fallback = str(train[GROUP_COL].value_counts().idxmax())
+    lookup, tied_points = point_majority_lookup(train, classes)
+    predicted = test[POINT_COL].map(lookup)
+    # test points without train welds take the train majority class
+    orphan_points = test.loc[predicted.isna(), POINT_COL].unique()
+    predicted = predicted.fillna(fallback).astype(str)
+
+    y_true = test[GROUP_COL].astype(str)
+    record = metric_record(name, confusion_matrix(y_true, predicted, labels=classes), classes)
+    points = {
+        "train_points": len(lookup),
+        "test_points": int(test[POINT_COL].nunique()),
+        "points_with_tie": len(tied_points),
+        "points_without_train_support": len(orphan_points),
+        "test_cases_without_train_support": int((~test[POINT_COL].isin(lookup.index)).sum()),
+    }
+    return record, points

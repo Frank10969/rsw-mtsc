@@ -213,9 +213,15 @@ def save_split_bundle(split_dir: Path, bundle: SplitBundle, split_meta: dict[str
     logger.info("Saved split bundle to %s (train=%d, test=%d)", split_dir, len(bundle.y_train), len(bundle.y_test))
 
 
+def read_split_meta(split_dir: Path) -> dict[str, Any]:
+    """Return the metadata written by ``save_split_bundle``."""
+    meta: dict[str, Any] = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    return meta
+
+
 def load_split_bundle(split_dir: Path) -> SplitBundle:
     """Load a bundle written by ``save_split_bundle``."""
-    meta = json.loads((split_dir / SPLIT_META_FILE).read_text(encoding="utf-8"))
+    meta = read_split_meta(split_dir)
 
     X_train, y_train, point_train, train_idx = load_npz_members(
         split_dir / SPLIT_TRAIN_FILE, "X", "y", "point", "indices"

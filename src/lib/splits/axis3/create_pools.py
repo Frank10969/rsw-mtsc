@@ -7,6 +7,7 @@ from lib.splits.axis3.binning import compute_edge_sets
 from lib.splits.axis3.layout import (
     CUTS,
     N_THICKNESS_BINS,
+    POOLS_KIND,
     SAMPLE_ID_COL,
     axis3_dir,
     cut_dir,
@@ -22,13 +23,15 @@ from lib.splits.sample_identity import MATERIAL_GROUPS
 
 logger = get_logger(__name__)
 
+CREATE_POOLS_LOG_FILE = "create_homogeneous_pools.log"
+
 
 def main() -> None:
     """Build pools, splits and levels for both cuts and exit 1 on a failed check."""
     require_factory_files()
     output_dir = axis3_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
-    configure_root(log_file=output_dir / "create_homogeneous_pools.log")
+    configure_root(log_file=output_dir / CREATE_POOLS_LOG_FILE)
 
     try:
         population = load_population()
@@ -40,13 +43,13 @@ def main() -> None:
     global_edges, local_edges = compute_edge_sets(population)
     expected = build_pools_streaming(global_edges, local_edges, whitelist)
 
-    # Streamed pools must hold exactly the curated population.
+    # streamed pools must hold exactly the curated population
     mismatch = False
     if expected != len(whitelist):
         logger.error("Build population %d != curated population %d rows", expected, len(whitelist))
         mismatch = True
     for cut in CUTS:
-        pooled = int(build_report(cut_dir(cut, "pools"))["rows"].sum())
+        pooled = int(build_report(cut_dir(cut, POOLS_KIND))["rows"].sum())
         logger.info("Reconciliation %s: kept=%d ; pooled=%d", cut, expected, pooled)
         if pooled != expected:
             logger.error("Row mismatch (%s cut): pooled %d != expected %d", cut, pooled, expected)

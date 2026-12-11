@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import inspect
-import json
 import os
 import platform
 import time
@@ -49,7 +48,7 @@ from lib import paths
 from lib.constants import RANDOM_STATE
 from lib.evaluation.seed_metrics import pipeline_metrics
 from lib.imbalance import apply_ccv_p2p, fit_ccv_p2p
-from lib.io import write_metrics, write_text_atomic
+from lib.io import write_json_atomic, write_metrics, write_npz_atomic
 from lib.logging_setup import configure_root, get_logger
 from lib.splits.axis2.subsample_creation import (
     axis2_output_dir,
@@ -338,13 +337,7 @@ def collect_extra_arrays(model: str, estimator: Any, X_test: np.ndarray) -> dict
 
 def append_probas(out_dir: Path, raw_arrays: dict[str, np.ndarray], extra: dict[str, np.ndarray]) -> None:
     """Rewrite the probability archive atomically with extra arrays added."""
-    tmp_probas = out_dir / f"{PROBAS_FILE}.tmp"
-    try:
-        with open(tmp_probas, "wb") as probas_file:
-            np.savez_compressed(probas_file, **raw_arrays, **extra)
-        os.replace(tmp_probas, out_dir / PROBAS_FILE)
-    finally:
-        tmp_probas.unlink(missing_ok=True)
+    write_npz_atomic(out_dir / PROBAS_FILE, dict(**raw_arrays, **extra))
 
 
 def record_peak_memory(record: dict[str, Any]) -> None:
@@ -468,7 +461,7 @@ def write_raw_outputs(
         Cell output directory, created if missing.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out_dir / PROBAS_FILE, **raw_arrays)
+    write_npz_atomic(out_dir / PROBAS_FILE, raw_arrays)
     artifact_name = persist_model(model, estimator, out_dir)
     manifest = build_manifest(
         model,
@@ -481,7 +474,7 @@ def write_raw_outputs(
     )
     manifest["model_artifact"] = artifact_name
     manifest.update(estimator_feature_identity(estimator))
-    write_text_atomic(out_dir / MANIFEST_FILE, json.dumps(manifest, indent=2))
+    write_json_atomic(out_dir / MANIFEST_FILE, manifest)
     write_metrics(out_dir, record)
 
 
@@ -539,8 +532,8 @@ def extend_outputs(
             append_probas(out_dir, raw_arrays, {**extra_arrays, **arrays})
             logger.info("Posthoc CCV+p2p stage %s@%d ok (%.2fs)", model, context.train_size, fields["posthoc_time_s"])
         except Exception as exc:
-            # Drop partial post-hoc fields so only the error remains.
-            for key in [k for k in record if k.startswith("posthoc_") and k != "posthoc_error"]:
+            # drop partial post-hoc fields so only the error remains
+            for key in [k for k in record if k.startswith("posthoc_")]:
                 del record[key]
             record["posthoc_error"] = f"{type(exc).__name__}: {exc}"[:POSTHOC_ERROR_MAXLEN]
             logger.warning("Posthoc stage failed for %s@%d: %s", model, context.train_size, record["posthoc_error"])

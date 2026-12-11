@@ -1,8 +1,4 @@
-"""Temperature calibration and prior shift, fitted on validation data.
-
-``ccv`` refers to sklearn's ``CalibratedClassifierCV`` around the frozen estimator. ``p2p`` is the prior
-shift whose reference priors are the mean calibrated validation probabilities per class.
-"""
+"""Temperature calibration and prior shift, fitted on validation data."""
 
 from __future__ import annotations
 
@@ -18,6 +14,10 @@ CALIBRATION_METHOD = "temperature"
 
 class CcvP2pFitted(NamedTuple):
     """Calibration state fitted on the validation set.
+
+    ``ccv`` stands for sklearn's ``CalibratedClassifierCV`` around the frozen
+    estimator. ``p2p`` is the prior shift whose reference priors are the mean
+    calibrated validation probabilities per class.
 
     Attributes
     ----------

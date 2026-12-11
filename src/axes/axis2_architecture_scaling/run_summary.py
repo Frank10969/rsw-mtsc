@@ -7,7 +7,7 @@ from pathlib import Path
 
 import matplotlib
 
-from axes.axis2_architecture_scaling.core.cell_layout import RUN_STATUS_FILE, default_run_dir
+from axes.axis2_architecture_scaling.core.cell_layout import RUN_STATUS_FILE, SUMMARY_CSV_FILE, default_run_dir
 from axes.axis2_architecture_scaling.core.summary_table import (
     build_long_table,
     build_metric_table,
@@ -21,7 +21,6 @@ from lib.logging_setup import configure_root, get_logger
 
 logger = get_logger(__name__)
 
-SUMMARY_CSV_FILE = "summary.csv"
 SUMMARY_LONG_CSV_FILE = "summary_long.csv"
 SUMMARY_JSON_FILE = "summary.json"
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -34,11 +33,11 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     RUN_MODEL_DELTA_TABLE,
     TRUE_COLUMN,
     class_indices,
-    manifest_classes,
     metrics_record,
     proba_column,
     resolve_pooled_dir,
     scores_from_counts,
+    tree_classes,
 )
 from axes.axis3_heterogeneity.core.artifact_layout import (
     CountScores as CountScores,
@@ -47,12 +46,12 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     restrict_to_classes as restrict_to_classes,
 )
 from axes.axis3_heterogeneity.core.training_base import all_bases, parse_training_base_id
-from axes.axis3_heterogeneity.core.training_base_io import training_base_id
+from axes.axis3_heterogeneity.core.training_base_io import base_identity, training_base_id
 from axes.system_info import git_revision
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import class_averaged_brier, classwise_ece
 from lib.evaluation.stats import InferenceSettings, paired_bootstrap_difference
-from lib.io import METRICS_FILE, serialize, write_text_atomic
+from lib.io import METRICS_FILE, write_json_atomic
 from lib.logging_setup import get_logger
 from lib.splits.axis3 import (
     CRITICAL_ERROR_LABEL,
@@ -76,17 +75,10 @@ LEVEL_PAIRS = ((LEVEL_DHI, LEVEL_DM), (LEVEL_DHI, LEVEL_DLO), (LEVEL_DM, LEVEL_D
 
 PREDICTED_COLUMN = "y_pred"
 
-GENERALIZATION_GAP_METRICS = COMPARISON_METRICS
-
 
 def proba_columns() -> list[str]:
     """Return the probability column names in class order."""
     return [proba_column(name) for name in FOUR_CLASSES]
-
-
-def tree_classes(run_dir: Path, names: Sequence[str]) -> tuple[str, ...]:
-    """Return the classes the run was trained on, read from its manifests."""
-    return manifest_classes(run_dir, names, FOUR_CLASSES)
 
 
 def confusion_from_predictions(frame: pd.DataFrame) -> NDArray[np.int64]:
@@ -358,13 +350,37 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return {level: pd.concat(by_level[level], ignore_index=True) for level in LEVEL_ORDER if level in by_level}
 
 
+def pooled_confusion(parts: Sequence[pd.DataFrame], label: str) -> NDArray[np.int64]:
+    """Return the summed confusion matrix, checked against all rows.
+
+    Parameters
+    ----------
+    parts : sequence of DataFrame
+        Prediction tables to pool.
+    label : str
+        Name of the group in the error message.
+
+    Returns
+    -------
+    ndarray of shape (n_classes, n_classes)
+        Element-wise sum of the confusion matrices of ``parts``.
+
+    Raises
+    ------
+    ValueError
+        If the sum differs from the matrix of the concatenated predictions.
+    """
+    pooled = pool_confusions([confusion_from_predictions(part) for part in parts])
+    # summed matrices must match the concatenated predictions
+    assert_pooled_equals_concatenated(parts, pooled, label)
+    return pooled
+
+
 def pooled_confusions(groups: dict[tuple[str, str], list[pd.DataFrame]]) -> dict[tuple[str, str], NDArray[np.int64]]:
     """Sum the confusion matrices of each group and check the sums."""
     pooled: dict[tuple[str, str], NDArray[np.int64]] = {}
     for key, parts in groups.items():
-        matrix = pool_confusions([confusion_from_predictions(part) for part in parts])
-        assert_pooled_equals_concatenated(parts, matrix, f"{key[0]}/{key[1]}")
-        pooled[key] = matrix
+        pooled[key] = pooled_confusion(parts, f"{key[0]}/{key[1]}")
     return pooled
 
 
@@ -397,11 +413,12 @@ def train_generalization_gap_record(
     Without a train matrix all train values are NaN.
     """
     if confusion_train is None:
+        # same keys as a scored record keep the table columns aligned
         train_record = dict.fromkeys(test_record, float("nan"))
     else:
         train_record = metrics_record(confusion_train, indices)
     record: dict[str, Any] = {f"train_{key}": value for key, value in train_record.items()}
-    for metric in GENERALIZATION_GAP_METRICS:
+    for metric in COMPARISON_METRICS:
         record[f"generalization_gap_{metric}"] = record[f"train_{metric}"] - test_record[metric]
     return record
 
@@ -433,10 +450,7 @@ def model_table(
         else:
             n_train, confusion_train = float(len(frame_train)), confusion_from_predictions(frame_train)
         record = {
-            "training_base": name,
-            "level": base.level,
-            MATERIAL_GROUP_COL: base.material,
-            "thickness_bin": base.thickness_bin,
+            **base_identity(base),
             **test_record,
             **calibration,
             "n_train": n_train,
@@ -661,8 +675,7 @@ def run_class_comparison_table(
         y_true = paired[TRUE_COLUMN].to_numpy()
         y_pred_a, y_pred_b = paired[PREDICTED_A].to_numpy(), paired[PREDICTED_B].to_numpy()
         for class_index, class_name in enumerate(FOUR_CLASSES):
-            # Bootstrap only the rows of this class, so resamples keep its support fixed.
-            rows = y_true == class_index
+            rows = y_true == class_index  # bootstrap only the rows of this class, so resamples keep its support fixed
             if not rows.any():
                 logger.info("%s/%s: no test rows, skip", level, class_name)
                 continue
@@ -702,10 +715,7 @@ def run_model_delta_table(
         accuracy_b = pooled_balanced_accuracy(y_true, paired[PREDICTED_B].to_numpy())
         records.append(
             {
-                "training_base": name,
-                "level": base.level,
-                MATERIAL_GROUP_COL: base.material,
-                "thickness_bin": base.thickness_bin,
+                **base_identity(base),
                 "run_a": run_a,
                 "run_b": run_b,
                 "n_paired": len(paired),
@@ -803,7 +813,7 @@ def run_comparison(
         **{name: table.to_dict("records") for name, table in tables.items()},
         **git_revision(),
     }
-    write_text_atomic(target / RUN_COMPARISON_SUMMARY_FILE, json.dumps(serialize(summary), indent=2))
+    write_json_atomic(target / RUN_COMPARISON_SUMMARY_FILE, summary)
     logger.info("run comparison written: %s", target)
     return summary
 
@@ -845,21 +855,21 @@ def run_evaluation(
     indices = class_indices(classes)
     if len(classes) != len(FOUR_CLASSES):
         logger.info("tree classes: %s", ", ".join(classes))
-    # Pool confusion matrices per level and material group
+    # pool confusion matrices per level and material group
     materials = material_by_sample(frames)
     groups = partition_frames(frames, materials)
     pooled = pooled_confusions(groups)
-    # Pair test predictions of the same samples across levels
+    # pair test predictions of the same samples across levels
     frames_by_level = level_frames(frames)
     paired = paired_predictions(frames_by_level)
     logger.info("paired test rows over %d levels: %d", len(frames_by_level), len(paired))
 
-    # Train predictions feed only the generalization gap columns.
+    # train predictions feed only the generalization gap columns
     frames_train = load_predictions_train(run_dir, frames)
     assert_bottom_up_train_ids(frames_train)
     pooled_train = complete_pooled_train(frames_train, groups)
 
-    # Build and write the evaluation tables
+    # build and write the evaluation tables
     confusions = model_confusions(frames)
     tables = {
         MODEL_TABLE: model_table(frames, confusions, frames_train, indices),
@@ -872,7 +882,7 @@ def run_evaluation(
         write_table(tables[name], target, name)
 
     summary = build_summary(tables, confusions, pooled, paired, inference)
-    write_text_atomic(target / SUMMARY_FILE, json.dumps(serialize(summary), indent=2))
+    write_json_atomic(target / SUMMARY_FILE, summary)
     logger.info("pooled evaluation written: %s", target)
 
     if reference_dir is not None:

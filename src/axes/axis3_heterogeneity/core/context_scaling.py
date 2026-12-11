@@ -20,15 +20,14 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
     PREDICTIONS_FILE,
     class_indices,
     metrics_record,
+    tree_classes,
 )
 from axes.axis3_heterogeneity.core.base_features import read_metadata_frame
 from axes.axis3_heterogeneity.core.evaluate import (
-    assert_pooled_equals_concatenated,
     confusion_from_predictions,
     load_predictions,
-    pool_confusions,
+    pooled_confusion,
     read_sorted_predictions,
-    tree_classes,
 )
 from axes.axis3_heterogeneity.core.training_base import (
     RESULTS_SUBDIR,
@@ -476,6 +475,69 @@ def main_run_dhi_record(main_run_dir: Path, classes: Sequence[str] | None) -> di
     return {"level": LEVEL_DHI, "n_train_rows": n_train_rows, "seed": 0, "balanced_accuracy": balanced_accuracy}
 
 
+def seed_dir_records(seed_dir: Path, classes: Sequence[str] | None) -> list[dict[str, Any]]:
+    """Return one curve record per completed level of a context-scaling draw.
+
+    A draw without overview or predictions gives no records, and a level with a missing training base is
+    skipped.
+
+    Parameters
+    ----------
+    seed_dir : Path
+        Folder of one draw.
+    classes : sequence of str or None
+        Active classes scored by ``balanced_accuracy``. None reads the overview or manifests.
+
+    Returns
+    -------
+    list of dict
+        Records with ``level, n_train_rows, seed, balanced_accuracy``.
+    """
+    overview_path = seed_dir / CONTEXT_SCALING_OVERVIEW_FILE
+    if not overview_path.exists():
+        return []
+    overview = read_json(overview_path, default=None)
+    if not isinstance(overview, dict):
+        raise ValueError(f"{overview_path}: unreadable context scaling overview")
+
+    try:
+        frames = load_predictions(seed_dir)
+    except FileNotFoundError:
+        logger.info("%s: no completed training bases, skipping", seed_dir)
+        return []
+
+    # class_counts keys stand in for a missing base list
+    expected_bases = list(overview.get("training_bases") or overview.get("class_counts", {}))
+    if classes is not None:
+        active_classes = tuple(classes)
+    else:
+        # overview classes before manifests
+        active_classes = tuple(overview.get("classes") or tree_classes(seed_dir, list(frames)))
+    indices = class_indices(active_classes)
+
+    records: list[dict[str, Any]] = []
+    for level in LEVEL_ORDER:
+        level_bases = [name for name in expected_bases if parse_training_base_id(name).level == level]
+        if not level_bases:
+            continue
+        missing = [name for name in level_bases if name not in frames]
+        # a partly pooled level would bias the score
+        if missing:
+            logger.warning("%s %s: missing bases %s, skipping level", seed_dir, level, missing)
+            continue
+        level_parts = [frames[name] for name in level_bases]
+        pooled = pooled_confusion(level_parts, f"{seed_dir.name}/{level}")
+        records.append(
+            {
+                "level": level,
+                "n_train_rows": int(overview["n_train_rows"]),
+                "seed": int(overview["seed"]),
+                "balanced_accuracy": float(metrics_record(pooled, indices)["balanced_accuracy"]),
+            }
+        )
+    return records
+
+
 def aggregate_context_scaling(
     root: Path,
     main_run_dir: Path | None = None,
@@ -499,49 +561,8 @@ def aggregate_context_scaling(
     """
     records: list[dict[str, Any]] = []
     for seed_dir in sorted(Path(root).glob(f"*/{SEED_DIR_PREFIX}*")):
-        if not seed_dir.is_dir():
-            continue
-        overview_path = seed_dir / CONTEXT_SCALING_OVERVIEW_FILE
-        if not overview_path.exists():
-            continue
-        overview = read_json(overview_path, default=None)
-        if not isinstance(overview, dict):
-            raise ValueError(f"{overview_path}: unreadable context scaling overview")
-
-        try:
-            frames = load_predictions(seed_dir)
-        except FileNotFoundError:
-            logger.info("%s: no completed training bases, skipping", seed_dir)
-            continue
-
-        expected_bases = list(overview.get("training_bases") or overview.get("class_counts", {}))
-        active_classes = (
-            tuple(classes)
-            if classes is not None
-            else tuple(overview.get("classes") or tree_classes(seed_dir, list(frames)))
-        )
-        indices = class_indices(active_classes)
-
-        for level in LEVEL_ORDER:
-            level_bases = [name for name in expected_bases if parse_training_base_id(name).level == level]
-            if not level_bases:
-                continue
-            missing = [name for name in level_bases if name not in frames]
-            if missing:
-                logger.warning("%s %s: missing bases %s, skipping level", seed_dir, level, missing)
-                continue
-            level_parts = [frames[name] for name in level_bases]
-            pooled = pool_confusions([confusion_from_predictions(part) for part in level_parts])
-            assert_pooled_equals_concatenated(level_parts, pooled, f"{seed_dir.name}/{level}")
-            balanced_accuracy = float(metrics_record(pooled, indices)["balanced_accuracy"])
-            records.append(
-                {
-                    "level": level,
-                    "n_train_rows": int(overview["n_train_rows"]),
-                    "seed": int(overview["seed"]),
-                    "balanced_accuracy": balanced_accuracy,
-                }
-            )
+        if seed_dir.is_dir():
+            records.extend(seed_dir_records(seed_dir, classes))
 
     if main_run_dir is not None:
         records.append(main_run_dhi_record(main_run_dir, classes))
@@ -552,8 +573,8 @@ def aggregate_context_scaling(
     grouped = (
         pd.DataFrame(records)
         .groupby(["level", "n_train_rows"], sort=True)["balanced_accuracy"]
-        .agg(mean="mean", low="min", high="max", n_draws="size")
+        .agg(mean="mean", low="min", high="max", n_draws="size")  # low and high span the draws, no interval
         .reset_index()
         .sort_values(["level", "n_train_rows"], ignore_index=True)
     )
-    return grouped[CONTEXT_SCALING_COLUMNS]
+    return grouped[CONTEXT_SCALING_COLUMNS]  # column order of the exporter schema

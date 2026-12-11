@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from aeon.transformations.collection.convolution_based import HydraTransformer
@@ -78,8 +78,9 @@ def hydra_forward_on_device(
             min_values, min_indices = conv_out.min(2)
             count_min = torch.zeros(n_examples, hydra.h, hydra.k, device=device)
 
-            # Hydra features per group: for each kernel, the sum of its responses where it is the largest
-            # and the number of time points where it is the smallest (Dempster et al., 2023).
+            # Hydra features per group
+            # sum of a kernel's responses where it is the largest
+            # count of time points where it is the smallest (Dempster et al., 2023)
             count_max.scatter_add_(-1, max_indices, max_values)
             count_min.scatter_add_(-1, min_indices, torch.ones_like(min_values))
 
@@ -96,7 +97,7 @@ class HydraTransformerGPU(HydraTransformer):  # type: ignore[misc]
         """Transform X in row batches on the device into ``output_type``."""
         import torch
 
-        device = cast("torch_types.device", pick_torch_device())
+        device = pick_torch_device()
         hydra = self._hydra
         weights = hydra.W.to(device)
         channel_idx = [t.to(device) for t in hydra.idx]
@@ -176,7 +177,8 @@ class HydraFeatureTransform:
         if n_groups is not None:
             overrides["n_groups"] = n_groups
         transformer = HydraTransformerGPU(random_state=random_state, n_jobs=n_jobs, **overrides)
-        # Hydra kernels are random. Fitting only reads the input shape, so a few rows suffice.
+        # Hydra kernels are random
+        # fitting only reads the input shape, so a few rows suffice
         transformer.fit(np.asarray(X)[: cls.KERNEL_INIT_ROWS])
         return cls(transformer)
 

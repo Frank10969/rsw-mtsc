@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TypeVar
 
+from lib.constants import JSON_INDENT
 from lib.io import METRICS_FILE as METRICS_FILE
 from lib.io import read_json, serialize, write_text_atomic
 
@@ -40,7 +41,7 @@ def upsert_run_status(status_path: Path, status_key: str, record: Any) -> None:
     """Insert or replace one entry in the run status JSON atomically."""
     data = load_run_status(status_path)
     data[status_key] = serialize(asdict(record))
-    write_text_atomic(status_path, json.dumps(data, indent=2))
+    write_text_atomic(status_path, json.dumps(data, indent=JSON_INDENT))
 
 
 def record_key(row: Mapping[str, Any], key_fields: Sequence[str]) -> tuple[str, ...]:

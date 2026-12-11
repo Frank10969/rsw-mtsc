@@ -22,6 +22,7 @@ from lib.columns import CHANNEL_COLUMNS
 from lib.constants import PHASE_BOUNDARIES
 from lib.visualization import style
 from lib.visualization.layout import REFERENCE_WIDTH, bottom_legend, panel_letters, reference_handle
+from lib.xai import METHODS
 
 STEM_PRIMARY = "primary_metrics"
 STEM_GAP = "generalization_gap"
@@ -66,7 +67,8 @@ NORM_CODES = {"none": "N1", "global_z": "N2", "instance_z": "N3", "point_z": "N4
 TRIM_LABELS = {"pad": "pad (all phases)", "main": "MAIN window"}
 TRIM_SHORT_LABELS = {"pad": "pad", "main": "MAIN"}
 TRIM_LINESTYLES: dict[str, str] = {"pad": "-", "main": "--"}
-# pad is filled blue, MAIN is hollow and hatched orange.
+# pad is filled blue
+# MAIN is hollow and hatched orange
 TRIM_COLORS = {"pad": style.OKABE_ITO_BLUE, "main": style.OKABE_ITO_ORANGE}
 MAIN_HATCH = "////"
 
@@ -90,7 +92,7 @@ CLASS_LINESTYLES: dict[str, str] = {
     "Burnt Spot": "--",
     "Critical Error": ":",
 }
-ATTRIBUTION_METHODS = ("lime", "occlusion")
+ATTRIBUTION_METHODS = METHODS
 METHOD_LABELS = {"lime": "LIME", "occlusion": "Occlusion"}
 ATTRIBUTION_CMAP = "plasma"
 COLORBAR_PERCENTILES = (2, 98)
@@ -117,7 +119,8 @@ BAR_WIDTH = 0.36
 BAR_EDGE_WIDTH = 0.8
 SPAN_COLOR = style.OKABE_ITO_BLACK
 SPAN_WIDTH = 1.0
-# Caps of the seed range like boxplot whiskers; the legend shows them upright with two points.
+# caps of the seed range like boxplot whiskers
+# the legend shows them upright with two points
 SPAN_CAP_MARKER = "_"
 SPAN_CAP_PT = 5.0
 SPAN_LEGEND_MARKER = "|"
@@ -126,7 +129,7 @@ X_PAD = 0.6
 CELL_PAD_FRACTION = 0.15
 CELL_FIGURE_HEIGHT_IN = 2.4
 VALUE_DECIMALS = style.VALUE_LABEL_DECIMALS
-# A baseline further than this many seed ranges from the cells is shown as an edge mark, not a line.
+# a baseline further than this many seed ranges from the cells is shown as an edge mark, not a line
 REFERENCE_FAR_SPANS = 1.0
 EDGE_MARK_X = 0.98
 EDGE_MARK_INSET = 0.02
@@ -140,13 +143,11 @@ GRID_HEIGHT_IN = 4.3
 GRID_SPACING = {"left": 0.14, "right": 0.98, "bottom": 0.27, "top": 0.94, "wspace": 0.08, "hspace": 0.08}
 GRID_COLORBAR_FRACTION = 0.03
 COLORBAR_PAD = 0.04
-# Shared x label below the rotated class names, in figure coordinates.
-GRID_XLABEL_Y = 0.08
+GRID_XLABEL_Y = 0.08  # shared x label below the rotated class names, in figure coordinates
 GRID_HEADER_Y = 1.04
 GRID_TICK_ROTATION = 60
 SHARE_DECIMALS = 1
-# Rounding before floor and ceil removes float residue such as 30.000000000000004.
-SPAN_GUARD_DECIMALS = 6
+SPAN_GUARD_DECIMALS = 6  # rounding before floor and ceil removes float residue
 PERCENT = 100
 EN_DASH = "\N{EN DASH}"
 
@@ -221,6 +222,38 @@ def trim_handles() -> list[Line2D | Patch]:
     ]
 
 
+def cell_panel(ax: Axes, panel: pd.DataFrame, ylabel: str) -> bool:
+    """Draw one metric as bars and return whether a baseline line was drawn."""
+    draw_bars(ax, panel)
+    low, high = float(panel[MIN_COLUMN].min()), float(panel[MAX_COLUMN].max())
+    values = [low, high]
+    has_line = False
+    if BASELINE_COLUMN in panel:
+        reference = float(panel[BASELINE_COLUMN].iloc[0])
+        # a far baseline would stretch the axis until the seed ranges merge, so it does not set the limits
+        if reference_is_far(low, high, reference):
+            edge_mark(ax, reference, above=reference > high)
+        else:
+            ax.axhline(
+                reference,
+                color=style.REFERENCE_COLOR,
+                linestyle=style.REFERENCE_LINESTYLES[POINT_REFERENCE],
+                linewidth=REFERENCE_WIDTH,
+            )
+            values.append(reference)
+            has_line = True
+    bottom, top = style.tight_ylim(values, pad_fraction=CELL_PAD_FRACTION)
+    bottom = max(bottom, 0.0)
+    ax.set_ylim(bottom, top)
+    ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)  # label flags a truncated axis
+    ax.set_xticks(range(len(NORM_LEVELS)))
+    ax.set_xticklabels([f"{NORM_LABELS[norm]}\n{NORM_CODES[norm]}" for norm in NORM_LEVELS])
+    ax.set_xlim(-X_PAD, len(NORM_LEVELS) - 1 + X_PAD)
+    ax.set_xlabel(AXIS_NORM)
+    ax.grid(axis="x", visible=False)
+    return has_line
+
+
 def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
     """Draw one bar panel per metric over normalization, y axis truncated.
 
@@ -245,33 +278,11 @@ def draw_cell_panels(table: pd.DataFrame, ylabels: Sequence[str]) -> Figure:
         has_line = False
         for ax, metric, ylabel in zip(panels, METRICS, ylabels, strict=True):
             panel = table[table[METRIC_COLUMN] == metric]
-            draw_bars(ax, panel)
-            low, high = float(panel[MIN_COLUMN].min()), float(panel[MAX_COLUMN].max())
-            values = [low, high]
-            if BASELINE_COLUMN in panel:
-                reference = float(panel[BASELINE_COLUMN].iloc[0])
-                # A far baseline would stretch the axis until the seed ranges merge, so it does not set the limits.
-                if reference_is_far(low, high, reference):
-                    edge_mark(ax, reference, above=reference > high)
-                else:
-                    ax.axhline(
-                        reference,
-                        color=style.REFERENCE_COLOR,
-                        linestyle=style.REFERENCE_LINESTYLES[POINT_REFERENCE],
-                        linewidth=REFERENCE_WIDTH,
-                    )
-                    values.append(reference)
-                    has_line = True
-            bottom, top = style.tight_ylim(values, pad_fraction=CELL_PAD_FRACTION)
-            bottom = max(bottom, 0.0)
-            ax.set_ylim(bottom, top)
-            ax.set_ylabel(f"{ylabel}\n{CUT_MARK}" if bottom > 0 else ylabel)
-            ax.set_xticks(range(len(NORM_LEVELS)))
-            ax.set_xticklabels([f"{NORM_LABELS[norm]}\n{NORM_CODES[norm]}" for norm in NORM_LEVELS])
-            ax.set_xlim(-X_PAD, len(NORM_LEVELS) - 1 + X_PAD)
-            ax.set_xlabel(AXIS_NORM)
-            ax.grid(axis="x", visible=False)
+            if cell_panel(ax, panel, ylabel):
+                has_line = True
         panel_letters(panels)
+        # legend after the layout pass
+        # tight_layout ignores figure legends
         fig.tight_layout()
         handles = trim_handles()
         if has_line:
@@ -352,7 +363,7 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
                 if left:
                     ax.set_ylabel(f"{TRIM_LABELS[trim]}\n{AXIS_TRUE}")
                 if row == 0:
-                    # Two lines: on one line the English header is wider than the panel.
+                    # two lines because on one line the English header is wider than the panel
                     ax.text(
                         style.CENTER,
                         GRID_HEADER_Y,
@@ -369,7 +380,7 @@ def draw_confusion_matrices(table: pd.DataFrame) -> Figure:
 
 
 def shade_pre_post_phases(ax: Axes) -> None:
-    """Shade PRE and POST welding phases on the 800-step timeline."""
+    """Shade PRE and POST welding phases on the common timeline."""
     for phase in ("PRE", "POST"):
         ax.axvspan(
             *PHASE_BOUNDARIES[phase],
@@ -377,6 +388,32 @@ def shade_pre_post_phases(ax: Axes) -> None:
             alpha=PHASE_SHADE_ALPHA,
             linewidth=0,
         )
+
+
+def mean_occlusion_panel(ax: Axes, profiles: pd.DataFrame) -> dict[str, int]:
+    """Draw the pad and MAIN profiles of one class and channel.
+
+    Returns the number of welds per drawn trim level.
+    """
+    counts: dict[str, int] = {}
+    shade_pre_post_phases(ax)
+    for trim in TRIM_LEVELS:
+        sub = profiles[profiles[TRIM_COLUMN] == trim].sort_values(WINDOW_START_COLUMN)
+        # class can lack a trim level
+        if sub.empty:
+            continue
+        counts[trim] = int(sub[N_COLUMN].iloc[0])  # n repeats on every window row
+        # stairs take one more edge than values
+        edges = np.append(sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1]))
+        ax.stairs(
+            sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
+            edges,
+            label=TRIM_LABELS[trim],
+            color=TRIM_COLORS[trim],
+            linestyle=TRIM_LINESTYLES[trim],
+        )
+    ax.axhline(0.0, color=style.REFERENCE_COLOR, linewidth=ZERO_LINE_WIDTH)
+    return counts
 
 
 def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
@@ -394,7 +431,7 @@ def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
         Channel-by-class grid comparing pad and MAIN mean Occlusion profiles.
     """
     classes = sorted(str(name) for name in table[CLASS_COLUMN].unique())
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             len(CHANNELS),
@@ -409,32 +446,15 @@ def draw_attribution_mean_occlusion(table: pd.DataFrame) -> Figure:
             counts: dict[str, int] = {}
             for row_idx, channel in enumerate(CHANNELS):
                 ax = axes[row_idx, col_idx]
-                shade_pre_post_phases(ax)
-                for trim in TRIM_LEVELS:
-                    sub = table[
-                        (table[CLASS_COLUMN] == quality_class)
-                        & (table[CHANNEL_COLUMN] == channel)
-                        & (table[TRIM_COLUMN] == trim)
-                    ].sort_values(WINDOW_START_COLUMN)
-                    if sub.empty:
-                        continue
-                    counts[trim] = int(sub[N_COLUMN].iloc[0])
-                    edges = np.append(
-                        sub[WINDOW_START_COLUMN].to_numpy(dtype=float), float(sub[WINDOW_END_COLUMN].iloc[-1])
-                    )
-                    ax.stairs(
-                        sub[ATTRIBUTION_COLUMN].to_numpy(dtype=float),
-                        edges,
-                        label=TRIM_LABELS[trim],
-                        color=TRIM_COLORS[trim],
-                        linestyle=TRIM_LINESTYLES[trim],
-                    )
-                ax.axhline(0.0, color=style.REFERENCE_COLOR, linewidth=ZERO_LINE_WIDTH)
+                profiles = table[(table[CLASS_COLUMN] == quality_class) & (table[CHANNEL_COLUMN] == channel)]
+                counts.update(mean_occlusion_panel(ax, profiles))  # counts per trim level, same for every channel
                 ax.set_xlim(0, timeline_end)
                 if col_idx == 0:
                     ax.set_ylabel(f"Attribution {CHANNEL_SYMBOLS[channel]}")
+            n_pad = counts.get("pad", 0)
+            n_main = counts.get("main", 0)
             axes[0, col_idx].set_title(
-                f"{quality_class}\n$n_\\mathrm{{pad}} = {counts.get('pad', 0)}$\n$n_\\mathrm{{MAIN}} = {counts.get('main', 0)}$"
+                f"{quality_class}\n$n_\\mathrm{{pad}} = {n_pad}$\n$n_\\mathrm{{MAIN}} = {n_main}$"
             )
             axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
         fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
@@ -456,9 +476,11 @@ def draw_normalization_force(table: pd.DataFrame) -> Figure:
         Four-panel comparison across ``none``, ``global_z``, ``instance_z``
         and ``point_z``.
     """
+    # table without channel column holds force only
     frame = table[table[CHANNEL_COLUMN] == "force"] if CHANNEL_COLUMN in table.columns else table
+    # fixed class order, absent classes skipped
     present_classes = [name for name in CLASS_DISPLAY_ORDER if name in set(frame[CLASS_COLUMN])]
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             1,
@@ -496,6 +518,7 @@ def draw_normalization_force(table: pd.DataFrame) -> Figure:
             ax.set_xlabel(TIMESTEP_LABEL)
             ax.set_title(f"{NORM_HEADER_LABELS[norm]} ({NORM_CODES[norm]})")
             ax.set_ylabel("$F$ in kN" if norm == "none" else "$F$ (normalized)")
+        # loc outside needs constrained layout
         fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
     return fig
 
@@ -562,8 +585,9 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
         ``(2, 98)`` percentiles and a white zero marker.
     """
     columns = [(method, trim) for method in ATTRIBUTION_METHODS for trim in TRIM_LEVELS]
+    # one color scale per method, shared by its trim columns
     norms = {method: attribution_norm(table, method) for method in ATTRIBUTION_METHODS}
-    timeline_end = PHASE_BOUNDARIES["POST"][1]
+    timeline_end = PHASE_BOUNDARIES["POST"][1]  # POST ends the common timeline
     with style.context():
         fig, axes = plt.subplots(
             len(CHANNELS),
@@ -576,7 +600,7 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
         )
         for col_idx, (method, trim) in enumerate(columns):
             sub_col = table[(table[METHOD_COLUMN] == method) & (table[TRIM_COLUMN] == trim)]
-            n_val = int(sub_col[N_COLUMN].iloc[0])
+            n_val = int(sub_col[N_COLUMN].iloc[0])  # n repeats on every row
             axes[0, col_idx].set_title(f"{METHOD_LABELS[method]} {TRIM_SHORT_LABELS[trim]}\n$n = {n_val}$")
             axes[-1, col_idx].set_xlabel(TIMESTEP_LABEL)
             for row_idx, channel in enumerate(CHANNELS):
@@ -593,6 +617,7 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
                 ax.set_xlim(0, timeline_end)
                 if col_idx == 0:
                     ax.set_ylabel(CHANNEL_UNIT_LABELS[channel])
+        # one colorbar per method, spanning its trim columns
         cmap = plt.get_cmap(ATTRIBUTION_CMAP)
         for m_idx, method in enumerate(ATTRIBUTION_METHODS):
             span = len(TRIM_LEVELS)
@@ -601,9 +626,10 @@ def draw_attribution_curves_burnt_spot(table: pd.DataFrame) -> Figure:
                 ax=axes[:, m_idx * span : (m_idx + 1) * span],
                 label=METHOD_LABELS[method],
                 location="bottom",
-                extend="both",
+                extend="both",  # the percentile clip leaves values outside the scale
                 shrink=COLORBAR_SHRINK,
             )
+            # zero marker only where the scale crosses zero
             if norms[method].vmin < 0 < norms[method].vmax:
                 cbar.ax.axvline(0, color="white")
     return fig

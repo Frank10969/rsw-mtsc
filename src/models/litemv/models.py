@@ -17,7 +17,7 @@ from lib.constants import (
     REDUCE_LR_MIN_LR,
     REDUCE_LR_PATIENCE,
 )
-from lib.gpu_setup_tf import patch_aeon_fit_retry, patch_aeon_seed_cast
+from lib.gpu_setup_tf import AEON_PATCH_TARGET_VERSION, configure_gpu, patch_aeon_fit_retry, patch_aeon_seed_cast
 from lib.logging_setup import get_logger
 from models.litemv.config import CONFIG, LITEMVConfig
 
@@ -33,12 +33,14 @@ def apply_aeon_patches() -> None:
     Raises
     ------
     AssertionError
-        If the installed aeon version is not 1.3.0, which the patches target.
+        If the installed aeon version is not ``AEON_PATCH_TARGET_VERSION``, which the patches target.
     """
     import aeon
     from aeon.classification.deep_learning import LITETimeClassifier
 
-    assert aeon.__version__ == "1.3.0", f"aeon 1.3.0 required, got {aeon.__version__}"
+    assert aeon.__version__ == AEON_PATCH_TARGET_VERSION, (
+        f"aeon {AEON_PATCH_TARGET_VERSION} required, got {aeon.__version__}"
+    )
 
     patch_aeon_seed_cast()
 
@@ -49,6 +51,8 @@ def apply_aeon_patches() -> None:
         def renormalized_predict_proba(self: Any, X: Any) -> Any:
             probabilities = np.asarray(original_predict_proba(self, X), dtype=np.float64)
             row_sums = probabilities.sum(axis=1, keepdims=True)
+            # zero-sum rows keep the uniform fill
+            # np.divide skips them
             uniform = np.full_like(probabilities, 1.0 / probabilities.shape[1])
             return np.divide(probabilities, row_sums, out=uniform, where=row_sums > 0)
 
@@ -58,7 +62,7 @@ def apply_aeon_patches() -> None:
     patch_aeon_fit_retry(LITETimeClassifier)
 
 
-def configure_gpu(config: LITEMVConfig) -> Any:
+def configure_litemv_gpu(config: LITEMVConfig) -> None:
     """Configure TensorFlow for LITEMV and disable float16 mixed precision.
 
     Parameters
@@ -68,6 +72,8 @@ def configure_gpu(config: LITEMVConfig) -> Any:
         ``RuntimeWarning`` and is switched off. A "mixed_bfloat16" policy stays.
     """
     policy = config.MIXED_PRECISION_POLICY
+    # mixed_bfloat16 passes unchanged
+    # only float16 is switched off
     if config.MIXED_PRECISION or policy == "mixed_float16":
         warnings.warn(
             "mixed_float16 is not supported by LITEMV; use mixed_bfloat16",
@@ -79,10 +85,9 @@ def configure_gpu(config: LITEMVConfig) -> Any:
             MIXED_PRECISION_POLICY=None if policy == "mixed_float16" else policy,
         )
 
+    # overrides a level set outside, unlike the setdefault at import of gpu_setup_tf
     os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
-    from lib.gpu_setup_tf import configure_gpu as configure_gpu_tf
-
-    return configure_gpu_tf(config.asdict())
+    configure_gpu(config.asdict())
 
 
 def create_litemv_model(config: LITEMVConfig) -> Any:
@@ -102,7 +107,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
     import tensorflow as tf
     from aeon.classification.deep_learning import LITETimeClassifier
 
-    apply_aeon_patches()
+    apply_aeon_patches()  # patches before the first classifier is built
 
     model_path = config.MODEL_PATH
     os.makedirs(model_path, exist_ok=True)
@@ -119,6 +124,7 @@ def create_litemv_model(config: LITEMVConfig) -> Any:
         "file_path": model_path,
     }
 
+    # both callbacks sit inside the function because their base class needs the lazy tensorflow import
     class StoppedEpochLogger(tf.keras.callbacks.Callback):  # type: ignore[misc]
         """Log the epoch at which an ensemble member stopped training."""
 
@@ -184,5 +190,5 @@ def build_litemv(seed: int) -> Any:
         Unfitted classifier with the default configuration.
     """
     config = dataclasses.replace(CONFIG, RANDOM_STATE=seed)
-    configure_gpu(config)
+    configure_litemv_gpu(config)
     return create_litemv_model(config)

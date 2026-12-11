@@ -9,6 +9,9 @@ import pyarrow.parquet as pq
 from lib.logging_setup import get_logger
 from lib.splits.axis3.layout import (
     BATCH_SIZE,
+    DHI_KIND,
+    DM_KIND,
+    POOLS_KIND,
     SAMPLE_ID_COL,
     SPLITS_KIND,
     TEST_LABEL,
@@ -29,8 +32,22 @@ def read_manifest_sample_ids(path: Path) -> set[str]:
 def materialize_level(source_paths: list[Path], sample_ids: set[str], output_path: Path) -> int:
     """Copy the rows of ``sample_ids`` from pool files into one parquet file.
 
-    Missing source files are skipped with a warning. No file is written if no
-    row matches. Returns the number of rows written.
+    Missing source files are skipped with a warning.
+
+    Parameters
+    ----------
+    source_paths : list of Path
+        Pool parquet files to read in batches.
+    sample_ids : set of str
+        Sample ids to retain.
+    output_path : Path
+        Destination parquet file. Parent directories are created if missing.
+
+    Returns
+    -------
+    int
+        Number of rows written. A value of 0 means no row matched and no file
+        was created.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     writer = None
@@ -68,13 +85,13 @@ def reconcile_row_count(n_written: int, n_expected: int, label: str) -> bool:
 
 def dm_source_paths(cut: str, material: str) -> list[Path]:
     """Return the pool files of one material group."""
-    return [cut_dir(cut, "pools") / f"pool_{material}_{tbin}.parquet" for tbin in THICKNESS_LABELS]
+    return [cut_dir(cut, POOLS_KIND) / f"pool_{material}_{tbin}.parquet" for tbin in THICKNESS_LABELS]
 
 
 def dhi_source_paths(cut: str) -> list[Path]:
     """Return the pool files of all material groups and thickness bins."""
     return [
-        cut_dir(cut, "pools") / f"pool_{material}_{tbin}.parquet"
+        cut_dir(cut, POOLS_KIND) / f"pool_{material}_{tbin}.parquet"
         for material in MATERIAL_GROUPS
         for tbin in THICKNESS_LABELS
     ]
@@ -93,14 +110,14 @@ def materialize_cut_levels(cut: str) -> bool:
             n_written = materialize_level(
                 dm_source_paths(cut, material),
                 sample_ids,
-                cut_dir(cut, "dm") / f"{material}_{split}.parquet",
+                cut_dir(cut, DM_KIND) / f"{material}_{split}.parquet",
             )
             if not reconcile_row_count(n_written, len(sample_ids), f"{cut} dm {material} {split}"):
                 ok = False
     for split in (TRAIN_LABEL, TEST_LABEL):
         manifest_path = cut_dir(cut, SPLITS_KIND) / f"manifest_dhi_{split}.parquet"
         sample_ids = read_manifest_sample_ids(manifest_path)
-        n_written = materialize_level(dhi_source_paths(cut), sample_ids, cut_dir(cut, "dhi") / f"{split}.parquet")
+        n_written = materialize_level(dhi_source_paths(cut), sample_ids, cut_dir(cut, DHI_KIND) / f"{split}.parquet")
         if not reconcile_row_count(n_written, len(sample_ids), f"{cut} dhi {split}"):
             ok = False
     return ok
