@@ -1,4 +1,13 @@
-"""QUANT transform and classifier with the transform on a torch device."""
+"""QUANT transform and classifier with the transform on a torch device.
+
+Transform and classifier are adapted from ``aeon/transformations/collection/interval_based/_quant.py``
+and ``aeon/classification/interval_based/_quant.py`` of aeon 1.5.0,
+https://github.com/aeon-toolkit/aeon/tree/e5c37bb, which credits https://github.com/angus924/quant
+as original code. Modified in 2026 to compute the four representations and the interval
+quantiles in row batches on a torch device and to fit the extra trees on all CPU cores.
+aeon is licensed under BSD-3-Clause, see ``LICENSES/aeon-BSD-3-Clause.txt``.
+Copyright (c) The aeon developers. Copyright (c) 2022 The sktime developers.
+"""
 
 from __future__ import annotations
 

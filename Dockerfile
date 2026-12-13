@@ -1,3 +1,5 @@
+# NVIDIA TensorFlow container from the NGC catalog, pulled at build time under NVIDIA's license terms
+# https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tensorflow
 FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
 
 RUN pip install --no-cache-dir \

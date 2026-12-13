@@ -1,4 +1,11 @@
-"""Hydra transform on a torch device with a streaming ridge head."""
+"""Hydra transform on a torch device with a streaming ridge head.
+
+The transform code is adapted from ``aeon/transformations/collection/convolution_based/_hydra.py``
+of aeon 1.5.0, https://github.com/aeon-toolkit/aeon/tree/e5c37bb, which credits
+https://github.com/angus924/hydra as original code. Modified in 2026 to run in batches on a torch
+device. aeon is licensed under BSD-3-Clause, see ``LICENSES/aeon-BSD-3-Clause.txt``.
+Copyright (c) The aeon developers. Copyright (c) 2022 The sktime developers.
+"""
 
 from __future__ import annotations
 

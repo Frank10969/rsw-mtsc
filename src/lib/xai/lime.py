@@ -99,6 +99,11 @@ def compute_lime_weights(masks: NDArray[Any], kernel_width: float | None = None)
     ndarray of shape (n_perturbations,)
         Non-negative sample weights ``sqrt(exp(-d^2 / kernel_width^2))``.
 
+    Notes
+    -----
+    Kernel and default width follow the tabular explainer of the lime package,
+    https://github.com/marcotcr/lime.
+
     References
     ----------
     Ribeiro, M. T., Singh, S., & Guestrin, C. (2016). "Why should I trust you?":

@@ -219,4 +219,10 @@ tests/
 
 ## License
 
-MIT [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE), except for two files under GPL-3.0-only.
+
+- `src/models/hydra/monster_ridge.py` and `src/models/quant/pasting.py` adapt GPL-3.0 code from [angus924/aaltd2024](https://github.com/angus924/aaltd2024) and stay under GPL-3.0-only, see [LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt). Distributed together with these two files, the package as a whole falls under GPL-3.0.
+- The dependency [pycatch22](https://github.com/DynamicsAndNeuralSystems/pycatch22) comes under GPL-3.0.
+- `src/models/hydra/gpu_hydra.py` and `src/models/quant/gpu_quant.py` adapt BSD-3-Clause code from [aeon](https://github.com/aeon-toolkit/aeon), see [LICENSES/aeon-BSD-3-Clause.txt](LICENSES/aeon-BSD-3-Clause.txt).
+- The Docker image builds on the [NVIDIA TensorFlow container](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tensorflow), which comes under NVIDIA's own license terms.
+- The [TabPFN-3 weights](https://huggingface.co/Prior-Labs/tabpfn_3) come under the TABPFN-3 License v1.0 of Prior Labs, which allows non-commercial and non-production use only.
