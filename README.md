@@ -117,7 +117,7 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_tabpfn_subset
 ```
 
 1. Validation set and nested training subsamples from the frozen split.
-2. All six models at all three train sizes (`10000`, `100000`, `1000000`), one subprocess or container per cell, with timeout and resume.
+2. All six models and the two baselines at all three train sizes (`10000`, `100000`, `1000000`), one subprocess or container per cell, with timeout and resume.
 3. Summary tables and figures in the run folder.
 4. Prior-correction analysis (`run_prior_correction`): fits default-parameter `xgboost_unweighted` and `xgboost_balanced` on the tabular TabPFN feature space, or reads `--xgb-cells-dir`, reverses balanced prior shift on saved `tabpfn_icl` probabilities, applies empirical prior shift to `xgboost_unweighted`, and writes `tabpfn_prior_states.csv` and `a2_prior_correction_matrix.csv`.
 5. TabPFN five-subset feature ablation (`run_tabpfn_subsets`): refits `tabpfn_icl` on `metadata_only`, `catch22_only`, `all`, `point_only` and `without_point` across the three train sizes and writes `a2_tabpfn_feature_subsets.csv`.
