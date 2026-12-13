@@ -75,7 +75,8 @@ RECALL_REFERENCE_NAMES = {
 WIDE_WIDTH_IN = 11.4
 WIDE_HEIGHT_IN = 3.9
 WIDE_LEGEND_COLUMNS = 4
-# Arial has no subscript digits for the log axis label, DejaVu Sans fills in
+# Arial has no subscript digits for the log axis label
+# DejaVu Sans fills in
 SUBSCRIPT_FONTS = ["Arial", "DejaVu Sans"]
 AXIS_TRAINING_SIZE = "Training welds (log\N{SUBSCRIPT ONE}\N{SUBSCRIPT ZERO} axis)"
 CURVE_WIDTH = 1.2
@@ -131,7 +132,8 @@ TEST_EDGE_WIDTH = 0.7
 CORRECTED_MARKER_SIZE = 2.5
 CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
-# line style, marker and fill of the train and test series, widths and sizes stay with panel and legend
+# line style, marker and fill of the train and test series
+# widths and sizes stay with panel and legend
 TRAIN_STYLE: dict[str, Any] = {"linestyle": ":", "marker": "x"}
 TEST_RAW_STYLE: dict[str, Any] = {"linestyle": "-", "marker": "o", "markerfacecolor": "white"}
 TEST_EFFECTIVE_STYLE: dict[str, Any] = {"linestyle": "--", "marker": "s"}
