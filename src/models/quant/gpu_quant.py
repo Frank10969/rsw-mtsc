@@ -84,6 +84,7 @@ class QUANTTransformerGPU(QUANTTransformer):  # type: ignore[misc]
         n = X.shape[-1]
         if n == 1:
             return X
+        # 1 + (n - 1) // divisor equals ceil(n / divisor), the quantile count of aeon's QUANT
         num_quantiles = 1 + (n - 1) // self.quantile_divisor
         if num_quantiles == 1:
             probs = torch.tensor([0.5], device=X.device)
