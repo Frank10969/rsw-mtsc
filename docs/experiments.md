@@ -33,7 +33,7 @@ This reference documents the default parameters, output folders and code layout 
 
 ## Default output folders
 
-Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation`, `create_pools` and `rebuild_splits` write to `DATA_DIR`. The other steps write to default folders under `RESULTS_DIR` unless you pass `--run-dir`, `--output-dir` or `--out-dir`. An axis 2 run folder must lie under `RESULTS_DIR`, because the Docker cells reach it through the mounted results folder.
+Axis 1 and `axes.axis3_heterogeneity.run_factory_metrics` require `--run-dir`. The split steps `val_creation`, `subsample_creation`, `create_pools` and `rebuild_splits` write to `DATA_DIR`. The other steps write to default folders under `RESULTS_DIR` unless you pass `--run-dir`, `--output-dir` or `--out-dir`. An axis 2 run folder must lie under `RESULTS_DIR`, because the Docker cells reach it through the mounted results folder.
 
 | Step | Default folder |
 |---|---|
