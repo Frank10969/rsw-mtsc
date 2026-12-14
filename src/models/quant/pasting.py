@@ -2,7 +2,8 @@
 
 The batch-wise growing with ``warm_start`` is adapted from ``code/quant.py`` of
 https://github.com/angus924/aaltd2024/tree/b6baa47, licensed under GPL-3.0. Modified in 2026
-with stratified row batches, class weights and chunked prediction.
+with stratified row batches, class weights, the remainder of the tree count on the last batch,
+chunked prediction and the QUANT transform of aeon or its torch variant.
 This file is licensed under GPL-3.0-only, see ``LICENSES/GPL-3.0-only.txt``.
 
 References
