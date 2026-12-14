@@ -51,7 +51,7 @@ def default_factory_metrics_dir() -> Path:
 
 
 def effective_predictions(cell_dir: Path, model: str) -> tuple[np.ndarray, np.ndarray]:
-    """Return the test labels and the predictions behind the effective metrics of a cell.
+    """Return test labels and the predictions behind the effective metrics.
 
     Post-hoc-excluded models keep their raw predictions, all other models use the post-hoc ones.
     """
@@ -61,7 +61,7 @@ def effective_predictions(cell_dir: Path, model: str) -> tuple[np.ndarray, np.nd
 
 
 def factory_record(y_test: np.ndarray, y_pred: np.ndarray, classes: list[str]) -> dict[str, float]:
-    """Return test welds, Critical Error cases, Balanced Accuracy and Critical Error recall."""
+    """Return test welds, Critical Error cases and recall, Balanced Accuracy."""
     matrix = confusion_matrix(y_test, y_pred, labels=np.arange(len(classes)))
     _, _, recall = metrics_from_confusion_matrix(matrix)
     index = classes.index(rf.CRITICAL_ERROR)
@@ -96,7 +96,7 @@ def cell_rows(cell: pd.Series, factories: pd.Series) -> list[dict[str, Any]]:
 def factory_metrics_table(
     run_dir: str | Path, probe_run_dir: str | Path | None, split_dir: str | Path
 ) -> pd.DataFrame:
-    """Return the test metrics per factory of each architecture at the largest training size.
+    """Return the test metrics per factory of each architecture at 1M welds.
 
     Parameters
     ----------
