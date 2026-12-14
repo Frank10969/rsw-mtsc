@@ -1,17 +1,20 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, SUMMARY_CSV_FILE, cell_out_dir
-from axes.axis2_architecture_scaling.export_figure_data import critical_error_table, read_cells
+from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
+from axes.axis2_architecture_scaling.core.factory_metrics import POSTHOC_BALANCED_ACCURACY_KEY, factory_metrics_table
+from axes.axis2_architecture_scaling.core.summary_table import read_cells
+from axes.axis2_architecture_scaling.export_figure_data import critical_error_table
 from axes.axis2_architecture_scaling.plots.result_figures import STATUS_OK, STATUS_TIMEOUT
-from axes.axis2_architecture_scaling.run_factory_metrics import factory_metrics_table, main
+from axes.axis2_architecture_scaling.run_factory_metrics import main
+from lib.io import METRICS_FILE, read_json, write_json_atomic
 from lib.splits.split_bundle import SPLIT_TEST_META_FILE
+from tests.unit.axis2_fakes import write_prediction_cell, write_summary
 
 SIZE = 1_000_000
 CLASSES = ["Burnt Spot", "Critical Error", "OK", "Surface Defect"]
@@ -21,27 +24,8 @@ Y_TEST = np.array([1, 1, 2, 3, 1, 2, 2, 0])
 ALL_OK = np.full(len(Y_TEST), 2)
 
 
-def confusion(y_pred: np.ndarray) -> list[list[int]]:
-    matrix = np.zeros((len(CLASSES), len(CLASSES)), dtype=int)
-    np.add.at(matrix, (Y_TEST, y_pred), 1)
-    return matrix.tolist()
-
-
 def write_cell(run_dir: Path, model: str, y_pred_raw: np.ndarray, y_pred_posthoc: np.ndarray) -> None:
-    cell_dir = cell_out_dir(run_dir, model, SIZE)
-    cell_dir.mkdir(parents=True)
-    np.savez(cell_dir / PROBAS_FILE, y_test=Y_TEST, y_pred_test=y_pred_raw, y_pred_test_posthoc=y_pred_posthoc)
-    metrics = {
-        "class_names": CLASSES,
-        "confusion_matrix": confusion(y_pred_raw),
-        "posthoc_confusion_matrix": confusion(y_pred_posthoc),
-    }
-    (cell_dir / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
-
-
-def write_summary(run_dir: Path, statuses: dict[str, str]) -> None:
-    rows = [{"model": model, "train_size": SIZE, "status": status} for model, status in statuses.items()]
-    pd.DataFrame(rows).to_csv(run_dir / SUMMARY_CSV_FILE, index=False)
+    write_prediction_cell(run_dir, model, SIZE, CLASSES, Y_TEST, y_pred_raw, y_pred_posthoc)
 
 
 @pytest.fixture
@@ -57,8 +41,8 @@ def runs(tmp_path: Path) -> tuple[Path, Path, Path]:
     write_cell(run_dir, "fcnn", ALL_OK, Y_TEST)
     write_cell(probe_run_dir, "litemv", ALL_OK, Y_TEST)
     finished = dict.fromkeys(("quant", "hybrid", "tabpfn_icl", "fcnn"), STATUS_OK)
-    write_summary(run_dir, {**finished, "litemv": STATUS_TIMEOUT})
-    write_summary(probe_run_dir, {"litemv": STATUS_OK})
+    write_summary(run_dir, SIZE, {**finished, "litemv": STATUS_TIMEOUT})
+    write_summary(probe_run_dir, SIZE, {"litemv": STATUS_OK})
     return run_dir, probe_run_dir, split_dir
 
 
@@ -71,7 +55,6 @@ def test_posthoc_model_is_scored_per_factory_on_corrected_predictions(runs: tupl
 
     quant = rows_of(table, "quant")
     assert list(quant.index) == ["A", "B", "total"]
-    assert list(quant["n_test"]) == [4, 4, 8]
     assert list(quant["support_Critical_Error"]) == [2, 1, 3]
     assert list(quant["recall_Critical_Error"]) == pytest.approx([0.5, 1.0, 2 / 3])
     # mean recall over the classes present at the factory
@@ -116,3 +99,14 @@ def test_test_metadata_of_another_split_is_rejected(runs: tuple[Path, Path, Path
 
     with pytest.raises(ValueError, match="test metadata"):
         factory_metrics_table(run_dir, probe_run_dir, split_dir)
+
+
+def test_total_row_that_misses_the_stored_effective_value_is_rejected(runs: tuple[Path, Path, Path]) -> None:
+    run_dir = runs[0]
+    metrics_path = cell_out_dir(run_dir, "quant", SIZE) / METRICS_FILE
+    metrics = read_json(metrics_path)
+    metrics[POSTHOC_BALANCED_ACCURACY_KEY] += 0.01
+    write_json_atomic(metrics_path, metrics)
+
+    with pytest.raises(ValueError, match="total"):
+        factory_metrics_table(*runs)

@@ -9,7 +9,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, SUMMARY_CSV_FILE, cell_out_dir
+from axes.axis2_architecture_scaling.core.cell_layout import (
+    PROBAS_FILE,
+    RUN_DIR_COLUMN,
+    RUN_MODEL_COLUMN,
+    cell_out_dir,
+)
+from axes.axis2_architecture_scaling.core.factory_metrics import CRITICAL_ERROR_ORDER, FACTORY_RECALL_COLUMN
 from axes.axis2_architecture_scaling.core.hybrid_cell import (
     BASE_LEARNER_PRED_KEY_TEMPLATE,
     HYBRID_MODEL,
@@ -23,7 +29,7 @@ from axes.axis2_architecture_scaling.core.prior_correction import (
     evaluate_xgboost_prior_rows,
     hard_metrics,
 )
-from axes.axis2_architecture_scaling.core.summary_table import effective_value
+from axes.axis2_architecture_scaling.core.summary_table import effective_value, is_ok, read_cells
 from axes.axis2_architecture_scaling.core.tabpfn_subsets import SUBSET_COLUMNS, TABPFN_SUBSETS
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
@@ -32,63 +38,23 @@ from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import configure_root
 from lib.visualization.layout import write_table
 
-RUN_MODEL_COLUMN = "run_model"
-RUN_DIR_COLUMN = "run_dir"
-
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
 STEM_HYBRID_BASE_MODEL = "a2_hybrid_base_model"
 HYBRID_XGBOOST_META_MODEL = "hybrid_xgboost_meta"
 META_PRED_KEY = BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=METADATA_LEARNER)
-CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
-FACTORY_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
 PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
 SECONDS_PER_MINUTE = 60
 MINUTE_DECIMALS = 1
 
 
-def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
-    """Return the run cells, finished probe cells replacing main-run rows.
-
-    Parameters
-    ----------
-    run_dir : Path
-        Axis 2 run directory with ``summary.csv``.
-    probe_run_dir : Path or None
-        Additional run directory, for example one cell rerun without time limit. Its finished cells are flagged
-        as probe. None uses the main run only.
-
-    Returns
-    -------
-    DataFrame
-        One row per cell with the summary columns, ``probe``, the run-table model key and the run directory.
-    """
-    runs = [(run_dir, False)] + ([(probe_run_dir, True)] if probe_run_dir is not None else [])
-    tables = []
-    for directory, probe in runs:
-        table = pd.read_csv(Path(directory) / SUMMARY_CSV_FILE)
-        if probe:
-            table = table[table[rf.STATUS_COLUMN] == rf.STATUS_OK]
-        table[RUN_MODEL_COLUMN] = table[rf.MODEL_COLUMN]
-        table[RUN_DIR_COLUMN] = str(directory)
-        table[rf.PROBE_COLUMN] = probe
-        tables.append(table)
-    cells = pd.concat(tables, ignore_index=True)
-    return cells.drop_duplicates([rf.MODEL_COLUMN, rf.SIZE_COLUMN], keep="last").reset_index(drop=True)
-
-
 def effective(row: pd.Series, column: str, posthoc_column: str) -> float:
     """Return the value of ``column`` under the imbalance mechanism of the model."""
     return effective_value(row[rf.MODEL_COLUMN], float(row[column]), float(row.get(posthoc_column, np.nan)))
-
-
-def is_ok(row: pd.Series) -> bool:
-    """Return whether the cell has a result."""
-    return bool(row[rf.STATUS_COLUMN] == rf.STATUS_OK)
 
 
 def identity(row: pd.Series) -> dict:

@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 
 from axes.axis2_architecture_scaling import export_figure_data as export
-from axes.axis2_architecture_scaling.core.cell_layout import cell_out_dir
+from axes.axis2_architecture_scaling.core.factory_metrics import CRITICAL_ERROR_ORDER
 from axes.axis2_architecture_scaling.plots import result_figures as rf
-from lib.io import METRICS_FILE, write_json_atomic
+from tests.unit.axis2_fakes import CLASS_NAMES_KEY, cell_row, write_cell_metrics
 
 CONFUSION_MATRIX = [
     [50, 0, 0, 1],
@@ -19,32 +19,21 @@ CONFUSION_MATRIX = [
 
 
 def finished_cell(run_dir: Path, model: str) -> dict:
-    write_json_atomic(
-        cell_out_dir(run_dir, model, rf.LARGEST) / METRICS_FILE,
-        {
-            "class_names": list(rf.CLASSES),
-            export.RAW_MATRIX_KEY: CONFUSION_MATRIX,
-            export.POSTHOC_MATRIX_KEY: CONFUSION_MATRIX,
-        },
-    )
-    return cell_row(run_dir, model, rf.STATUS_OK)
-
-
-def cell_row(run_dir: Path, model: str, status: str) -> dict:
-    return {
-        rf.MODEL_COLUMN: model,
-        rf.SIZE_COLUMN: rf.LARGEST,
-        rf.STATUS_COLUMN: status,
-        rf.PROBE_COLUMN: False,
-        export.RUN_MODEL_COLUMN: model,
-        export.RUN_DIR_COLUMN: str(run_dir),
+    metrics = {
+        CLASS_NAMES_KEY: list(rf.CLASSES),
+        export.RAW_MATRIX_KEY: CONFUSION_MATRIX,
+        export.POSTHOC_MATRIX_KEY: CONFUSION_MATRIX,
     }
+    write_cell_metrics(run_dir, model, rf.LARGEST, metrics)
+    return cell_row(run_dir, model, rf.LARGEST, rf.STATUS_OK)
 
 
 def test_critical_error_table_leaves_counts_of_unfinished_cell_empty(tmp_path: Path) -> None:
     rows = [
-        cell_row(tmp_path, model, rf.STATUS_TIMEOUT) if model == "litemv" else finished_cell(tmp_path, model)
-        for model in export.CRITICAL_ERROR_ORDER
+        cell_row(tmp_path, model, rf.LARGEST, rf.STATUS_TIMEOUT)
+        if model == "litemv"
+        else finished_cell(tmp_path, model)
+        for model in CRITICAL_ERROR_ORDER
     ]
 
     table = export.critical_error_table(pd.DataFrame(rows), None, "", "").set_index(rf.MODEL_COLUMN)

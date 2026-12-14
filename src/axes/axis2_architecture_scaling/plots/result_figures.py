@@ -14,8 +14,13 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 
+from axes.axis2_architecture_scaling.core.cell_layout import MODEL_COLUMN as MODEL_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import PROBE_COLUMN as PROBE_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import SIZE_COLUMN as SIZE_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import STATUS_COLUMN as STATUS_COLUMN
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import PRIOR_LINE_ORDER, PRIOR_MATRIX_STEM
+from axes.axis2_architecture_scaling.core.summary_table import STATUS_OK as STATUS_OK
 from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
     MAIN_FIGURE_SUBSETS,
     SUBSET_ALL,
@@ -27,10 +32,6 @@ from lib.constants import MAJORITY_ESTIMATOR, POINT_ESTIMATOR
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
-MODEL_COLUMN = "model"
-SIZE_COLUMN = "train_size"
-STATUS_COLUMN = "status"
-PROBE_COLUMN = "probe"
 CORRECTED_COLUMN = "corrected"
 METRIC_COLUMN = "metric"
 CLASS_COLUMN = "quality_class"
@@ -58,7 +59,6 @@ CLASSES = ("OK", "Surface Defect", "Burnt Spot", CRITICAL_ERROR)
 ARCHITECTURES = ("minirocket", "quant", "litemv", "fcnn", "tabpfn_icl", "hybrid")
 REFERENCES = BASELINE_MODELS
 
-STATUS_OK = "ok"
 STATUS_OOM = "oom"
 STATUS_TIMEOUT = "timeout"
 STATUS_LABELS = {STATUS_OOM: "OOM error", STATUS_TIMEOUT: "Time limit"}
