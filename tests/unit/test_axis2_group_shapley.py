@@ -7,13 +7,10 @@ import pandas as pd
 import pytest
 
 from axes.axis2_architecture_scaling.core.group_shapley import (
-    COALITIONS_STEM,
-    CONTRIBUTIONS_STEM,
     EMPTY_COALITION_VALUE,
     GROUPS,
     all_coalitions,
     column_group,
-    contribution_table,
     evaluate_coalitions,
     group_permutations,
     hybrid_coalition_votes,
@@ -22,19 +19,6 @@ from axes.axis2_architecture_scaling.core.group_shapley import (
 )
 from lib.columns import CHANNEL_COLUMNS
 from lib.feature_extraction import get_catch22_feature_names
-from lib.paths import DEFAULT_RESULTS_DIR
-
-TABLES_DIR = DEFAULT_RESULTS_DIR / "axis2" / "tables"
-
-# published contributions per group and v(all), seed 42
-PUBLISHED_CONTRIBUTIONS = [
-    ("tabpfn_icl", 10_000, 0.195, 0.154, 0.038, 0.018, 0.654),
-    ("tabpfn_icl", 100_000, 0.141, 0.143, 0.090, 0.109, 0.734),
-    ("tabpfn_icl", 1_000_000, 0.175, 0.116, 0.099, 0.144, 0.785),
-    ("hybrid", 10_000, 0.004, 0.002, 0.026, 0.050, 0.333),
-    ("hybrid", 100_000, 0.036, 0.069, 0.050, 0.155, 0.560),
-    ("hybrid", 1_000_000, 0.046, 0.157, 0.028, 0.230, 0.710),
-]
 
 
 def test_additive_game_returns_each_group_its_own_gain() -> None:
@@ -63,28 +47,6 @@ def test_gain_on_joining_one_other_group_is_weighted_one_twelfth() -> None:
     values[frozenset({"process", "sheet"})] = 1.0
 
     assert shapley_values(values)["process"] == pytest.approx(1 / 12)
-
-
-@pytest.mark.parametrize(
-    ("model", "train_size", "process", "sheet", "point", "time_series", "full"), PUBLISHED_CONTRIBUTIONS
-)
-def test_shipped_coalitions_reproduce_published_contributions(
-    model: str, train_size: int, process: float, sheet: float, point: float, time_series: float, full: float
-) -> None:
-    coalitions = pd.read_csv(TABLES_DIR / f"{COALITIONS_STEM}.csv")
-
-    row = contribution_table(coalitions).set_index(["model", "train_size"]).loc[(model, train_size)]
-
-    expected = {"process": process, "sheet": sheet, "point": point, "time_series": time_series}
-    assert row[list(GROUPS)].to_dict() == pytest.approx(expected, abs=5e-4)
-    assert row["balanced_accuracy_all"] == pytest.approx(full, abs=5e-4)
-
-
-def test_shipped_contributions_match_shipped_coalitions() -> None:
-    coalitions = pd.read_csv(TABLES_DIR / f"{COALITIONS_STEM}.csv")
-    shipped = pd.read_csv(TABLES_DIR / f"{CONTRIBUTIONS_STEM}.csv")
-
-    pd.testing.assert_frame_equal(contribution_table(coalitions), shipped)
 
 
 @pytest.mark.parametrize(

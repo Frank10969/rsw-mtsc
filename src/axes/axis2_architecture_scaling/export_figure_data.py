@@ -10,6 +10,11 @@ import numpy as np
 import pandas as pd
 
 from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, SUMMARY_CSV_FILE, cell_out_dir
+from axes.axis2_architecture_scaling.core.hybrid_cell import (
+    BASE_LEARNER_PRED_KEY_TEMPLATE,
+    HYBRID_MODEL,
+    METADATA_LEARNER,
+)
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import (
     LINE_METRICS,
@@ -33,9 +38,8 @@ RUN_DIR_COLUMN = "run_dir"
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
 STEM_HYBRID_BASE_MODEL = "a2_hybrid_base_model"
-HYBRID_MODEL = "hybrid"
 HYBRID_XGBOOST_META_MODEL = "hybrid_xgboost_meta"
-META_PRED_KEY = "base_learner_pred_xgboost_meta"
+META_PRED_KEY = BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=METADATA_LEARNER)
 CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"

@@ -16,7 +16,15 @@ from numpy.typing import NDArray
 from sklearn.metrics import balanced_accuracy_score
 
 from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, cell_out_dir, load_test_meta_rows
-from axes.axis2_architecture_scaling.core.hybrid_cell import HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE
+from axes.axis2_architecture_scaling.core.hybrid_cell import (
+    BASE_LEARNER_PRED_KEY_TEMPLATE,
+    HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE,
+    HYBRID_BASE_LEARNERS,
+    HYBRID_MODEL,
+    HYDRA_LEARNER,
+    METADATA_LEARNER,
+    QUANT_LEARNER,
+)
 from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
     POINT_COLUMN,
     TABPFN_MODEL,
@@ -54,11 +62,7 @@ SHEET_PATTERNS = (
 # process group despite the sheet pattern in the name
 MEASURED_THICKNESS_COLUMNS = ("sheet_thickness", "sheet_thickness_after_force")
 
-HYBRID_MODEL = "hybrid"
 GROUP_SHAPLEY_MODELS = (TABPFN_MODEL, HYBRID_MODEL)
-# stacking order of the hybrid votes, as in the hybrid cell
-HYBRID_BASE_LEARNERS = ("hydra", "quant", "xgboost_meta")
-METADATA_BASE_LEARNER = "xgboost_meta"
 
 GROUP_SHAPLEY_SUBDIR = "group_shapley"
 COALITIONS_STEM = "a2_group_shapley_coalitions"
@@ -273,9 +277,9 @@ def hybrid_coalition_votes(
         # set_axis keeps the column dtypes, unlike assigning a plain array
         permuted[columns] = metadata[columns].iloc[permutations[group]].set_axis(metadata.index)
     votes = {
-        "hydra": np.asarray(hydra_votes)[series_rows],
-        "quant": np.asarray(quant_votes)[series_rows],
-        "xgboost_meta": np.asarray(predict_metadata(permuted)),
+        HYDRA_LEARNER: np.asarray(hydra_votes)[series_rows],
+        QUANT_LEARNER: np.asarray(quant_votes)[series_rows],
+        METADATA_LEARNER: np.asarray(predict_metadata(permuted)),
     }
     return np.vstack([votes[name] for name in HYBRID_BASE_LEARNERS])
 
@@ -334,10 +338,10 @@ def load_hybrid_game(run_dir: Path, split_dir: Path, train_size: int, seed: int)
     """Return the hybrid game on the stored learners of an axis 2 run."""
     cell_dir = cell_out_dir(run_dir, HYBRID_MODEL, train_size)
     with np.load(cell_dir / PROBAS_FILE) as data:
-        hydra_votes = np.asarray(data["base_learner_pred_hydra"])
-        quant_votes = np.asarray(data["base_learner_pred_quant"])
+        hydra_votes = np.asarray(data[BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=HYDRA_LEARNER)])
+        quant_votes = np.asarray(data[BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=QUANT_LEARNER)])
         y_test = np.asarray(data["y_test"])
-    metadata_learner = joblib.load(cell_dir / HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=METADATA_BASE_LEARNER))
+    metadata_learner = joblib.load(cell_dir / HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE.format(name=METADATA_LEARNER))
     # the learner reads only its metadata columns, so no channel columns are needed
     metadata = load_test_meta_rows(split_dir)[metadata_learner.fit_state_["metadata_cols"]]
     return hybrid_game(hydra_votes, quant_votes, metadata_learner.predict, metadata, y_test, seed)
