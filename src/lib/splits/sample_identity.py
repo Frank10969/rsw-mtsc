@@ -18,6 +18,9 @@ CONV_LOW_CARBON_COL = "material_type_Conventional Low-Carbon Steels"
 
 RAW_MATERIAL_COLS = [PHS_COL, AHSS_COL, MILD_COL, IF_COL, *HSLA_COLS]
 
+FACTORY_LABELS = ("A", "B")
+FACTORY_ID_SEPARATOR = ":"
+
 
 def material_present(df: pd.DataFrame, column: str) -> pd.Series:
     """Return a mask of rows where a material type column is positive."""
@@ -44,5 +47,20 @@ def consolidate_conv_material(df: pd.DataFrame) -> pd.DataFrame:
 
 def assign_sample_ids(bdf: pd.DataFrame, factory: str, row_offset: int) -> pd.Series:
     """Return ids ``<factory>:<row>`` with lowercase factory, from ``row_offset``."""
-    prefix = f"{factory.lower()}:"
+    prefix = f"{factory.lower()}{FACTORY_ID_SEPARATOR}"
     return pd.Series([prefix + str(i) for i in range(row_offset, row_offset + len(bdf))], index=bdf.index)
+
+
+def factory_from_sample_ids(sample_ids: pd.Series) -> pd.Series:
+    """Return the factory ``A`` or ``B`` of each ``<factory>:<row>`` sample id.
+
+    Raises
+    ------
+    ValueError
+        If a sample id has no factory prefix.
+    """
+    factories = sample_ids.astype(str).str.partition(FACTORY_ID_SEPARATOR)[0].str.upper()
+    unknown = ~factories.isin(FACTORY_LABELS)
+    if unknown.any():
+        raise ValueError(f"{int(unknown.sum())} sample ids without factory prefix")
+    return factories

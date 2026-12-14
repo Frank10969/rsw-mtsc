@@ -20,7 +20,7 @@ The `tables/` subfolder holds four CSV tables. `a2_compute_time` records trainin
 
 [src/results/axis3/](../src/results/axis3/) holds the figure CSVs and rendered PNGs `metric_comparison_levels`, `confusion_matrices_levels`, `generalization_gap_levels`, `material_groups`, `metadata_ablation`, `context_scaling` and `context_scaling_no_ce`.
 
-The `tables/` subfolder holds `critical_error_argmax`.
+The `tables/` subfolder holds `critical_error_argmax` and `factory_levels`, written by `axes.axis3_heterogeneity.run_factory_metrics`.
 
 ## Exporting figure data from custom runs
 

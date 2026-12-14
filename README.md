@@ -94,6 +94,7 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_xgb_meta_hpo
 uv run --extra cu128 python -m lib.splits.axis3.create_pools
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --run-dir <axis3_run_dir> --predict-train
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <axis3_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_factory_metrics --run-dir <axis3_run_dir>
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_context_scaling --main-run-dir <axis3_run_dir>
 # reference baselines on the same training bases, each in its own run folder
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_majority
