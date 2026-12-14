@@ -16,24 +16,33 @@ The production welding data and the trained models are confidential and not part
 
 ## Quick start without data
 
-Install the environment with [uv](https://docs.astral.sh/uv/), run the data-free test suite and render every committed figure from `src/results/<axis>/data/`:
+Install the environment with [uv](https://docs.astral.sh/uv/), run the data-free test suite and render every committed figure from `src/results/<axis>/data/`. The `cpu` extra needs no GPU:
 
 ```bash
 git clone https://github.com/Frank10969/rsw-mtsc.git
 cd rsw-mtsc
-uv sync --extra cu128            # or: uv sync --extra cpu
-uv run --extra cu128 pytest
-uv run --locked --extra cpu pytest    # on a machine without a GPU
-uv run --extra cu128 python -m axes.axis1_preprocessing.run_figures
-uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_figures
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_figures
+uv sync --locked --extra cpu
+uv run --locked --extra cpu pytest
+uv run --locked --extra cpu python -m axes.axis1_preprocessing.run_figures
+uv run --locked --extra cpu python -m axes.axis2_architecture_scaling.run_figures
+uv run --locked --extra cpu python -m axes.axis3_heterogeneity.run_figures
 ```
 
 ## Requirements and installation
 
-The unit and integration tests run on Linux or Windows. On Windows, the peak memory readings in `src/axes/system_info.py` fall back to `psutil` because the POSIX module `resource` is missing. Full-scale experiments target Linux. The project needs Python 3.11 or 3.12, and `uv` installs the versions locked in `uv.lock`. GPU models need an NVIDIA GPU with CUDA 12.8, and on a machine without a GPU the `cpu` extra replaces `cu128`. Pass the same extra to every `uv run`, otherwise `uv` replaces the installed torch build. All commands below use `cu128`.
+The unit and integration tests run on Linux or Windows. On Windows, the peak memory readings in `src/axes/system_info.py` fall back to `psutil` because the POSIX module `resource` is missing. Full-scale experiments target Linux. The project needs Python 3.11 or 3.12, and `uv` installs the versions locked in `uv.lock`. GPU models need an NVIDIA GPU with CUDA 12.8, and on a machine without a GPU the `cpu` extra replaces `cu128`.
 
 The TensorFlow models `litemv` and `fcnn` of axis 2 need Docker with the NVIDIA Container Toolkit. `./build_docker.sh` builds the image `rsw-mtsc:tf-25.02` from the NVIDIA TensorFlow container 25.02. The published runs used an AMD Ryzen 9 9950X with 16 cores, 64 GB RAM and an NVIDIA RTX PRO 6000 Blackwell with 96 GB VRAM. [src/results/axis2/tables/a2_compute_time.csv](src/results/axis2/tables/a2_compute_time.csv) records the runtimes of axis 2.
+
+For the experiments, install the `cu128` extra, check it with the test suite and build the image:
+
+```bash
+uv sync --locked --extra cu128
+uv run --extra cu128 pytest
+./build_docker.sh
+```
+
+Pass the same extra to every `uv run`, otherwise `uv` replaces the installed torch build. All commands below use `cu128`.
 
 ## Data setup
 
