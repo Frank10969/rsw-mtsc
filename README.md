@@ -75,6 +75,7 @@ uv run --extra cu128 python -m lib.splits.axis2.val_creation
 uv run --extra cu128 python -m lib.splits.axis2.subsample_creation
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_axis2
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_summary
+uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_factory_metrics
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_prior_correction
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_tabpfn_subsets
 ```

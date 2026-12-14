@@ -17,6 +17,7 @@ This reference documents the default parameters, output folders and code layout 
 - `axes.axis2_architecture_scaling.run_axis2` evaluates all six models and both reference baselines at the three training sizes `10000`, `100000` and `1000000`. Each model and training-size cell runs in its own subprocess or Docker container with a per-cell timeout and resume support.
 - The `litemv` point at `1000000` comes from a separate probe run, because the main run stops that cell at the 24-hour cell timeout. The probe sets `MIXED_PRECISION_POLICY = "mixed_bfloat16"` and `USE_XLA = True` in `src/models/litemv/config.py` and the early-stopping threshold `EARLY_STOPPING_MIN_DELTA = 3e-4` in `src/lib/constants.py`, which `fcnn` shares, so restore both files after the probe. It then runs `run_axis2 --models litemv --train-sizes 1000000 --run-dir <probe_run_dir> --timeout <seconds>`, with a timeout above the 4,910 minutes the cell trained and the run folder under `RESULTS_DIR`. The axis 2 exporter reads the finished cell through `--probe-run-dir <probe_run_dir>`.
 - `axes.axis2_architecture_scaling.run_summary` writes the aggregated summary tables and figures into the run folder.
+- `axes.axis2_architecture_scaling.run_factory_metrics` scores `tabpfn_icl`, `hybrid`, `litemv`, `quant` and `fcnn` at `1000000` on the test welds of Factory A, Factory B and all test welds. It uses the same post-hoc-corrected or raw predictions as the effective metrics of the run and writes test welds, Critical Error cases, Balanced Accuracy and Critical Error recall to `a2_factory_metrics_1m.csv`. Pass `--probe-run-dir` to take finished cells such as `litemv` from a probe run.
 - `axes.axis2_architecture_scaling.run_prior_correction` fits default-parameter `xgboost_unweighted` and `xgboost_balanced` on the tabular TabPFN feature space, or reads existing cells via `--xgb-cells-dir`. It reverses balanced prior shift on saved `tabpfn_icl` probabilities, applies empirical prior shift to `xgboost_unweighted`, and writes `tabpfn_prior_states.csv` and `a2_prior_correction_matrix.csv`.
 - `axes.axis2_architecture_scaling.run_tabpfn_subsets` refits `tabpfn_icl` on the five feature subsets `metadata_only`, `catch22_only`, `all`, `point_only` and `without_point` across all three training sizes and writes `a2_tabpfn_feature_subsets.csv`.
 - `axes.axis2_architecture_scaling.run_xgb_meta_hpo` repeats the grid search that produced the fixed XGBoost hyperparameters of the hybrid ensemble.
@@ -37,6 +38,7 @@ Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation
 | Axis 1 | `<axis1_run_dir>` for metrics and predictions, `<axis1_run_dir>/xai` for attributions and quartiles |
 | Reference baselines | `<RESULTS_DIR>/axes/baselines/pooled` |
 | Axis 2 | `<RESULTS_DIR>/axes/axis2/pooled`, with one subfolder per training size and model plus summary tables and figures |
+| Axis 2 factory metrics | `<RESULTS_DIR>/axes/axis2/factory_metrics` |
 | Axis 2 prior correction | `<RESULTS_DIR>/axes/axis2/prior_correction` |
 | Axis 2 TabPFN subsets | `<RESULTS_DIR>/axes/axis2/tabpfn_subsets` |
 | Grid search | `<RESULTS_DIR>/axes/axis2/xgb_meta_hpo` |
