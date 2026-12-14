@@ -29,5 +29,6 @@ After your own experiment runs, run the exporter of the matching axis with `uv r
 - `axes.axis1_preprocessing.export_figure_data` accepts `--xai-dir` for `attribution_mean_occlusion`, `normalization_force` and `attribution_curves_burnt_spot`.
 - `axes.axis2_architecture_scaling.export_figure_data` accepts `--probe-run-dir`, `--factory-table`, `--factory-a`, `--factory-b`, `--prior-cells-dir` and `--tabpfn-subsets-dir`.
 - `axes.axis3_heterogeneity.export_figure_data` accepts `--baseline-run-dir`, `--ablation-run-dir`, `--context-scaling-points`, `--no-ce-run-dir` and `--no-ce-context-scaling-points`.
+  The catch22 ablation run produces the input of `--ablation-run-dir`. Run `run_axis3 --feature-space catch22 --run-dir <ablation_run_dir>` and then `run_evaluation --run-dir <ablation_run_dir> --reference-dir <axis3_run_dir>`, which writes the paired run comparison into `<ablation_run_dir>/pooled/run_comparison`.
 
 Pass `--help` to any exporter to list all supported options. By default, the exporters write into `src/results/<axis>/`.
