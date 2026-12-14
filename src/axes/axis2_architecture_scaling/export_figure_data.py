@@ -149,8 +149,11 @@ def critical_error_counts(row: pd.Series) -> dict:
     """Return Critical Error true and false positives and precision of a cell.
 
     The matrix is the one behind the effective metrics: raw for post-hoc-excluded models, else post-hoc.
-    Rows of the stored matrix are true classes, columns predicted classes.
+    Rows of the stored matrix are true classes, columns predicted classes. A cell without a result has
+    no matrix, and its values are empty.
     """
+    if not is_ok(row):
+        return {"tp": pd.NA, "fp": pd.NA, "precision": np.nan}
     metrics = read_json(cell_out_dir(row[RUN_DIR_COLUMN], row[RUN_MODEL_COLUMN], row[rf.SIZE_COLUMN]) / METRICS_FILE)
     key = RAW_MATRIX_KEY if row[rf.MODEL_COLUMN] in POSTHOC_EXCLUDED_MODELS else POSTHOC_MATRIX_KEY
     matrix = np.asarray(metrics[key], dtype=int)
@@ -186,6 +189,7 @@ def critical_error_table(
     -------
     DataFrame
         One row per architecture in ``CRITICAL_ERROR_ORDER``; ``probe`` marks a cell of the probe run.
+        Counts and precision of a cell without a result are empty.
     """
     rows = []
     for model in CRITICAL_ERROR_ORDER:
@@ -199,7 +203,7 @@ def critical_error_table(
                 "recall_factory_b": factory_recall(factories, model, factory_b),
             }
         )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).astype({"tp": "Int64", "fp": "Int64"})
 
 
 def minutes(seconds: float) -> float:
@@ -346,7 +350,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Export the axis 2 figure and table CSVs from a run directory.")
     parser.add_argument("--run-dir", type=Path, required=True, help="axis 2 run directory with summary.csv")
     parser.add_argument("--probe-run-dir", type=Path, help="additional run whose finished cells replace the main run")
-    parser.add_argument("--factory-table", type=Path, help="CSV with the Critical Error recall per factory")
+    parser.add_argument(
+        "--factory-table",
+        type=Path,
+        help="CSV with the Critical Error recall per factory, needs --factory-a and --factory-b",
+    )
     parser.add_argument("--factory-a", default="", help="value of Factory A in the factory table")
     parser.add_argument("--factory-b", default="", help="value of Factory B in the factory table")
     parser.add_argument(
@@ -364,6 +372,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder for the figure CSVs")
     parser.add_argument("--tables-dir", type=Path, default=TABLES_DIR, help="folder for the table CSVs")
     args = parser.parse_args(argv)
+    if args.factory_table is not None and not (args.factory_a and args.factory_b):
+        parser.error("--factory-table needs --factory-a and --factory-b")
     export(
         args.run_dir,
         args.probe_run_dir,

@@ -149,6 +149,7 @@ activemq-data/
 .env.*
 !.env.example
 .envrc
+/metadata_exclusions.toml
 .venv
 env/
 venv/
