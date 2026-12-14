@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
-from lib.splits.sample_identity import assign_sample_ids
+from lib.splits.sample_identity import assign_sample_ids, factory_from_sample_ids
 
 
 def test_sample_ids_are_unique_across_batches_and_factories():
@@ -17,3 +18,9 @@ def test_sample_ids_are_unique_across_batches_and_factories():
     assert len(set(ids)) == len(ids)
     assert ids[:7] == [f"b:{i}" for i in range(7)]
     assert ids[7:] == [f"a:{i}" for i in range(7)]
+
+
+@pytest.mark.parametrize("sample_id", ["a", "B"])
+def test_factory_letter_without_separator_is_rejected(sample_id: str) -> None:
+    with pytest.raises(ValueError, match="factory prefix"):
+        factory_from_sample_ids(pd.Series(["a:0", sample_id]))

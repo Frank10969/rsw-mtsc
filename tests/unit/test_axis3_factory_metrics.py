@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from axes.axis3_heterogeneity import run_factory_metrics
+from axes.axis3_heterogeneity.core.artifact_layout import POOLED_SUBDIR
 from axes.axis3_heterogeneity.core.training_base_io import write_training_base_artifacts
 from lib.constants import SAMPLE_ID_COLUMN
 
@@ -87,3 +88,9 @@ def test_sample_ids_without_factory_prefix_are_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="factory prefix"):
         run_factory_metrics.main(["--run-dir", str(root), "--out-dir", str(tmp_path / "tables")])
+
+
+def test_table_goes_to_the_pooled_folder_of_the_run_by_default(run_dir: Path) -> None:
+    run_factory_metrics.main(["--run-dir", str(run_dir)])
+
+    assert (run_dir / POOLED_SUBDIR / f"{run_factory_metrics.FACTORY_TABLE}.csv").is_file()

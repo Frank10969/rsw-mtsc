@@ -353,7 +353,7 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 
 def factory_level_table(frames: dict[str, pd.DataFrame], indices: NDArray[np.intp] = CLASS_INDICES) -> pd.DataFrame:
-    """Return case counts and balanced accuracy per factory and level.
+    """Return case counts and Balanced Accuracy per factory and level.
 
     Parameters
     ----------

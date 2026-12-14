@@ -57,10 +57,11 @@ def factory_from_sample_ids(sample_ids: pd.Series) -> pd.Series:
     Raises
     ------
     ValueError
-        If a sample id has no factory prefix.
+        If a sample id has no factory prefix followed by the separator.
     """
-    factories = sample_ids.astype(str).str.partition(FACTORY_ID_SEPARATOR)[0].str.upper()
-    unknown = ~factories.isin(FACTORY_LABELS)
+    parts = sample_ids.astype(str).str.partition(FACTORY_ID_SEPARATOR)
+    factories = parts[0].str.upper()
+    unknown = (parts[1] != FACTORY_ID_SEPARATOR) | ~factories.isin(FACTORY_LABELS)
     if unknown.any():
         raise ValueError(f"{int(unknown.sum())} sample ids without factory prefix")
     return factories
