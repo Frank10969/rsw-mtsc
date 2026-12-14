@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rsw-mtsc"
-version = "0.1.0"
+version = "1.0.0"
 description = "Multivariate time series classification for resistance spot welding quality inspection."
 readme = "README.md"
 license = "MIT AND BSD-3-Clause AND GPL-3.0-only"
