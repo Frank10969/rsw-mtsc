@@ -95,13 +95,12 @@ uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --run-dir <axi
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <axis3_run_dir>
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_context_scaling --main-run-dir <axis3_run_dir>
 # reference baselines on the same training bases, each in its own run folder
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_majority --run-dir <majority_run_dir>
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <majority_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_majority
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_point --run-dir <point_run_dir>
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <point_run_dir>
 ```
 
-`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files, and `rebuild_splits` rebuilds the splits and levels on existing pools. On the ten resulting training bases, `run_axis3` fits TabPFN or either reference baseline, on all bases or a selection. Dropped classes and `--predict-train`, which adds the training-split predictions for the generalization gap, work with TabPFN only. From the training-base outputs of each run folder, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
+`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files, and `rebuild_splits` rebuilds the splits and levels on existing pools. On the ten resulting training bases, `run_axis3` fits TabPFN or either reference baseline, on all bases or a selection. Dropped classes and `--predict-train`, which adds the training-split predictions for the generalization gap, work with TabPFN only. From the training-base outputs, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
 
 ## Main result
 
