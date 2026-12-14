@@ -20,6 +20,7 @@ This reference documents the default parameters, output folders and code layout 
 - `axes.axis2_architecture_scaling.run_factory_metrics` scores `tabpfn_icl`, `hybrid`, `litemv`, `quant` and `fcnn` at `1000000` on the test welds of Factory A, Factory B and all test welds. It uses the same post-hoc-corrected or raw predictions as the effective metrics of the run and writes test welds, Critical Error cases, Balanced Accuracy and Critical Error recall to `a2_factory_metrics_1m.csv`. Pass `--probe-run-dir` to take finished cells such as `litemv` from a probe run.
 - `axes.axis2_architecture_scaling.run_prior_correction` fits default-parameter `xgboost_unweighted` and `xgboost_balanced` on the tabular TabPFN feature space, or reads existing cells via `--xgb-cells-dir`. It reverses balanced prior shift on saved `tabpfn_icl` probabilities, applies empirical prior shift to `xgboost_unweighted`, and writes `tabpfn_prior_states.csv` and `a2_prior_correction_matrix.csv`.
 - `axes.axis2_architecture_scaling.run_tabpfn_subsets` refits `tabpfn_icl` on the five feature subsets `metadata_only`, `catch22_only`, `all`, `point_only` and `without_point` across all three training sizes and writes `a2_tabpfn_feature_subsets.csv`.
+- `axes.axis2_architecture_scaling.run_group_shapley` evaluates all 16 coalitions of the feature groups `process`, `sheet`, `point` and `time_series` for `tabpfn_icl` and `hybrid` at all three training sizes with seed `42`. The empty coalition gets the Balanced Accuracy `0.25` without a fit. TabPFN is refitted on the columns of each non-empty coalition, with the 66 catch22 features as the time series group. For the hybrid ensemble, each group outside the coalition is permuted across test welds without refitting: the stored Hydra and QUANT votes are reordered together, and the fitted XGBoost learner predicts again on the permuted metadata. The step writes the coalition values to `a2_group_shapley_coalitions.csv` and the exact Shapley contributions to Balanced Accuracy minus `0.25` to `a2_group_shapley.csv`.
 - `axes.axis2_architecture_scaling.run_xgb_meta_hpo` repeats the grid search that produced the fixed XGBoost hyperparameters of the hybrid ensemble.
 
 ## Axis 3 heterogeneity
@@ -42,6 +43,7 @@ Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation
 | Axis 2 factory metrics | `<RESULTS_DIR>/axes/axis2/factory_metrics` |
 | Axis 2 prior correction | `<RESULTS_DIR>/axes/axis2/prior_correction` |
 | Axis 2 TabPFN subsets | `<RESULTS_DIR>/axes/axis2/tabpfn_subsets` |
+| Axis 2 group Shapley | `<RESULTS_DIR>/axes/axis2/group_shapley` |
 | Grid search | `<RESULTS_DIR>/axes/axis2/xgb_meta_hpo` |
 | Axis 3 | `<RESULTS_DIR>/axes/axis3/heterogeneity_<date>` and its `pooled` subfolder |
 | Axis 3 without Critical Error | `<RESULTS_DIR>/axes/axis3/heterogeneity_no_ce_<date>` |

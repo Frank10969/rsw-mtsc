@@ -78,6 +78,7 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_summary
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_factory_metrics
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_prior_correction
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_tabpfn_subsets
+uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_group_shapley
 ```
 
 ```bash
@@ -86,7 +87,7 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_axis2 --model
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_xgb_meta_hpo
 ```
 
-`val_creation` draws the external validation set from the frozen training split. From the remaining training welds, `subsample_creation` builds nested training subsamples. `run_axis2` trains all six models and both reference baselines at all three training sizes. Each model and training-size cell runs in its own subprocess or Docker container with a timeout and resume support, and `--models` and `--train-sizes` narrow a run. Once cells complete, `run_summary` writes summary tables and run-level figures into the run folder. On the tabular TabPFN feature space, `run_prior_correction` compares TabPFN prior reversal against default XGBoost. `run_tabpfn_subsets` refits `tabpfn_icl` on five feature subsets across all three training sizes. For the hybrid ensemble, `run_xgb_meta_hpo` repeats the grid search that produced its fixed XGBoost hyperparameters.
+`val_creation` draws the external validation set from the frozen training split. From the remaining training welds, `subsample_creation` builds nested training subsamples. `run_axis2` trains all six models and both reference baselines at all three training sizes. Each model and training-size cell runs in its own subprocess or Docker container with a timeout and resume support, and `--models` and `--train-sizes` narrow a run. Once cells complete, `run_summary` writes summary tables and run-level figures into the run folder. On the tabular TabPFN feature space, `run_prior_correction` compares TabPFN prior reversal against default XGBoost. `run_tabpfn_subsets` refits `tabpfn_icl` on five feature subsets across all three training sizes. `run_group_shapley` computes exact group Shapley values of `tabpfn_icl` and the hybrid ensemble over the process, sheet, point and time series feature groups. For the hybrid ensemble, `run_xgb_meta_hpo` repeats the grid search that produced its fixed XGBoost hyperparameters.
 
 ### Axis 3 heterogeneity
 
