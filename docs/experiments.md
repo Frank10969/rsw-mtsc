@@ -23,13 +23,13 @@ This reference documents the default parameters, output folders and code layout 
 ## Axis 3 heterogeneity
 
 - `lib.splits.axis3.create_pools` builds the pools, the splits and the heterogeneity levels `D-LO`, `D-M` and `D-HI` from the factory files and takes no CLI flags. To rebuild splits and levels on existing pools, run `lib.splits.axis3.rebuild_splits`.
-- `axes.axis3_heterogeneity.run_axis3` fits TabPFN across all ten training bases. Pass `--training-base dhi dm_ahss` to run a subset, or `--drop-class "Critical Error"` for the three-class variant. Passing `--estimator baseline_majority` or `--estimator baseline_point` evaluates the reference baselines on the same training bases in separate run folders.
-- `axes.axis3_heterogeneity.run_evaluation` computes pooled evaluation tables with paired bootstrap comparisons and writes them to `<axis3_run_dir>/pooled`.
+- `axes.axis3_heterogeneity.run_axis3` fits TabPFN across all ten training bases. Pass `--training-base dhi dm_ahss` to run a subset, or `--drop-class "Critical Error"` for the three-class variant. Pass `--predict-train` to also predict the training split, which the generalization gap needs; it works with TabPFN only. Passing `--estimator baseline_majority` or `--estimator baseline_point` evaluates the reference baselines on the same training bases in separate run folders.
+- `axes.axis3_heterogeneity.run_evaluation` computes pooled evaluation tables with paired bootstrap comparisons and writes them to `<run_dir>/pooled`. Run it on the TabPFN run folder and on each baseline run folder, because the exporter reads the baseline comparison from there.
 - `axes.axis3_heterogeneity.run_context_scaling` evaluates stratified draws across the five doubling context sizes `50000`, `100000`, `200000`, `400000` and `800000` and the three seeds `40`, `42` and `44`, with per-class minimum floors of `5` welds at `50000` and `10` otherwise. It aggregates directly into `context_scaling_points.csv` and accepts `--drop-class "Critical Error"` for the three-class `context_scaling_no_ce` run.
 
 ## Default output folders
 
-Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation`, `create_pools` and `rebuild_splits` write to `DATA_DIR`. The other steps write to default folders under `RESULTS_DIR` unless you pass `--run-dir`, `--output-dir` or `--out-dir`.
+Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation`, `create_pools` and `rebuild_splits` write to `DATA_DIR`. The other steps write to default folders under `RESULTS_DIR` unless you pass `--run-dir`, `--output-dir` or `--out-dir`. An axis 2 run folder must lie under `RESULTS_DIR`, because the Docker cells reach it through the mounted results folder.
 
 | Step | Default folder |
 |---|---|

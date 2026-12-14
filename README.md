@@ -77,6 +77,9 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_axis2
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_summary
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_prior_correction
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_tabpfn_subsets
+```
+
+```bash
 # optional: selected models or training sizes, and hybrid XGBoost grid search
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_axis2 --models quant hybrid --train-sizes 10000
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_xgb_meta_hpo
@@ -88,15 +91,17 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_xgb_meta_hpo
 
 ```bash
 uv run --extra cu128 python -m lib.splits.axis3.create_pools
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --run-dir <axis3_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --run-dir <axis3_run_dir> --predict-train
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <axis3_run_dir>
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_context_scaling --main-run-dir <axis3_run_dir>
-# reference baselines on the same training bases in separate run folders
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_majority
-uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_point
+# reference baselines on the same training bases, each in its own run folder
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_majority --run-dir <majority_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <majority_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_point --run-dir <point_run_dir>
+uv run --extra cu128 python -m axes.axis3_heterogeneity.run_evaluation --run-dir <point_run_dir>
 ```
 
-`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files. On the ten resulting training bases, `run_axis3` fits TabPFN or either reference baseline, on all bases or a selection. Dropped classes work with TabPFN only. From the training-base outputs, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<axis3_run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
+`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files, and `rebuild_splits` rebuilds the splits and levels on existing pools. On the ten resulting training bases, `run_axis3` fits TabPFN or either reference baseline, on all bases or a selection. Dropped classes and `--predict-train`, which adds the training-split predictions for the generalization gap, work with TabPFN only. From the training-base outputs of each run folder, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
 
 ## Main result
 
@@ -123,7 +128,7 @@ tests/                       unit/, integration/ and setup/ tests
 ```bibtex
 @mastersthesis{hachenberger2026rsw,
   author = {Hachenberger, Frank},
-  title  = {Generalisierung und Skalierbarkeit multivariater Zeitreihenklassifikatoren f{\"u}r das Widerstandspunktschwei{\ss}en},
+  title  = {{Generalisierung und Skalierbarkeit multivariater Zeitreihenklassifikatoren f{\"u}r das Widerstandspunktschwei{\ss}en}},
   school = {Humboldt-Universit{\"a}t zu Berlin, Institut f{\"u}r Informatik},
   year   = {2026}
 }
