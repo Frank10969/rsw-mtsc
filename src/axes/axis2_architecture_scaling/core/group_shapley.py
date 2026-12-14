@@ -51,7 +51,7 @@ SHEET_PATTERNS = (
     "yield_ratio",
     "coat",
 )
-# measured by the weld controller, not taken from the part data, so process despite the name
+# process group despite the sheet pattern in the name
 MEASURED_THICKNESS_COLUMNS = ("sheet_thickness", "sheet_thickness_after_force")
 
 HYBRID_MODEL = "hybrid"
@@ -176,7 +176,7 @@ Game = Callable[[frozenset[str]], float]
 
 
 def evaluate_coalitions(game: Game) -> dict[frozenset[str], float]:
-    """Return the value of every coalition, the empty one fixed at ``EMPTY_COALITION_VALUE``."""
+    """Return the value of every coalition, the empty one without evaluation."""
     values: dict[frozenset[str], float] = {}
     for coalition in all_coalitions():
         values[coalition] = EMPTY_COALITION_VALUE if not coalition else float(game(coalition))
@@ -241,7 +241,7 @@ def hybrid_coalition_votes(
     metadata: pd.DataFrame,
     permutations: Mapping[str, NDArray[Any]],
 ) -> NDArray[Any]:
-    """Return the base learner votes with the groups outside ``coalition`` permuted.
+    """Return the base learner votes with omitted groups permuted.
 
     Parameters
     ----------
@@ -288,7 +288,7 @@ def hybrid_game(
     y_test: NDArray[Any],
     seed: int,
 ) -> Game:
-    """Return the game that permutes the omitted groups for the fitted hybrid ensemble.
+    """Return the game that permutes omitted groups for the hybrid ensemble.
 
     Parameters
     ----------
@@ -331,7 +331,7 @@ def load_tabpfn_game(run_dir: Path, data_dir: Path, split_dir: Path, train_size:
 
 
 def load_hybrid_game(run_dir: Path, split_dir: Path, train_size: int, seed: int) -> Game:
-    """Return the hybrid game on the stored votes and XGBoost learner of an axis 2 run."""
+    """Return the hybrid game on the stored learners of an axis 2 run."""
     cell_dir = cell_out_dir(run_dir, HYBRID_MODEL, train_size)
     with np.load(cell_dir / PROBAS_FILE) as data:
         hydra_votes = np.asarray(data["base_learner_pred_hydra"])

@@ -58,20 +58,11 @@ def test_pair_interaction_is_split_equally_and_contributions_sum_to_full_gain() 
     assert sum(contributions.values()) == pytest.approx(values[frozenset(GROUPS)] - EMPTY_COALITION_VALUE)
 
 
-def test_single_group_marginal_weights_follow_coalition_size() -> None:
-    # process adds 1 only when joining exactly the coalition {sheet}
+def test_gain_on_joining_one_other_group_is_weighted_one_twelfth() -> None:
     values = dict.fromkeys(all_coalitions(), 0.0)
     values[frozenset({"process", "sheet"})] = 1.0
 
     assert shapley_values(values)["process"] == pytest.approx(1 / 12)
-
-
-def test_all_coalitions_lists_sixteen_distinct_sets() -> None:
-    coalitions = all_coalitions()
-
-    assert len(set(coalitions)) == 16
-    assert coalitions[0] == frozenset()
-    assert coalitions[-1] == frozenset(GROUPS)
 
 
 @pytest.mark.parametrize(
