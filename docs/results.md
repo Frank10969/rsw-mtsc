@@ -24,7 +24,7 @@ The `tables/` subfolder holds `critical_error_argmax`.
 
 ## Exporting figure data from custom runs
 
-After your own experiment runs, call `export_figure_data --run-dir <run_dir>` in the matching axis package to write updated CSV files from a run folder. Each exporter accepts axis-specific flags for auxiliary inputs:
+After your own experiment runs, run the exporter of the matching axis with `uv run --extra cu128 python -m <module> --run-dir <run_dir>` to write updated figure and table CSV files from a run folder. Each exporter accepts axis-specific flags for auxiliary inputs:
 
 - `axes.axis1_preprocessing.export_figure_data` accepts `--xai-dir` for `attribution_mean_occlusion`, `normalization_force` and `attribution_curves_burnt_spot`.
 - `axes.axis2_architecture_scaling.export_figure_data` accepts `--probe-run-dir`, `--factory-table`, `--factory-a`, `--factory-b`, `--prior-cells-dir` and `--tabpfn-subsets-dir`.

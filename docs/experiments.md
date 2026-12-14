@@ -5,7 +5,7 @@ This reference documents the default parameters, output folders and code layout 
 ## Axis 1 preprocessing
 
 - `axes.axis1_preprocessing.run_axis1` fits MiniRocket across the 8 `trim x norm` pipelines and 5 seeds from `42` to `46`. On the first run, it also creates the frozen 80/20 split in `DATA_DIR`, which axis 2 and the reference baselines reuse. Rerunning with the same `--run-dir` skips the pipelines that already finished all seeds.
-- `axes.axis1_preprocessing.run_attribution` runs the standalone attribution and normalization step. It fits the Seed-42 N2 MiniRocket models `pad_global_z` and `main_global_z` directly, runs 25-step non-overlapping window Occlusion and multivariate LIME with `n_perturbations=1000` on up to `200` correctly classified test welds per quality class, and writes channel-wise N1 to N4 quartiles and separation ratios to `<axis1_run_dir>/xai`.
+- `axes.axis1_preprocessing.run_attribution` runs the standalone attribution and normalization step. It fits the seed 42 N2 MiniRocket models `pad_global_z` and `main_global_z` directly, then runs 25-step non-overlapping window Occlusion and multivariate LIME with `--n-perturbations 1000` on up to `200` correctly classified test welds per quality class. It writes the attributions together with channel-wise N1 to N4 quartiles and separation ratios to `<axis1_run_dir>/xai`.
 
 ## Reference baselines
 
@@ -29,7 +29,7 @@ This reference documents the default parameters, output folders and code layout 
 
 ## Default output folders
 
-Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation` and `create_pools` write to `DATA_DIR`. The other steps write to default folders under `<RESULTS_DIR>` unless you pass `--run-dir`, `--output-dir` or `--out-dir`.
+Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation`, `create_pools` and `rebuild_splits` write to `DATA_DIR`. The other steps write to default folders under `RESULTS_DIR` unless you pass `--run-dir`, `--output-dir` or `--out-dir`.
 
 | Step | Default folder |
 |---|---|
@@ -47,5 +47,5 @@ Axis 1 requires `--run-dir`. The split steps `val_creation`, `subsample_creation
 ## Code and test structure
 
 - [research_design.drawio](research_design.drawio) holds the editable methodology overview diagram.
-- Inside `src/axes/<axis>/`, `run_*.py` modules are the CLI entry points, `export_figure_data.py` exports figure CSVs from run folders, `core/` holds experiment code including the axis 2 cell process, and `plots/` renders figures.
+- Inside `src/axes/<axis>/`, `run_*.py` modules are the CLI entry points, `export_figure_data.py` exports figure and table CSVs from run folders, `core/` holds experiment code including the axis 2 cell process, and `plots/` renders figures.
 - Under `tests/`, `unit/` holds data-free tests with fakes, `integration/` runs smoke tests on synthetic data, and `setup/` holds installation checks covering Python, package versions, imports and model construction together with readiness checks enabled by `--run-setup`.

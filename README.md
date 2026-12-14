@@ -34,7 +34,7 @@ The unit and integration tests run on Linux or Windows. On Windows, the peak mem
 
 The TensorFlow models `litemv` and `fcnn` of axis 2 need Docker with the NVIDIA Container Toolkit. `./build_docker.sh` builds the image `rsw-mtsc:tf-25.02` from the NVIDIA TensorFlow container 25.02. The published runs used an AMD Ryzen 9 9950X with 16 cores, 64 GB RAM and an NVIDIA RTX PRO 6000 Blackwell with 96 GB VRAM. [src/results/axis2/tables/a2_compute_time.csv](src/results/axis2/tables/a2_compute_time.csv) records the runtimes of axis 2.
 
-For the experiments, install the `cu128` extra, check it with the test suite and build the image:
+For the experiments, install the `cu128` extra, check the installation with the test suite and build the image:
 
 ```bash
 uv sync --locked --extra cu128
@@ -42,7 +42,7 @@ uv run --extra cu128 pytest
 ./build_docker.sh
 ```
 
-Pass the same extra to every `uv run`, otherwise `uv` replaces the installed torch build. All commands below use `cu128`.
+Pass the same extra to every `uv run`, or `uv` replaces the installed torch build. All commands below use `cu128`.
 
 ## Data setup
 
@@ -66,7 +66,7 @@ uv run --extra cu128 python -m axes.axis1_preprocessing.run_attribution --run-di
 uv run --extra cu128 python -m axes.run_reference_baselines
 ```
 
-`run_axis1` creates the frozen split in `DATA_DIR` when absent and fits MiniRocket across all trimming and normalization pipelines with resume support. Using that run folder, `run_attribution` writes Occlusion and LIME attributions together with channel-wise normalization statistics to `<axis1_run_dir>/xai`. On the same frozen test split, `run_reference_baselines` evaluates the majority-class and point-majority reference baselines.
+`run_axis1` creates the frozen split in `DATA_DIR` when absent, fits MiniRocket across all trimming and normalization pipelines with resume support and writes the run to `<axis1_run_dir>`. From that run folder, `run_attribution` writes Occlusion and LIME attributions together with channel-wise normalization statistics to `<axis1_run_dir>/xai`. On the same frozen test split, `run_reference_baselines` evaluates the majority-class and point-majority reference baselines.
 
 ### Axis 2 architecture scaling
 
@@ -82,7 +82,7 @@ uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_axis2 --model
 uv run --extra cu128 python -m axes.axis2_architecture_scaling.run_xgb_meta_hpo
 ```
 
-`val_creation` draws the external validation set from the frozen training split. From the remaining training welds, `subsample_creation` builds nested training subsamples. `run_axis2` trains all six models and both reference baselines at all three training sizes in separate subprocesses or Docker containers with timeout and resume support, and accepts `--models` and `--train-sizes` to narrow a run. Once cells complete, `run_summary` writes summary tables and run-level figures into the run folder. On the tabular TabPFN feature space, `run_prior_correction` compares TabPFN prior reversal against default XGBoost. `run_tabpfn_subsets` refits `tabpfn_icl` on each feature subset across all three training sizes. For the hybrid ensemble, `run_xgb_meta_hpo` repeats the grid search that produced its fixed XGBoost hyperparameters.
+`val_creation` draws the external validation set from the frozen training split. From the remaining training welds, `subsample_creation` builds nested training subsamples. `run_axis2` trains all six models and both reference baselines at all three training sizes. Each model and training-size cell runs in its own subprocess or Docker container with a timeout and resume support, and `--models` and `--train-sizes` narrow a run. Once cells complete, `run_summary` writes summary tables and run-level figures into the run folder. On the tabular TabPFN feature space, `run_prior_correction` compares TabPFN prior reversal against default XGBoost. `run_tabpfn_subsets` refits `tabpfn_icl` on five feature subsets across all three training sizes. For the hybrid ensemble, `run_xgb_meta_hpo` repeats the grid search that produced its fixed XGBoost hyperparameters.
 
 ### Axis 3 heterogeneity
 
@@ -96,7 +96,7 @@ uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator ba
 uv run --extra cu128 python -m axes.axis3_heterogeneity.run_axis3 --estimator baseline_point
 ```
 
-`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files. On those training bases, `run_axis3` fits TabPFN or either reference baseline and supports subsets or dropped classes. From the base outputs, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<axis3_run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
+`create_pools` builds the homogeneous pools, the splits and the heterogeneity levels directly from the factory files. On the ten resulting training bases, `run_axis3` fits TabPFN or either reference baseline, on all bases or a selection. Dropped classes work with TabPFN only. From the training-base outputs, `run_evaluation` writes pooled evaluation metrics and paired bootstrap comparisons to `<axis3_run_dir>/pooled`. `run_context_scaling` evaluates stratified draws over growing context sizes and aggregates the scaling curve.
 
 ## Main result
 

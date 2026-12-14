@@ -1,6 +1,6 @@
 # Input data schema
 
-The pipeline reads all paths from a local `.env` file configured under [README.md](../README.md#data-setup). Its inputs are two raw parquet files, `FACTORY_A_FILE` and `FACTORY_B_FILE`, which represent `Factory A` and `Factory B` and share a common column schema for welding signals, labels and tabular metadata.
+The pipeline reads all paths from a local `.env` file, set up as described in [Data setup](../README.md#data-setup). Its inputs are two raw parquet files, `FACTORY_A_FILE` and `FACTORY_B_FILE`, which represent `Factory A` and `Factory B` and share a common column schema for welding signals, labels and tabular metadata.
 
 ## Environment variables and readiness checks
 
@@ -23,13 +23,13 @@ After filtering both factory files, pooling concatenates `Factory B` before `Fac
 
 ## Sensor channels and sequence lengths
 
-Each weld stores three unnormalized time series channels, `displacement` in mm, `force` in kN and `resistance` in micro-ohm. Stored signal tensors have shape `(n_cases, 3, 800)` in `float32`.
+Each weld stores three unnormalized time series channels: `displacement` in mm, `force` in kN and `resistance` in micro-ohm. Stored signal tensors have shape `(n_cases, 3, 800)` in `float32`.
 
-Both `displacement` and `force` span `800` timesteps across three welding phases, `PRE [0, 100)`, `MAIN [100, 650)` and `POST [650, 800)`. The `resistance` channel covers `550` timesteps in `MAIN` and receives `100` leading zeros and `150` trailing zeros during padding.
+Both `displacement` and `force` span `800` timesteps across three welding phases: `PRE [0, 100)`, `MAIN [100, 650)` and `POST [650, 800)`. The `resistance` channel covers `550` timesteps in `MAIN` and receives `100` leading zeros and `150` trailing zeros during padding.
 
 ## Quality classes
 
-The target column `defect_group` holds four harmonized quality classes, `OK`, `Surface Defect`, `Burnt Spot` and `Critical Error`. Label harmonization merges `Open/Loose/Small Nugget` and `No/Adhesive Bond` into `Critical Error`.
+The target column `defect_group` holds four harmonized quality classes: `OK`, `Surface Defect`, `Burnt Spot` and `Critical Error`. Label harmonization merges `Open/Loose/Small Nugget` and `No/Adhesive Bond` into `Critical Error`.
 
 A second label column, `defect_class`, holds the fine-grained defect label and stays excluded from model features. Harmonization merges `Burn-through` into `Burnt Spot` and `Surface Melting` into `Deep Electrode Indentation`.
 
@@ -38,12 +38,12 @@ A second label column, `defect_class`, holds the fine-grained defect label and s
 Tabular metadata consists of scalar non-datetime columns covering each weld beyond its sensor curves:
 
 - Sheet material indicators in `material_type_*` columns, which axis 3 maps to the material groups `phs`, `ahss` and `conv_steel`.
-- Total stack thickness in `total_thickness` in mm, which axis 3 median-bins into `t1` and `t2`.
+- Total stack thickness in mm, stored in `total_thickness`, which axis 3 median-bins into `t1` and `t2`.
 - The weld point identifier in `point`.
 - Welding and electrode process parameters together with scalar curve summaries.
 
 ## Metadata exclusion contract
 
-`METADATA_EXCLUSIONS_FILE` points to a TOML file parsed with `tomllib`. Use [metadata_exclusions.example.toml](../metadata_exclusions.example.toml) as the template. Under `[metadata]`, it lists exact column names and case-insensitive substrings excluded everywhere, and under `[axis2]` it lists extra exact columns excluded in axes 2 and 3.
+`METADATA_EXCLUSIONS_FILE` points to a TOML file parsed with `tomllib`. Use [metadata_exclusions.example.toml](../metadata_exclusions.example.toml) as the template. Under `[metadata]`, `columns` lists exact column names and `keywords` lists case-insensitive substrings excluded everywhere. Under `[axis2]`, `columns` lists extra exact columns excluded in axes 2 and 3.
 
 Besides those TOML rules, the pipeline always excludes `ALWAYS_EXCLUDED_COLUMNS`, which contains `defect_group`, `defect_class`, `sample_id` and `factory`. It also excludes the target column, the channel columns, array-valued columns and datetime columns.
