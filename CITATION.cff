@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the thesis below."
 title: "rsw-mtsc: Generalization and scalability of multivariate time series classifiers for resistance spot welding"
-version: 0.1.0
+version: 1.0.0
 authors:
   - family-names: Hachenberger
     given-names: Frank

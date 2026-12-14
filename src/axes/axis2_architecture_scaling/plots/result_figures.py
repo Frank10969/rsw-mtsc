@@ -14,8 +14,13 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 
+from axes.axis2_architecture_scaling.core.cell_layout import MODEL_COLUMN as MODEL_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import PROBE_COLUMN as PROBE_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import SIZE_COLUMN as SIZE_COLUMN
+from axes.axis2_architecture_scaling.core.cell_layout import STATUS_COLUMN as STATUS_COLUMN
 from axes.axis2_architecture_scaling.core.model_groups import BASELINE_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import PRIOR_LINE_ORDER, PRIOR_MATRIX_STEM
+from axes.axis2_architecture_scaling.core.summary_table import STATUS_OK as STATUS_OK
 from axes.axis2_architecture_scaling.core.tabpfn_subsets import (
     MAIN_FIGURE_SUBSETS,
     SUBSET_ALL,
@@ -27,10 +32,6 @@ from lib.constants import MAJORITY_ESTIMATOR, POINT_ESTIMATOR
 from lib.splits.axis2.subsample_creation import TRAIN_SIZES
 from lib.visualization import layout, style
 
-MODEL_COLUMN = "model"
-SIZE_COLUMN = "train_size"
-STATUS_COLUMN = "status"
-PROBE_COLUMN = "probe"
 CORRECTED_COLUMN = "corrected"
 METRIC_COLUMN = "metric"
 CLASS_COLUMN = "quality_class"
@@ -58,7 +59,6 @@ CLASSES = ("OK", "Surface Defect", "Burnt Spot", CRITICAL_ERROR)
 ARCHITECTURES = ("minirocket", "quant", "litemv", "fcnn", "tabpfn_icl", "hybrid")
 REFERENCES = BASELINE_MODELS
 
-STATUS_OK = "ok"
 STATUS_OOM = "oom"
 STATUS_TIMEOUT = "timeout"
 STATUS_LABELS = {STATUS_OOM: "OOM error", STATUS_TIMEOUT: "Time limit"}
@@ -75,7 +75,8 @@ RECALL_REFERENCE_NAMES = {
 WIDE_WIDTH_IN = 11.4
 WIDE_HEIGHT_IN = 3.9
 WIDE_LEGEND_COLUMNS = 4
-# Arial has no subscript digits for the log axis label, DejaVu Sans fills in
+# Arial has no subscript digits for the log axis label
+# DejaVu Sans fills in
 SUBSCRIPT_FONTS = ["Arial", "DejaVu Sans"]
 AXIS_TRAINING_SIZE = "Training welds (log\N{SUBSCRIPT ONE}\N{SUBSCRIPT ZERO} axis)"
 CURVE_WIDTH = 1.2
@@ -131,7 +132,8 @@ TEST_EDGE_WIDTH = 0.7
 CORRECTED_MARKER_SIZE = 2.5
 CORRECTED_EDGE_WIDTH = 0.4
 CORRECTED_LEGEND_MARKER_SIZE = 3
-# line style, marker and fill of the train and test series, widths and sizes stay with panel and legend
+# line style, marker and fill of the train and test series
+# widths and sizes stay with panel and legend
 TRAIN_STYLE: dict[str, Any] = {"linestyle": ":", "marker": "x"}
 TEST_RAW_STYLE: dict[str, Any] = {"linestyle": "-", "marker": "o", "markerfacecolor": "white"}
 TEST_EFFECTIVE_STYLE: dict[str, Any] = {"linestyle": "--", "marker": "s"}

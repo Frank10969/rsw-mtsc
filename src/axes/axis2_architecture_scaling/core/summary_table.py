@@ -12,8 +12,15 @@ from sklearn.preprocessing import label_binarize
 
 from axes.axis2_architecture_scaling.core.cell_layout import (
     METRICS_FILE,
+    MODEL_COLUMN,
     PROBAS_FILE,
+    PROBE_COLUMN,
+    RUN_DIR_COLUMN,
+    RUN_MODEL_COLUMN,
     RUN_STATUS_FILE,
+    SIZE_COLUMN,
+    STATUS_COLUMN,
+    SUMMARY_CSV_FILE,
     cell_out_dir,
     load_run_status,
 )
@@ -41,6 +48,7 @@ MetricsByCell = dict[tuple[str, int], dict[str, Any] | None]
 
 IDENTITY_COLUMNS = ("model", "train_size")
 STATUS_COLUMNS = ("status", "error_type")
+STATUS_OK = "ok"
 POSTHOC_METRIC_COLUMNS = (
     "posthoc_test_balanced_accuracy",
     "posthoc_test_f1_macro",
@@ -265,6 +273,41 @@ def cell_fields(
 def effective_value(model: str, raw: float, posthoc: float) -> float:
     """Return the raw value for post-hoc-excluded models, else the post-hoc value."""
     return raw if model in POSTHOC_EXCLUDED_MODELS else posthoc
+
+
+def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
+    """Return the run cells, finished probe cells replacing main-run rows.
+
+    Parameters
+    ----------
+    run_dir : Path
+        Axis 2 run directory with ``summary.csv``.
+    probe_run_dir : Path or None
+        Additional run directory, for example one cell rerun without time limit. Its finished cells are flagged
+        as probe. None uses the main run only.
+
+    Returns
+    -------
+    DataFrame
+        One row per cell with the summary columns, ``probe``, the run-table model key and the run directory.
+    """
+    runs = [(run_dir, False)] + ([(probe_run_dir, True)] if probe_run_dir is not None else [])
+    tables = []
+    for directory, probe in runs:
+        table = pd.read_csv(Path(directory) / SUMMARY_CSV_FILE)
+        if probe:
+            table = table[table[STATUS_COLUMN] == STATUS_OK]
+        table[RUN_MODEL_COLUMN] = table[MODEL_COLUMN]
+        table[RUN_DIR_COLUMN] = str(directory)
+        table[PROBE_COLUMN] = probe
+        tables.append(table)
+    cells = pd.concat(tables, ignore_index=True)
+    return cells.drop_duplicates([MODEL_COLUMN, SIZE_COLUMN], keep="last").reset_index(drop=True)
+
+
+def is_ok(row: pd.Series) -> bool:
+    """Return whether the cell has a result."""
+    return bool(row[STATUS_COLUMN] == STATUS_OK)
 
 
 def build_metric_table(

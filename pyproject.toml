@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rsw-mtsc"
-version = "0.1.0"
+version = "1.0.0"
 description = "Multivariate time series classification for resistance spot welding quality inspection."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND BSD-3-Clause AND GPL-3.0-only"
+license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Frank Hachenberger" }]
 requires-python = ">=3.11,<3.13"
 classifiers = ["Programming Language :: Python :: 3.11", "Programming Language :: Python :: 3.12"]

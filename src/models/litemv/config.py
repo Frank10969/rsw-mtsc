@@ -14,8 +14,10 @@ class LITEMVConfig(ModelConfig):
     USE_GPU: bool = True
     GPU_MEMORY_GROWTH: bool = True
     MIXED_PRECISION: bool = False
-    MIXED_PRECISION_POLICY: str | None = "mixed_bfloat16"
-    USE_XLA: bool = True
+    # float32 without XLA, the setting of the 10k and 100k results
+    # the 1M result comes from "mixed_bfloat16", XLA, early-stopping min_delta 3e-4 and no time limit
+    MIXED_PRECISION_POLICY: str | None = None
+    USE_XLA: bool = False
     N_CLASSIFIERS: int = 5
     N_EPOCHS: int = 1500
     BATCH_SIZE: int = 256

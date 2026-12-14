@@ -26,6 +26,13 @@ PROBAS_FILE = "probas.npz"
 MODEL_FILE = "model.joblib"
 MODEL_KERAS_FILE = "model.keras"
 
+MODEL_COLUMN = "model"
+SIZE_COLUMN = "train_size"
+STATUS_COLUMN = "status"
+PROBE_COLUMN = "probe"
+RUN_MODEL_COLUMN = "run_model"
+RUN_DIR_COLUMN = "run_dir"
+
 
 def load_frozen_test(split_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Load test cases, encoded labels and class names of the frozen split.

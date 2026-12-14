@@ -19,6 +19,13 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+HYBRID_MODEL = "hybrid"
+HYDRA_LEARNER = "hydra"
+QUANT_LEARNER = "quant"
+METADATA_LEARNER = "xgboost_meta"
+# stacking order of the base learner votes
+HYBRID_BASE_LEARNERS = (HYDRA_LEARNER, QUANT_LEARNER, METADATA_LEARNER)
+BASE_LEARNER_PRED_KEY_TEMPLATE = "base_learner_pred_{name}"
 HYBRID_BASE_LEARNER_ARTIFACT_TEMPLATE = "hybrid_base_learner_{name}.joblib"
 XGB_META_TUNED_PARAMS = {
     "colsample_bytree": 1.0,
@@ -133,30 +140,25 @@ def build_hybrid_base_learners(seed: int, known_tensors: Any) -> list[tuple[str,
     from models.quant.estimator import QuantEstimator
     from models.quant.pasting import DEFAULT_PASTING_BATCH_ROWS
 
-    return [
-        (
-            "hydra",
-            ChannelViewEstimator(
-                HydraEstimator(random_state=seed, class_weight="balanced"),
-                channel_columns=CHANNEL_COLUMNS,
-                known_tensors=known_tensors,
-            ),
+    learners = {
+        HYDRA_LEARNER: ChannelViewEstimator(
+            HydraEstimator(random_state=seed, class_weight="balanced"),
+            channel_columns=CHANNEL_COLUMNS,
+            known_tensors=known_tensors,
         ),
-        (
-            "quant",
-            ChannelViewEstimator(
-                QuantEstimator(
-                    random_state=seed,
-                    use_gpu=True,
-                    class_weight="balanced",
-                    pasting_batch_rows=DEFAULT_PASTING_BATCH_ROWS,
-                ),
-                channel_columns=CHANNEL_COLUMNS,
-                known_tensors=known_tensors,
+        QUANT_LEARNER: ChannelViewEstimator(
+            QuantEstimator(
+                random_state=seed,
+                use_gpu=True,
+                class_weight="balanced",
+                pasting_batch_rows=DEFAULT_PASTING_BATCH_ROWS,
             ),
+            channel_columns=CHANNEL_COLUMNS,
+            known_tensors=known_tensors,
         ),
-        ("xgboost_meta", build_xgb_meta_estimator(XGB_META_TUNED_PARAMS, seed)),
-    ]
+        METADATA_LEARNER: build_xgb_meta_estimator(XGB_META_TUNED_PARAMS, seed),
+    }
+    return [(name, learners[name]) for name in HYBRID_BASE_LEARNERS]
 
 
 class HybridCellEstimator:
@@ -238,7 +240,10 @@ class HybridCellEstimator:
             logger.warning("hybrid: not fitted, no base_learner predictions")
             return {}
         per_base_learner = np.hstack([self.inner.base_learner_predictions(view) for view in self.view_chunks(X)])
-        return {f"base_learner_pred_{name}": per_base_learner[index] for index, (name, _) in enumerate(base_learners)}
+        return {
+            BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=name): per_base_learner[index]
+            for index, (name, _) in enumerate(base_learners)
+        }
 
     def persist_cell_model(self, out_dir: str | Path) -> list[str]:
         """Dump each fitted base learner with joblib and return the file names."""

@@ -1,4 +1,17 @@
-"""Ridge classifier on streamed features with automatic penalty search."""
+"""Ridge classifier on streamed features with automatic penalty search.
+
+Ported from ``models/non_deep/ridge.py`` and ``models/non_deep/utils.py`` of the MONSTER code,
+https://github.com/Navidfoumani/monster/tree/accc5b5, which has no license file. The ported parts
+equal ``code/ridge.py`` and ``code/utils.py`` of https://github.com/angus924/aaltd2024/tree/b6baa47,
+licensed under GPL-3.0.
+Modified in 2026 with balanced class weights, in-memory arrays and an estimator interface.
+This file is licensed under GPL-3.0-only, see ``LICENSES/GPL-3.0-only.txt``.
+
+References
+----------
+Dempster, A., Tan, C. W., Miller, L., Foumani, N. M., Schmidt, D. F., & Webb, G. I. (2024).
+Highly scalable time series classification for very large datasets. AALTD 2024.
+"""
 
 from __future__ import annotations
 

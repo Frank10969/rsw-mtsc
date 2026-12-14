@@ -9,7 +9,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from axes.axis2_architecture_scaling.core.cell_layout import PROBAS_FILE, SUMMARY_CSV_FILE, cell_out_dir
+from axes.axis2_architecture_scaling.core.cell_layout import (
+    PROBAS_FILE,
+    RUN_DIR_COLUMN,
+    RUN_MODEL_COLUMN,
+    cell_out_dir,
+)
+from axes.axis2_architecture_scaling.core.factory_metrics import CRITICAL_ERROR_ORDER, FACTORY_RECALL_COLUMN
+from axes.axis2_architecture_scaling.core.hybrid_cell import (
+    BASE_LEARNER_PRED_KEY_TEMPLATE,
+    HYBRID_MODEL,
+    METADATA_LEARNER,
+)
 from axes.axis2_architecture_scaling.core.model_groups import POSTHOC_EXCLUDED_MODELS
 from axes.axis2_architecture_scaling.core.prior_correction import (
     LINE_METRICS,
@@ -18,7 +29,7 @@ from axes.axis2_architecture_scaling.core.prior_correction import (
     evaluate_xgboost_prior_rows,
     hard_metrics,
 )
-from axes.axis2_architecture_scaling.core.summary_table import effective_value
+from axes.axis2_architecture_scaling.core.summary_table import effective_value, is_ok, read_cells
 from axes.axis2_architecture_scaling.core.tabpfn_subsets import SUBSET_COLUMNS, TABPFN_SUBSETS
 from axes.axis2_architecture_scaling.plots import result_figures as rf
 from axes.axis2_architecture_scaling.run_figures import DATA_DIR, TABLES_DIR
@@ -27,64 +38,23 @@ from lib.io import METRICS_FILE, read_json
 from lib.logging_setup import configure_root
 from lib.visualization.layout import write_table
 
-RUN_MODEL_COLUMN = "run_model"
-RUN_DIR_COLUMN = "run_dir"
-
 STEM_CRITICAL_ERROR = "a2_critical_error_1m"
 STEM_COMPUTE_TIME = "a2_compute_time"
 STEM_HYBRID_BASE_MODEL = "a2_hybrid_base_model"
-HYBRID_MODEL = "hybrid"
 HYBRID_XGBOOST_META_MODEL = "hybrid_xgboost_meta"
-META_PRED_KEY = "base_learner_pred_xgboost_meta"
-CRITICAL_ERROR_ORDER = ("tabpfn_icl", "hybrid", "litemv", "quant", "fcnn")
+META_PRED_KEY = BASE_LEARNER_PRED_KEY_TEMPLATE.format(name=METADATA_LEARNER)
 COMPUTE_TIME_ORDER = ("minirocket", "quant", "litemv", "fcnn", "hybrid", "tabpfn_icl")
 RAW_MATRIX_KEY = "confusion_matrix"
 POSTHOC_MATRIX_KEY = "posthoc_confusion_matrix"
-FACTORY_RECALL_COLUMN = f"recall_{rf.CRITICAL_ERROR.replace(' ', '_')}"
 PRECISION_DECIMALS = 4
 RECALL_DECIMALS = 3
 SECONDS_PER_MINUTE = 60
 MINUTE_DECIMALS = 1
 
 
-def read_cells(run_dir: Path, probe_run_dir: Path | None) -> pd.DataFrame:
-    """Return the run cells, finished probe cells replacing main-run rows.
-
-    Parameters
-    ----------
-    run_dir : Path
-        Axis 2 run directory with ``summary.csv``.
-    probe_run_dir : Path or None
-        Additional run directory, for example one cell rerun without time limit. Its finished cells are flagged
-        as probe. None uses the main run only.
-
-    Returns
-    -------
-    DataFrame
-        One row per cell with the summary columns, ``probe``, the run-table model key and the run directory.
-    """
-    runs = [(run_dir, False)] + ([(probe_run_dir, True)] if probe_run_dir is not None else [])
-    tables = []
-    for directory, probe in runs:
-        table = pd.read_csv(Path(directory) / SUMMARY_CSV_FILE)
-        if probe:
-            table = table[table[rf.STATUS_COLUMN] == rf.STATUS_OK]
-        table[RUN_MODEL_COLUMN] = table[rf.MODEL_COLUMN]
-        table[RUN_DIR_COLUMN] = str(directory)
-        table[rf.PROBE_COLUMN] = probe
-        tables.append(table)
-    cells = pd.concat(tables, ignore_index=True)
-    return cells.drop_duplicates([rf.MODEL_COLUMN, rf.SIZE_COLUMN], keep="last").reset_index(drop=True)
-
-
 def effective(row: pd.Series, column: str, posthoc_column: str) -> float:
     """Return the value of ``column`` under the imbalance mechanism of the model."""
     return effective_value(row[rf.MODEL_COLUMN], float(row[column]), float(row.get(posthoc_column, np.nan)))
-
-
-def is_ok(row: pd.Series) -> bool:
-    """Return whether the cell has a result."""
-    return bool(row[rf.STATUS_COLUMN] == rf.STATUS_OK)
 
 
 def identity(row: pd.Series) -> dict:
@@ -149,8 +119,11 @@ def critical_error_counts(row: pd.Series) -> dict:
     """Return Critical Error true and false positives and precision of a cell.
 
     The matrix is the one behind the effective metrics: raw for post-hoc-excluded models, else post-hoc.
-    Rows of the stored matrix are true classes, columns predicted classes.
+    Rows of the stored matrix are true classes, columns predicted classes. A cell without a result has
+    no matrix, and its values are empty.
     """
+    if not is_ok(row):
+        return {"tp": pd.NA, "fp": pd.NA, "precision": np.nan}
     metrics = read_json(cell_out_dir(row[RUN_DIR_COLUMN], row[RUN_MODEL_COLUMN], row[rf.SIZE_COLUMN]) / METRICS_FILE)
     key = RAW_MATRIX_KEY if row[rf.MODEL_COLUMN] in POSTHOC_EXCLUDED_MODELS else POSTHOC_MATRIX_KEY
     matrix = np.asarray(metrics[key], dtype=int)
@@ -186,6 +159,7 @@ def critical_error_table(
     -------
     DataFrame
         One row per architecture in ``CRITICAL_ERROR_ORDER``; ``probe`` marks a cell of the probe run.
+        Counts and precision of a cell without a result are empty.
     """
     rows = []
     for model in CRITICAL_ERROR_ORDER:
@@ -199,7 +173,7 @@ def critical_error_table(
                 "recall_factory_b": factory_recall(factories, model, factory_b),
             }
         )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).astype({"tp": "Int64", "fp": "Int64"})
 
 
 def minutes(seconds: float) -> float:
@@ -346,7 +320,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Export the axis 2 figure and table CSVs from a run directory.")
     parser.add_argument("--run-dir", type=Path, required=True, help="axis 2 run directory with summary.csv")
     parser.add_argument("--probe-run-dir", type=Path, help="additional run whose finished cells replace the main run")
-    parser.add_argument("--factory-table", type=Path, help="CSV with the Critical Error recall per factory")
+    parser.add_argument(
+        "--factory-table",
+        type=Path,
+        help="CSV with the Critical Error recall per factory, needs --factory-a and --factory-b",
+    )
     parser.add_argument("--factory-a", default="", help="value of Factory A in the factory table")
     parser.add_argument("--factory-b", default="", help="value of Factory B in the factory table")
     parser.add_argument(
@@ -364,6 +342,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="folder for the figure CSVs")
     parser.add_argument("--tables-dir", type=Path, default=TABLES_DIR, help="folder for the table CSVs")
     args = parser.parse_args(argv)
+    if args.factory_table is not None and not (args.factory_a and args.factory_b):
+        parser.error("--factory-table needs --factory-a and --factory-b")
     export(
         args.run_dir,
         args.probe_run_dir,

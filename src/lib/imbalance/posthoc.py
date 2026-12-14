@@ -69,6 +69,11 @@ def p2p_priors(proba: NDArray[Any]) -> NDArray[Any]:
     """Return the mean predicted probability per class, normalized to sum to 1.
 
     ``proba`` has shape (n_samples, n_classes). The result has shape (n_classes,).
+
+    References
+    ----------
+    Bhat, S. D., More, A., Soni, M., & Agrawal, S. (2025). Prior2Posterior: Model prior correction
+    for long-tailed learning. WACV.
     """
     proba = as_proba_matrix(proba)
     effective = proba.mean(axis=0)

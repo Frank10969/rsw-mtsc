@@ -48,6 +48,7 @@ from axes.axis3_heterogeneity.core.artifact_layout import (
 from axes.axis3_heterogeneity.core.training_base import all_bases, parse_training_base_id
 from axes.axis3_heterogeneity.core.training_base_io import base_identity, training_base_id
 from axes.system_info import git_revision
+from lib.columns import FACTORY_COLUMN
 from lib.constants import SAMPLE_ID_COLUMN
 from lib.evaluation.metrics import class_averaged_brier, classwise_ece
 from lib.evaluation.stats import InferenceSettings, paired_bootstrap_difference
@@ -61,6 +62,7 @@ from lib.splits.axis3 import (
     LEVEL_DM,
     MATERIAL_GROUP_COL,
 )
+from lib.splits.sample_identity import factory_from_sample_ids
 
 logger = get_logger(__name__)
 
@@ -348,6 +350,40 @@ def level_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     for name, frame in frames.items():
         by_level.setdefault(parse_training_base_id(name).level, []).append(frame)
     return {level: pd.concat(by_level[level], ignore_index=True) for level in LEVEL_ORDER if level in by_level}
+
+
+def factory_level_table(frames: dict[str, pd.DataFrame], indices: NDArray[np.intp] = CLASS_INDICES) -> pd.DataFrame:
+    """Return case counts and Balanced Accuracy per factory and level.
+
+    Parameters
+    ----------
+    frames : dict of str to DataFrame
+        Test predictions keyed by training base id, sample ids ``<factory>:<row>``.
+    indices : ndarray of int, default=CLASS_INDICES
+        Classes kept before scoring.
+
+    Returns
+    -------
+    DataFrame
+        Columns ``factory, level, n_test, support_Critical_Error, balanced_accuracy``, sorted by factory and
+        level order.
+    """
+    records = []
+    for level, frame in level_frames(frames).items():
+        factories = factory_from_sample_ids(frame[SAMPLE_ID_COLUMN])
+        for factory, rows in frame.groupby(factories, sort=True):
+            record = metrics_record(confusion_from_predictions(rows), indices)
+            records.append(
+                {
+                    FACTORY_COLUMN: factory,
+                    "level": level,
+                    "n_test": record["n_test"],
+                    "support_Critical_Error": record["support_Critical_Error"],
+                    "balanced_accuracy": record["balanced_accuracy"],
+                }
+            )
+    # stable sort keeps the level order within each factory
+    return pd.DataFrame(records).sort_values(FACTORY_COLUMN, kind="stable", ignore_index=True)
 
 
 def pooled_confusion(parts: Sequence[pd.DataFrame], label: str) -> NDArray[np.int64]:
